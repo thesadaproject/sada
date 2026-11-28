@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.37](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.36...sada-v0.1.0-alpha.37) (2026-11-28)
+
+
+### Bug Fixes
+
+* **live:** the "avant" screen announces the planned session, not always the khutba ([#146](https://github.com/thesadaproject/sada/issues/146)) ([32261a6](https://github.com/thesadaproject/sada/commit/32261a679bf0857183d3fa58f03117795a10429f))
+
 ## [0.1.0-alpha.36](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.35...sada-v0.1.0-alpha.36) (2026-11-28)
 
 
