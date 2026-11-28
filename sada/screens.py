@@ -24,6 +24,8 @@ SCREENS = ("avant", "priere", "entracte", "termine", "janaza", "dars_fin")
 DEFAULTS: dict[str, dict[str, str]] = {
     "avant": {
         "eyebrow": "Début imminent",
+        # Title of the session about to start when it is not a khutba (a dars, a conference).
+        "title_cours": "{cours}",
         "sub": "Début à {heure}",
         "foot": "Merci de patienter, la diffusion commence très bientôt.",
     },

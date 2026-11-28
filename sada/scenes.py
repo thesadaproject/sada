@@ -455,7 +455,18 @@ class SceneRenderer:
     # --- scenes -------------------------------------------------------------
     # Each scene renders its content layer (transparent) from the displayed instant (Moment).
     def _avant(self, m: Moment) -> Image.Image:
-        t = self.txt("avant", m, heure=_hm(m.planned) if m.planned else "")
+        ev = m.event
+        t = self.txt("avant", m, heure=_hm(m.planned) if m.planned else "", cours=ev.get("title", "") if ev else "")
+        if ev is not None:
+            # the session about to start is not a khutba: the screen announces it
+            return self._full_content(
+                t["title_cours"] or ev.get("title") or "Dars",
+                t["sub"],
+                "",
+                t["foot"],
+                eyebrow=t["eyebrow"],
+                arabic=AR_CONF if ev.get("kind") == "conference" else AR_DARS,
+            )
         return self._full_content(self.cfg.title, t["sub"], "", t["foot"], eyebrow=t["eyebrow"], arabic=AR_KHUTBA)
 
     def _priere(self, m: Moment) -> Image.Image:
@@ -726,7 +737,8 @@ class Moment:
     planned: dt.datetime | None = None
     janaza_name: str | None = None
     janaza_info: str | None = None  # note under the name (age, standing…), same family consent
-    event: dict | None = None  # dars / conference in progress: title, speaker, series, session_no, kind
+    # dars / conference in progress, or about to start on the "avant" screen: title, speaker, series, session_no, kind
+    event: dict | None = None
     next_event: EventInstance | None = None  # next occurrence, for the end screen and the interlude
 
 

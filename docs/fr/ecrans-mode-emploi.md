@@ -24,7 +24,7 @@ occupons pour que ce soit lisible sur une télévision et sur un téléphone.
 
 | Écran | Quand il apparaît | Ce qu'on y met d'habitude |
 | --- | --- | --- |
-| **Avant** | avant le début, pendant l'attente | le nom de la mosquée, l'heure de début, un mot de patience |
+| **Avant** | avant le début, pendant l'attente | le nom de la mosquée, l'heure de début, un mot de patience. Si la séance qui commence est un cours ou une conférence, c'est **son titre** qui s'affiche (avec « Début à {heure} ») |
 | **Prière** | pendant la prière, dont l'image n'est jamais diffusée | « la prière n'est pas diffusée », et quand ça reprend |
 | **Entracte** | entre deux séquences | un mot pour dire que ça continue |
 | **Terminé** | à la fin de la khutba | un remerciement, le prochain rendez-vous |

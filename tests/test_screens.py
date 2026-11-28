@@ -95,6 +95,10 @@ def test_les_variables_remplacent_et_une_ligne_sans_valeur_disparait():
     assert t["sub"] == "Début à 13:00"
     t = screens.resolve("avant", {}, {"heure": ""})
     assert t["sub"] == ""  # jamais « Début à » tout seul
+    t = screens.resolve("avant", {}, {"cours": "Tafsir"})
+    assert t["title_cours"] == "Tafsir"  # la séance qui commence remplace la khutba
+    t = screens.resolve("avant", {"avant": {"title_cours": "Cours : {cours}"}}, {"cours": "Tafsir"})
+    assert t["title_cours"] == "Cours : Tafsir"
     t = screens.resolve("entracte", {"entracte": {"foot": "Reprise à {heure}"}}, {"heure": ""})
     assert t["foot"] == ""
     t = screens.resolve("entracte", {}, {"heure": "18:30", "cours": "Tafsir"})
