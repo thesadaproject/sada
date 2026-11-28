@@ -681,7 +681,7 @@ class Orchestrator:
                 spec = SCENES[m.scene]
                 ev = (
                     m.playing.event()
-                    if m.scene in ("dars", "tarawih", "tarawih_video") and m.playing is not None
+                    if m.scene in ("avant", "dars", "tarawih", "tarawih_video") and m.playing is not None
                     else None
                 )
                 nxt = self._next_event(now) if m.scene in ("dars_fin", "entracte") else None
@@ -733,7 +733,7 @@ class Orchestrator:
         png = self.gabarit.image(scene, moment)
         if png is None:
             return False
-        cle = f"{scene}|{self.gabarit.variable_de_l_instant(scene)}"
+        cle = f"{scene}|{self.gabarit.variable_de_l_instant(scene, moment)}"
         try:
             image = Image.open(io.BytesIO(png)).convert("RGBA")
         except Exception as e:  # noqa: BLE001 — image illisible : on dessine

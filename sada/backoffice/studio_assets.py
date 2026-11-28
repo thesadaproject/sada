@@ -38,8 +38,9 @@ from . import screens as screens_mod
 from .template_render import inline_fonts
 
 W, H = 1280, 720
-#: Scenes whose slate shows the event of the session on air (as Orchestrator._show).
-EVENT_SCENES = ("dars", "tarawih", "tarawih_video")
+#: Scenes whose slate shows the event of the session on air (as Orchestrator._show); "avant" shows the event
+#: of the session about to start.
+EVENT_SCENES = ("avant", "dars", "tarawih", "tarawih_video")
 #: Variable of the intermission countdown in a template, and the format the studio reproduces each second.
 COUNTDOWN_VARIABLE = "decompte"
 
@@ -107,6 +108,10 @@ def moment_for(conn, mosque: dict, scene: str, state: dict) -> scenes.Moment:
     event = m.event
     if scene in EVENT_SCENES and state.get("playing_event"):
         event = state["playing_event"]
+    elif scene == "avant":
+        # "avant" announces the session about to start (the engine's `playing.event()`): no class is
+        # made up for it — a khutba keeps the mosque's title.
+        event = None
     return dataclasses.replace(
         m,
         now=m.now.replace(second=0, microsecond=0),

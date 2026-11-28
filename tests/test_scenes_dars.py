@@ -69,6 +69,23 @@ def test_compte_a_rebours_lisible_quelle_que_soit_l_echeance():
     assert _countdown(3 * 86400 + 6 * 3600 + 43 * 60 + 17) == "3 j 06 h"
 
 
+def test_avant_annonce_la_seance_qui_commence():
+    """L'écran d'attente suit le planning : un dars qui va commencer y remplace la khutba."""
+    r = SceneRenderer(Config())
+    khutba = r.content("avant", Moment(NOW, planned=dt.datetime(2026, 11, 10, 19, 15)))
+    dars = r.content("avant", Moment(NOW, planned=dt.datetime(2026, 11, 10, 19, 15), event=EV))
+    conf = r.content(
+        "avant", Moment(NOW, planned=dt.datetime(2026, 11, 10, 19, 15), event={**EV, "kind": "conference"})
+    )
+    assert ImageChops.difference(khutba.convert("RGB"), dars.convert("RGB")).getbbox() is not None
+    assert ImageChops.difference(dars.convert("RGB"), conf.convert("RGB")).getbbox() is not None  # ligne arabe
+
+
+def test_avant_sans_evenement_garde_la_khutba():
+    r = SceneRenderer(Config())
+    assert r.content("avant", Moment(NOW, planned=dt.datetime(2026, 11, 10, 19, 15))).size == (1280, 720)
+
+
 def test_dars_sans_evenement_ne_casse_rien():
     r = SceneRenderer(Config())
     assert r.content("dars", Moment(NOW)).size == (1280, 720)

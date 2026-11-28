@@ -24,7 +24,7 @@ so it stays readable on a television and on a phone.
 
 | Screen | When it appears | What usually goes there |
 | --- | --- | --- |
-| **Before the live** | before the start, during the wait | the mosque name, the start time, a word of patience |
+| **Before the live** | before the start, during the wait | the mosque name, the start time, a word of patience. If the session about to start is a class or a conference, **its title** is shown instead (with “Starts at {heure}”) |
 | **Prayer** | during the prayer, whose picture is never broadcast | “the prayer is not broadcast”, and when it resumes |
 | **Break** | between two sequences | a word to say that it continues |
 | **End** | at the end of the khutba | a thank you, the next appointment |

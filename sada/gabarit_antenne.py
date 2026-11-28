@@ -110,7 +110,8 @@ class AntenneGabarit:
         Aucune ligne arabe n'est inventée : si la mosquée n'en a pas saisi, la place reste vide.
         Les textes fixes de l'écran (titre, sous-titre, pied) viennent du fichier lui-même.
         Pour le bandeau (khutba, dars), les textes de la séance en cours sont aussi fournis :
-        titre, deuxième ligne, orateur, série et séance.
+        titre, deuxième ligne, orateur, série et séance. L'écran « avant » reçoit le titre, le cours
+        et la ligne arabe de la séance qui va commencer quand ce n'est pas une khutba.
         """
         valeurs = {
             "mosquee": self._variables.get("nom") or getattr(self.cfg, "mosque_name", "") or "",
@@ -122,6 +123,7 @@ class AntenneGabarit:
         }
         nxt = getattr(moment, "next_event", None) if moment is not None else None
         planned = getattr(moment, "planned", None) if moment is not None else None
+        ev = getattr(moment, "event", None) if moment is not None else None
         valeurs["heure"] = f"{planned:%H} h {planned:%M}" if planned else ""
         valeurs["cours"] = getattr(nxt, "title", "") or ""
         valeurs["decompte"] = ""
@@ -133,9 +135,13 @@ class AntenneGabarit:
                 valeurs["decompte"] = _countdown(int((cible - moment.now).total_seconds()))
         valeurs["titre"] = getattr(self.cfg, "title", "") or ""
         slot = self.ARABE.get(ecran, "")
+        if ecran == "avant" and ev is not None:
+            # the session about to start is not a khutba: the screen announces it
+            valeurs["titre"] = ev.get("title") or "Dars"
+            valeurs["cours"] = ev.get("title", "")
+            slot = "arabe_dars"
         valeurs["arabe"] = self._variables.get(slot, "") if slot else ""
         if ecran in BANDEAUX:
-            ev = getattr(moment, "event", None) if moment is not None else None
             if ecran == "khutba":
                 valeurs["titre"] = getattr(self.cfg, "title", "") or ""
                 valeurs["ligne2"] = valeurs["mosquee"]
@@ -178,7 +184,8 @@ class AntenneGabarit:
         valeurs = self.valeurs(ecran, moment)
         with self._lock:
             signature = self.variable_de_l_instant(ecran)
-            if ecran in BANDEAUX:
+            if ecran in BANDEAUX or ecran == "avant":
+                # these screens reflect the session (on air or about to start): a change redraws them
                 signature += "|" + repr(sorted(valeurs.items()))
             deja = self._dernieres.get(ecran)
             if deja and deja[0] == signature:
@@ -203,10 +210,16 @@ class AntenneGabarit:
             self._dernieres[ecran] = (signature, png)
         return png
 
-    def variable_de_l_instant(self, ecran: str) -> str:
-        """Ce qui, dans les variables, doit provoquer un nouveau rendu pour cet écran."""
+    def variable_de_l_instant(self, ecran: str, moment=None) -> str:
+        """Ce qui, dans les variables, doit provoquer un nouveau rendu pour cet écran.
+
+        L'écran « avant » suit la séance qui commence : son identité doit changer avec elle,
+        comme pour les bandeaux (khutba, dars)."""
         if ecran == "entracte":
             return time.strftime("%H:%M:%S")
+        if ecran == "avant":
+            ev = getattr(moment, "event", None) if moment is not None else None
+            return "" if ev is None else repr(sorted(ev.items()))
         return ""
 
     def fermer(self) -> None:

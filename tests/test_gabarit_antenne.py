@@ -176,6 +176,33 @@ def test_un_gabarit_sans_bandeau_reste_valide(monkeypatch):
     assert a.image("khutba") is None
 
 
+def test_l_ecran_avant_s_adapte_au_cours_qui_commence(monkeypatch):
+    from types import SimpleNamespace
+
+    a = antenne(monkeypatch)
+    a._variables = {"nom": "Mosquée d'essai", "arabe_khutba": "خطبة", "arabe_dars": "درس"}
+    m_dars = SimpleNamespace(event={"title": "Tafsir", "kind": "dars"}, next_event=None, planned=None)
+    v = a.valeurs("avant", m_dars)
+    assert v["titre"] == "Tafsir"
+    assert v["cours"] == "Tafsir"
+    assert v["arabe"] == "درس"
+    khutba = a.valeurs("avant", SimpleNamespace(event=None, next_event=None, planned=None))
+    assert khutba["titre"] == ""  # le titre de la mosquée (ici aucun) : la khutba garde son écran
+    assert khutba["arabe"] == "خطبة"
+
+
+def test_l_ecran_avant_se_redessine_quand_la_seance_change(monkeypatch):
+    from types import SimpleNamespace
+
+    a = antenne(monkeypatch)
+    m1 = SimpleNamespace(event={"title": "Cours A", "kind": "dars"}, next_event=None, planned=None)
+    m2 = SimpleNamespace(event={"title": "Cours B", "kind": "dars"}, next_event=None, planned=None)
+    assert a.image("avant", m1) is not None
+    assert a.image("avant", m1) is not None  # même séance : pas de nouveau rendu
+    assert a.image("avant", m2) is not None  # autre séance : nouveau rendu
+    assert len(FauxRendu.instances[-1].appels) == 2
+
+
 def test_le_bandeau_est_rendu_en_fond_transparent(monkeypatch):
     a = antenne(monkeypatch)
     a.page = _pages_bannieres()
