@@ -3,12 +3,16 @@ import html
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
-SRC = Path("/home/nabil/dev/sada/docs/fr/convention-mise-a-disposition.md")
+# Usage : convention_pdf.py [source.md] [nom-de-sortie-sans-extension]
+SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(
+    "/home/nabil/dev/sada/docs/fr/convention-mise-a-disposition.md")
+NOM = sys.argv[2] if len(sys.argv) > 2 else "sada-convention-mise-a-disposition"
 LANDING = Path("/home/nabil/dev/sada-landing-wd")
 WIN_DOCS = Path("/mnt/c/Users/Nabii/Documents")
-TRAVAIL = WIN_DOCS / "sada-convention"
+TRAVAIL = WIN_DOCS / f"sada-convention"
 CHROME = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"
 
 TRAVAIL.mkdir(parents=True, exist_ok=True)
@@ -135,6 +139,24 @@ table.signatures td{border:1px solid var(--line);padding:9px;height:1.7cm;vertic
 @media screen{.pied{display:none!important}}
 """
 
+# Version serrée : une seule page (argument --serre).
+if "--serre" in sys.argv:
+    CSS += """
+@page{margin:14mm 16mm 12mm}
+body{font-size:9.4pt;line-height:1.38}
+.entete{padding-bottom:8px;margin-bottom:11px}
+.entete svg{width:96px;margin-bottom:6px}
+h1{font-size:20pt}
+h2{margin:9px 0 3px;font-size:11.4pt}
+h2.section{margin-top:11px}
+p.corps{margin:0 0 4px}
+ul{margin:2px 0 5px}
+table.signatures{margin-top:5px;font-size:9.2pt}
+table.signatures th{padding:4px 8px}
+table.signatures td{height:1cm;padding:3px 8px}
+.pied{font-size:7pt}
+"""
+
 marque = (TRAVAIL / "mark.svg").read_text(encoding="utf-8")
 titre = next((c for c in corps if c.startswith("<h1")), "")
 reste = [c for c in corps if not c.startswith("<h1")]
@@ -149,10 +171,10 @@ page = f"""<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Con
 base = ["--headless=old", "--disable-gpu", "--no-first-run", "--disable-extensions"]
 url = "file:///C:/Users/Nabii/Documents/sada-convention/convention.html"
 # Chrome tourne sous Windows : les chemins de sortie doivent être des chemins Windows.
-pdf_win = r"C:\Users\Nabii\Documents\sada-convention-mise-a-disposition.pdf"
-png_win = r"C:\Users\Nabii\Documents\sada-convention-apercu.png"
-pdf = WIN_DOCS / "sada-convention-mise-a-disposition.pdf"
-png = WIN_DOCS / "sada-convention-apercu.png"
+pdf_win = rf"C:\Users\Nabii\Documents\{NOM}.pdf"
+png_win = rf"C:\Users\Nabii\Documents\{NOM}-apercu.png"
+pdf = WIN_DOCS / f"{NOM}.pdf"
+png = WIN_DOCS / f"{NOM}-apercu.png"
 subprocess.run([CHROME, *base, "--no-pdf-header-footer", f"--print-to-pdf={pdf_win}", url],
                check=True, capture_output=True, timeout=180)
 subprocess.run([CHROME, *base, "--hide-scrollbars", "--force-device-scale-factor=2",

@@ -1,5 +1,6 @@
 """Version Word de la convention, à la charte Sadā (mêmes couleurs que les pages HTML/PDF)."""
 import re
+import sys
 from pathlib import Path
 
 from docx import Document
@@ -8,8 +9,11 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
-SRC = Path("/home/nabil/dev/sada/docs/fr/convention-mise-a-disposition.md")
-OUT = Path("/mnt/c/Users/Nabii/Documents/sada-convention-mise-a-disposition.docx")
+# Usage : convention_docx.py [source.md] [nom-de-sortie-sans-extension]
+SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(
+    "/home/nabil/dev/sada/docs/fr/convention-mise-a-disposition.md")
+NOM = sys.argv[2] if len(sys.argv) > 2 else "sada-convention-mise-a-disposition"
+OUT = Path(f"/mnt/c/Users/Nabii/Documents/{NOM}.docx")
 
 VERT = RGBColor(0x12, 0x26, 0x1E)
 VERT_PROFOND = RGBColor(0x1C, 0x3A, 0x2E)
