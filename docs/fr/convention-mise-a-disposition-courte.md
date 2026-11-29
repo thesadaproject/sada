@@ -1,9 +1,5 @@
 # Convention de mise à disposition — Sadā
 
-Version courte, une page, pour signature rapide. Le texte détaillé est fourni sur demande.
-
----
-
 ## Parties
 
 **L'éditeur** — Noufele Nabil MEHDI, personne physique, demeurant à ……………………………………………………,
