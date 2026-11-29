@@ -149,8 +149,8 @@ table.signatures td{border:1px solid var(--line);padding:9px;height:1.7cm;vertic
 # Version serrée : une seule page (argument --serre).
 if "--serre" in sys.argv:
     CSS += """
-@page{margin:13mm 16mm 11mm}
-body{font-size:9.2pt;line-height:1.37}
+@page{margin:12mm 16mm 10mm}
+body{font-size:9.05pt;line-height:1.36}
 .entete{padding-bottom:7px;margin-bottom:9px}
 .entete svg{width:88px;margin-bottom:5px}
 h1{font-size:19pt}

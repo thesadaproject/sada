@@ -5,9 +5,11 @@
 **L'éditeur** : Noufele Nabil MEHDI, personne physique, demeurant à ……………………………………………………,
 joignable à contact@thesadaproject.org.
 
-**La mosquée**
+**La mosquée** : par ce terme, la convention désigne l'association ou la structure qui gère le
+lieu de culte. C'est elle qui signe, elle seule qui est engagée, et c'est à elle que reviennent les
+droits décrits ci-dessous.
 
-Nom de l'association ou de la mosquée : ………………………………………………………………………………………………………………
+Nom de l'association gestionnaire et mosquée : ………………………………………………………………………………………………………………
 
 Siège : ………………………………………………………………………………………………………………
 
