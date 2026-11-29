@@ -102,6 +102,8 @@ const fr = {
   login: {
     title: "Connexion", user: "Identifiant", password: "Mot de passe", submit: "Entrer",
     mosque: "Choisir la mosquée", bad: "Identifiant ou mot de passe incorrect.", locked: "Trop de tentatives. Réessayez dans quelques minutes.",
+    legalNote: "Seuls des cookies techniques sont posés, pour tenir la connexion.",
+    legalMentions: "Mentions légales", legalData: "Données personnelles", legalCookies: "Cookies",
   },
   picker: {
     title: "Choisir une mosquée", hint: "Bonjour {{name}}. Aucune mosquée n'est ouverte d'office : choisissez celle sur laquelle travailler.",
@@ -968,6 +970,8 @@ const en: typeof fr = {
   login: {
     title: "Sign in", user: "Username", password: "Password", submit: "Sign in",
     mosque: "Choose the mosque", bad: "Wrong username or password.", locked: "Too many attempts. Try again in a few minutes.",
+    legalNote: "Only technical cookies are set, to keep you signed in.",
+    legalMentions: "Legal notice", legalData: "Privacy", legalCookies: "Cookies",
   },
   picker: {
     title: "Choose a mosque", hint: "Hello {{name}}. No mosque opens by itself: pick the one to work on.",
