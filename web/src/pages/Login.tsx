@@ -3,8 +3,16 @@ import { useTranslation } from "react-i18next";
 import { type Session } from "../api";
 import { Btn, Field, inputClass } from "@sada/ui";
 
+/** Où lire les pages légales : le site public, dans la langue de l'interface quand elle existe. */
+const SITE = "https://sadakhutbah.org";
+const PAGES = {
+  fr: { mentions: "/mentions-legales/", donnees: "/confidentialite/", cookies: "/cookies/" },
+  en: { mentions: "/en/legal-notice/", donnees: "/en/privacy/", cookies: "/en/cookies/" },
+};
+
 export default function Login({ onLogin }: { onLogin: (s: Session) => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const pages = PAGES[i18n.language === "en" ? "en" : "fr"];
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);
 
@@ -54,6 +62,21 @@ export default function Login({ onLogin }: { onLogin: (s: Session) => void }) {
             <Btn type="submit" disabled={envoi}>{t("login.submit")}</Btn>
           </div>
         </form>
+        {/* Information sur les cookies : seuls des cookies techniques sont posés (pas de bandeau à valider). */}
+        <p className="mt-4 text-center text-[0.85rem] leading-relaxed text-muted">
+          {t("login.legalNote")}{" "}
+          <a className="underline decoration-line underline-offset-4 hover:text-deep" href={SITE + pages.cookies} target="_blank" rel="noreferrer">
+            {t("login.legalCookies")}
+          </a>
+          {" · "}
+          <a className="underline decoration-line underline-offset-4 hover:text-deep" href={SITE + pages.mentions} target="_blank" rel="noreferrer">
+            {t("login.legalMentions")}
+          </a>
+          {" · "}
+          <a className="underline decoration-line underline-offset-4 hover:text-deep" href={SITE + pages.donnees} target="_blank" rel="noreferrer">
+            {t("login.legalData")}
+          </a>
+        </p>
       </div>
     </div>
   );
