@@ -28,7 +28,7 @@ d'intervention n'est souscrit.
 
 La mosquée est responsable des traitements effectués avec Sadā : comptes utilisateurs, khutbas,
 transcriptions, extraits. L'éditeur n'accède aux contenus que si la mosquée lui demande une
-assistance, et seulement au strict nécessaire ; il ne les transmet ni ne les exploite. Aucune donnée
+assistance, et seulement au strict nécessaire. Il ne les transmet pas, ne les exploite pas. Aucune donnée
 n'est collectée sur les fidèles : le cadrage ne montre que le minbar, les signaux de présence sont
 calculés sur l'instant, jamais enregistrés.
 
@@ -48,7 +48,7 @@ constatation.
 
 ## 5. Matériel et contenus diffusés
 
-Le matériel du direct appartient à la mosquée et reste sous sa responsabilité ; l'éditeur n'y
+Le matériel du direct appartient à la mosquée et reste sous sa responsabilité. L'éditeur n'y
 intervient pas. La mosquée valide tout contenu publié et en répond, y compris vis-à-vis des
 plateformes de diffusion. Le nom Sadā et la calligraphie صدى ne peuvent désigner un service modifié
 sans accord écrit.
@@ -56,8 +56,8 @@ sans accord écrit.
 ## 6. Durée, résiliation et droit applicable
 
 Convention sans durée déterminée, résiliable à tout moment par l'une ou l'autre partie, sans motif
-ni préavis, par courriel. À la résiliation, la mosquée demande son export dans les soixante jours ;
-à défaut, les données hébergées sont supprimées et l'accès fermé. Le logiciel installé chez la
+ni préavis, par courriel. À la résiliation, la mosquée demande son export dans les soixante jours.
+À défaut, les données hébergées sont supprimées et l'accès fermé. Le logiciel installé chez la
 mosquée continue de fonctionner.
 
 La convention relève du droit français. Si un désaccord survient, les parties cherchent d'abord à le

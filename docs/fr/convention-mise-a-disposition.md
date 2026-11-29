@@ -31,7 +31,7 @@ Ci-après « l'éditeur » et « la mosquée ».
 
 L'éditeur met gratuitement à disposition de la mosquée :
 
-- le logiciel Sadā, publié sous licence GNU AGPL-3.0, installé sur la machine de la mosquée ;
+- le logiciel Sadā, publié sous licence GNU AGPL-3.0, installé sur la machine de la mosquée
 - le cas échéant, un accès à la console hébergée sur l'infrastructure de l'éditeur, à l'adresse
   indiquée à la mosquée lors de la remise des identifiants.
 
@@ -106,7 +106,7 @@ Le logiciel Sadā reste régi par la licence GNU AGPL-3.0. La mosquée peut le m
 redistribuer aux conditions de cette licence.
 
 Le nom Sadā, le mot صدى et le logo appartiennent à leur auteur. La mosquée peut les employer pour
-désigner l'outil tel qu'elle l'utilise ; elle ne peut pas les employer pour désigner un service
+désigner l'outil tel qu'elle l'utilise. Elle ne peut pas les employer pour désigner un service
 modifié sans accord écrit.
 
 ## 9. Durée et résiliation
@@ -115,14 +115,14 @@ La convention prend effet à sa signature et est conclue **sans durée détermin
 moment par l'une ou l'autre partie, sans motif et sans préavis, par simple courriel.
 
 À la résiliation : la mosquée demande, si elle le souhaite, l'export de ses données dans le délai de
-l'article 5 ; à défaut de demande dans les soixante jours, les données hébergées sont supprimées.
+l'article 5. À défaut de demande dans les soixante jours, les données hébergées sont supprimées.
 L'accès à la console est fermé. Le logiciel installé chez la mosquée continue de fonctionner, la
 licence AGPL ne prenant pas fin.
 
 ## 10. Droit applicable
 
 La convention est soumise au droit français. En cas de désaccord, les parties recherchent d'abord une
-solution amicale ; à défaut, le tribunal compétent est celui de Pontoise.
+solution amicale. À défaut, le tribunal compétent est celui de Pontoise.
 
 ---
 
