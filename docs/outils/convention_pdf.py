@@ -168,11 +168,11 @@ table.signatures td{height:0.9cm;padding:3px 8px}
 marque = (TRAVAIL / "mark.svg").read_text(encoding="utf-8")
 titre = next((c for c in corps if c.startswith("<h1")), "")
 reste = [c for c in corps if not c.startswith("<h1")]
-page = f"""<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Convention de mise à disposition — Sadā</title>
+page = f"""<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Convention de mise à disposition</title>
 <style>{CSS}</style></head><body>
 <div class="entete">{marque}<p class="surtitre">Convention</p>{titre}</div>
 {"".join(reste)}
-<div class="pied"><span><b>Sadā</b> · صدى — thesadaproject.org</span><span>Convention de mise à disposition</span></div>
+<div class="pied"><span><b>Sadā</b> · صدى · thesadaproject.org</span><span>Convention de mise à disposition</span></div>
 </body></html>"""
 (TRAVAIL / "convention.html").write_text(page, encoding="utf-8")
 

@@ -157,7 +157,7 @@ vider()
 
 pied = doc.sections[0].footer.paragraphs[0]
 pied.text = ""
-r = pied.add_run("Sadā  ·  صدى  —  thesadaproject.org")
+r = pied.add_run("Sadā  ·  صدى  ·  thesadaproject.org")
 r.font.size = Pt(8)
 r.font.color.rgb = GRIS
 r.font.name = SANS

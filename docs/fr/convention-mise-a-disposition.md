@@ -1,4 +1,4 @@
-# Convention de mise à disposition — Sadā
+# Convention de mise à disposition
 
 Document à signer entre l'éditeur de Sadā et une mosquée qui utilise la console hébergée.
 Il n'y a **rien à payer** : cette convention ne sert qu'à écrire noir sur blanc qui fait quoi, et ce
@@ -10,7 +10,7 @@ Les mentions 「à compléter」 doivent être renseignées avant signature.
 
 ## Parties
 
-**L'éditeur** — Noufele Nabil MEHDI, personne physique, demeurant à ……………………………………………………,
+**L'éditeur** : Noufele Nabil MEHDI, personne physique, demeurant à ……………………………………………………,
 joignable à contact@thesadaproject.org.
 
 **La mosquée**

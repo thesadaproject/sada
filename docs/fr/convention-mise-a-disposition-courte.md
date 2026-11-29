@@ -1,8 +1,8 @@
-# Convention de mise à disposition — Sadā
+# Convention de mise à disposition
 
 ## Parties
 
-**L'éditeur** — Noufele Nabil MEHDI, personne physique, demeurant à ……………………………………………………,
+**L'éditeur** : Noufele Nabil MEHDI, personne physique, demeurant à ……………………………………………………,
 joignable à contact@thesadaproject.org.
 
 **La mosquée**
