@@ -56,7 +56,10 @@ sans accord écrit.
 Convention sans durée déterminée, résiliable à tout moment par l'une ou l'autre partie, sans motif
 ni préavis, par courriel. À la résiliation, la mosquée demande son export dans les soixante jours ;
 à défaut, les données hébergées sont supprimées et l'accès fermé. Le logiciel installé chez la
-mosquée continue de fonctionner. Droit français ; tribunal compétent : Pontoise.
+mosquée continue de fonctionner.
+
+La convention relève du droit français. Si un désaccord survient, les parties cherchent d'abord à le
+régler ensemble, et ne saisissent qu'en dernier recours le tribunal de Pontoise.
 
 ---
 
