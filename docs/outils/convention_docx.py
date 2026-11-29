@@ -1,4 +1,5 @@
 """Version Word de la convention, à la charte Sadā (mêmes couleurs que les pages HTML/PDF)."""
+
 import re
 import sys
 from pathlib import Path
@@ -10,8 +11,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 # Usage : convention_docx.py [source.md] [nom-de-sortie-sans-extension]
-SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(
-    "/home/nabil/dev/sada/docs/fr/convention-mise-a-disposition.md")
+SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/home/nabil/dev/sada/docs/fr/convention-mise-a-disposition.md")
 NOM = sys.argv[2] if len(sys.argv) > 2 else "sada-convention-mise-a-disposition"
 OUT = Path(f"/mnt/c/Users/Nabii/Documents/{NOM}.docx")
 
@@ -113,7 +113,7 @@ while i < len(lignes):
         while i < len(lignes) and lignes[i].startswith("|"):
             lignes_tableau.append(lignes[i])
             i += 1
-        cellules = [[c.strip() for c in l.split("|")[1:-1]] for l in lignes_tableau]
+        cellules = [[c.strip() for c in ligne_tab.split("|")[1:-1]] for ligne_tab in lignes_tableau]
         cellules = [c for c in cellules if not all(re.fullmatch(r"-{3,}", x) for x in c)]
         if cellules and not table_faite:
             t = doc.add_table(rows=len(cellules), cols=len(cellules[0]))

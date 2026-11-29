@@ -1,4 +1,5 @@
 """Construit la convention en HTML (charte Sadā) puis la rend en PDF et en aperçu PNG via Chrome."""
+
 import html
 import re
 import shutil
@@ -7,12 +8,11 @@ import sys
 from pathlib import Path
 
 # Usage : convention_pdf.py [source.md] [nom-de-sortie-sans-extension]
-SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(
-    "/home/nabil/dev/sada/docs/fr/convention-mise-a-disposition.md")
+SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/home/nabil/dev/sada/docs/fr/convention-mise-a-disposition.md")
 NOM = sys.argv[2] if len(sys.argv) > 2 else "sada-convention-mise-a-disposition"
 LANDING = Path("/home/nabil/dev/sada-landing-wd")
 WIN_DOCS = Path("/mnt/c/Users/Nabii/Documents")
-TRAVAIL = WIN_DOCS / f"sada-convention"
+TRAVAIL = WIN_DOCS / "sada-convention"
 CHROME = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"
 
 TRAVAIL.mkdir(parents=True, exist_ok=True)
@@ -183,10 +183,25 @@ pdf_win = rf"C:\Users\Nabii\Documents\{NOM}.pdf"
 png_win = rf"C:\Users\Nabii\Documents\{NOM}-apercu.png"
 pdf = WIN_DOCS / f"{NOM}.pdf"
 png = WIN_DOCS / f"{NOM}-apercu.png"
-subprocess.run([CHROME, *base, "--no-pdf-header-footer", f"--print-to-pdf={pdf_win}", url],
-               check=True, capture_output=True, timeout=180)
-subprocess.run([CHROME, *base, "--hide-scrollbars", "--force-device-scale-factor=2",
-                "--window-size=794,1400", f"--screenshot={png_win}", url],
-               check=True, capture_output=True, timeout=180)
+subprocess.run(
+    [CHROME, *base, "--no-pdf-header-footer", f"--print-to-pdf={pdf_win}", url],
+    check=True,
+    capture_output=True,
+    timeout=180,
+)
+subprocess.run(
+    [
+        CHROME,
+        *base,
+        "--hide-scrollbars",
+        "--force-device-scale-factor=2",
+        "--window-size=794,1400",
+        f"--screenshot={png_win}",
+        url,
+    ],
+    check=True,
+    capture_output=True,
+    timeout=180,
+)
 print(pdf, pdf.stat().st_size, "octets")
 print(png, png.stat().st_size, "octets")
