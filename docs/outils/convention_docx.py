@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
@@ -134,6 +134,15 @@ while i < len(lignes):
                         para.paragraph_format.space_before = Pt(10)
             table_faite = True
         continue
+    elif re.match(r"^[^:]{3,60} : …+$", ligne):
+        # Ligne de formulaire : libellé, puis points de conduite jusqu'à la marge.
+        vider()
+        trouve = re.match(r"^([^:]{3,60}) : …+$", ligne)
+        libelle = trouve.group(1) if trouve else ligne
+        p = doc.add_paragraph()
+        p.paragraph_format.tab_stops.add_tab_stop(Cm(16.4), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
+        p.paragraph_format.space_after = Pt(4)
+        runs(p, libelle + " :\t")
     elif ligne.startswith("- "):
         vider()
         while i < len(lignes) and lignes[i].startswith("- "):

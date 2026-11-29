@@ -10,12 +10,18 @@ Les mentions 「à compléter」 doivent être renseignées avant signature.
 
 ## Parties
 
-**L'éditeur** — Noufele Nabil MEHDI, personne physique, demeurant 〔adresse à compléter〕,
+**L'éditeur** — Noufele Nabil MEHDI, personne physique, demeurant à ……………………………………………………,
 joignable à contact@thesadaproject.org.
 
-**La mosquée** — 〔nom de l'association ou de la mosquée〕, dont le siège est situé
-〔adresse à compléter〕, représentée par 〔nom et qualité du représentant〕,
-joignable à 〔courriel de contact〕.
+**La mosquée**
+
+Nom de l'association ou de la mosquée : ………………………………………………………………………………………………………………
+
+Siège : ………………………………………………………………………………………………………………
+
+Représentant (nom et qualité) : ………………………………………………………………………………………………………………
+
+Courriel de contact : ………………………………………………………………………………………………………………
 
 Ci-après « l'éditeur » et « la mosquée ».
 
@@ -122,6 +128,6 @@ solution amicale ; à défaut, le tribunal compétent est celui de Pontoise.
 
 | L'éditeur | La mosquée |
 | --- | --- |
-| Noufele Nabil MEHDI | 〔nom et qualité〕 |
+| Noufele Nabil MEHDI | ……………………………………………………………………………… |
 | Date : | Date : |
 | Signature : | Signature : |

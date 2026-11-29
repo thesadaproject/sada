@@ -45,6 +45,11 @@ def vider(classe: str = "corps"):
     tampon = []
     num_paragraphe += 1
     c = "chapeau" if num_paragraphe <= 3 else classe
+    # Ligne de formulaire : libellé à gauche, points de conduite jusqu'à la marge.
+    m = re.match(r"^([^:]{3,60}) : …+$", texte)
+    if m:
+        corps.append(f'<p class="champ"><span>{enrichir(m.group(1))} :</span><span class="pas"></span></p>')
+        return
     corps.append(f'<p class="{c}">{enrichir(texte)}</p>')
 
 
@@ -124,6 +129,8 @@ h2{font-family:var(--serif);font-weight:600;font-size:13.2pt;color:var(--deep);m
 h2 .num{color:var(--gold-ink);margin-right:6px}
 h2.section{margin-top:22px}
 p.corps{margin:0 0 8px;text-align:justify;hyphens:auto}
+p.champ{display:flex;align-items:baseline;margin:0 0 5px;text-align:left}
+p.champ .pas{flex:1;border-bottom:1px dotted #12261E;margin-left:9px;position:relative;top:-2px}
 ul{margin:3px 0 9px;padding-left:16px}
 li{margin:0 0 4px}
 li::marker{color:var(--gold-ink)}
@@ -142,18 +149,19 @@ table.signatures td{border:1px solid var(--line);padding:9px;height:1.7cm;vertic
 # Version serrée : une seule page (argument --serre).
 if "--serre" in sys.argv:
     CSS += """
-@page{margin:14mm 16mm 12mm}
-body{font-size:9.4pt;line-height:1.38}
-.entete{padding-bottom:8px;margin-bottom:11px}
-.entete svg{width:96px;margin-bottom:6px}
-h1{font-size:20pt}
-h2{margin:9px 0 3px;font-size:11.4pt}
-h2.section{margin-top:11px}
-p.corps{margin:0 0 4px}
-ul{margin:2px 0 5px}
-table.signatures{margin-top:5px;font-size:9.2pt}
-table.signatures th{padding:4px 8px}
-table.signatures td{height:1cm;padding:3px 8px}
+@page{margin:13mm 16mm 11mm}
+body{font-size:9.2pt;line-height:1.37}
+.entete{padding-bottom:7px;margin-bottom:9px}
+.entete svg{width:88px;margin-bottom:5px}
+h1{font-size:19pt}
+h2{margin:8px 0 2px;font-size:11.2pt}
+h2.section{margin-top:9px}
+p.corps{margin:0 0 3px}
+p.champ{margin:0 0 2px}
+ul{margin:2px 0 4px}
+table.signatures{margin-top:4px;font-size:9pt}
+table.signatures th{padding:3px 8px}
+table.signatures td{height:0.9cm;padding:3px 8px}
 .pied{font-size:7pt}
 """
 

@@ -6,11 +6,18 @@ Version courte, une page, pour signature rapide. Le texte détaillé est fourni 
 
 ## Parties
 
-**L'éditeur** — Noufele Nabil MEHDI, personne physique, demeurant 〔adresse à compléter〕,
+**L'éditeur** — Noufele Nabil MEHDI, personne physique, demeurant à ……………………………………………………,
 joignable à contact@thesadaproject.org.
 
-**La mosquée** — 〔nom de l'association ou de la mosquée〕, siège 〔adresse à compléter〕,
-représentée par 〔nom et qualité〕, joignable à 〔courriel de contact〕.
+**La mosquée**
+
+Nom de l'association ou de la mosquée : ………………………………………………………………………………………………………………
+
+Siège : ………………………………………………………………………………………………………………
+
+Représentant (nom et qualité) : ………………………………………………………………………………………………………………
+
+Courriel de contact : ………………………………………………………………………………………………………………
 
 ## 1. Objet et gratuité
 
@@ -37,7 +44,7 @@ préavis d'un mois.
 ## 4. Sécurité
 
 L'éditeur met en œuvre les mesures raisonnables de protection : accès authentifiés, empreintes de
-mots de passe, sessions protégées, journal des opérations, mises à jour du serveur. Tout incident
+mots de passe, sessions protégées, journal des opérations. Tout incident
 affectant les données de la mosquée lui est signalé au plus tard quarante-huit heures après
 constatation.
 
@@ -61,6 +68,6 @@ mosquée continue de fonctionner. Droit français ; tribunal compétent : Pontoi
 
 | L'éditeur | La mosquée |
 | --- | --- |
-| Noufele Nabil MEHDI | 〔nom et qualité〕 |
+| Noufele Nabil MEHDI | ……………………………………………………………………………… |
 | Date : | Date : |
 | Signature : | Signature : |
