@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.38](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.37...sada-v0.1.0-alpha.38) (2026-11-29)
+
+
+### Features
+
+* **web:** liens légaux et information cookies à la connexion ([4710a5d](https://github.com/thesadaproject/sada/commit/4710a5d32b40c329e7c13c662bea42a57c9ce45c))
+
 ## [0.1.0-alpha.37](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.36...sada-v0.1.0-alpha.37) (2026-11-28)
 
 
