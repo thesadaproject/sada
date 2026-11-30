@@ -45,7 +45,7 @@ jobs:
             target: win
             arch: x64
             dist_script: dist:win
-          - os: macos-14
+          - os: macos-15
             target: mac
             arch: arm64
             dist_script: dist:mac:arm64

@@ -17,7 +17,9 @@ def test_mosque_video_habillage_clip_crud(tmp_path):
     assert m.status_code == 201
     mid = m.json()["id"]
 
-    v = client.post("/api/videos", json={"mosque_id": mid, "title": "Khutba du vendredi", "source_path": "/tmp/none.mp4"})
+    v = client.post(
+        "/api/videos", json={"mosque_id": mid, "title": "Khutba du vendredi", "source_path": "/tmp/none.mp4"}
+    )
     assert v.status_code == 201
     vid = v.json()["id"]
 
@@ -42,7 +44,27 @@ def test_habillage_apercu_real_ffmpeg(tmp_path, monkeypatch):
     init_db(f"sqlite:///{tmp_path / 'test2.db'}")
     src = tmp_path / "sample.mp4"
     subprocess.run(
-        ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=navy:s=640x360:d=2", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(src)],
+        [
+            "ffmpeg",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=navy:s=640x360:d=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=44100:cl=stereo",
+            "-t",
+            "2",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            str(src),
+        ],
         check=True,
         capture_output=True,
     )
@@ -62,13 +84,34 @@ def test_habillage_apercu_real_ffmpeg(tmp_path, monkeypatch):
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg absent")
 def test_upload_and_async_render_jobs(tmp_path, monkeypatch):
     import time
+
     from sada.clips_app import config
 
     monkeypatch.setattr(config, "settings", config.Settings(data_dir=tmp_path))
     init_db(f"sqlite:///{tmp_path / 'test_jobs.db'}")
     src = tmp_path / "source.mp4"
     subprocess.run(
-        ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=darkgreen:s=640x360:d=2", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=2", "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(src)],
+        [
+            "ffmpeg",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=darkgreen:s=640x360:d=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=44100:duration=2",
+            "-t",
+            "2",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            str(src),
+        ],
         check=True,
         capture_output=True,
     )

@@ -1,8 +1,8 @@
 """Default paths for standalone Sada Clips & Habillage (dev and frozen desktop builds)."""
 
-from pathlib import Path
 import os
 import sys
+from pathlib import Path
 
 
 def _resolve_root() -> Path:

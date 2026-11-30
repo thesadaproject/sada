@@ -1,14 +1,14 @@
 """File de jobs asynchrones pour rendu habillage et export de clips."""
 
-from concurrent.futures import ThreadPoolExecutor
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from sqlalchemy import select
 
-from . import config
 from ..pipeline import clips as clip_engine
 from ..pipeline import habillage as hab_engine
+from . import config
 from .db import open_session
 from .models import Clip, Habillage, Job, Mosque, Video, utcnow_iso
 

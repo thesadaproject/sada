@@ -58,7 +58,14 @@ def create_clip(body: ClipCreate, db: Session = Depends(get_db)) -> dict:
     db.add(c)
     db.commit()
     db.refresh(c)
-    return {"id": c.id, "video_id": c.video_id, "title": c.title, "start_s": c.start_s, "end_s": c.end_s, "decision": c.decision}
+    return {
+        "id": c.id,
+        "video_id": c.video_id,
+        "title": c.title,
+        "start_s": c.start_s,
+        "end_s": c.end_s,
+        "decision": c.decision,
+    }
 
 
 @router.patch("/{clip_id}")
@@ -75,7 +82,14 @@ def patch_clip(clip_id: int, body: ClipPatch, db: Session = Depends(get_db)) -> 
     if body.decision is not None:
         c.decision = body.decision
     db.commit()
-    return {"id": c.id, "video_id": c.video_id, "title": c.title, "start_s": c.start_s, "end_s": c.end_s, "decision": c.decision}
+    return {
+        "id": c.id,
+        "video_id": c.video_id,
+        "title": c.title,
+        "start_s": c.start_s,
+        "end_s": c.end_s,
+        "decision": c.decision,
+    }
 
 
 @router.delete("/{clip_id}", status_code=204)
