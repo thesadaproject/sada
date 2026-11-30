@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, type Clip, type HabillageState, type Job, type Mosque, type Video } from './api';
+import { api, type Clip, type HabillageState, type Job, type Mosque, type SadaStatus, type Video } from './api';
 import { Btn, Card, Field, inputClass, Kicker, Logo, Pill, Table, Tabs, tdClass, Title } from '@sada/ui';
 
 const STATUT_JOB: Record<string, { statut: string; label: string }> = {
@@ -44,11 +44,25 @@ export default function App() {
   const [clipStart, setClipStart] = useState('0');
   const [clipEnd, setClipEnd] = useState('30');
 
+  // Connexion instance Sadā
+  const [sada, setSada] = useState<SadaStatus | null>(null);
+  const [sadaUrl, setSadaUrl] = useState('');
+  const [sadaUser, setSadaUser] = useState('');
+  const [sadaPass, setSadaPass] = useState('');
+  const [sadaConnecting, setSadaConnecting] = useState(false);
+  const [sadaKind, setSadaKind] = useState('dars');
+
   const refreshBase = async () => {
-    const [mRes, vRes, jRes] = await Promise.all([api.listMosques(), api.listVideos(), api.listJobs()]);
+    const [mRes, vRes, jRes, sRes] = await Promise.all([
+      api.listMosques(),
+      api.listVideos(),
+      api.listJobs(),
+      api.sadaStatus().catch(() => null),
+    ]);
     setMosques(mRes.items);
     setVideos(vRes.items);
     setJobs(jRes.items);
+    if (sRes) setSada(sRes);
     if (mRes.items.length > 0 && !uploadMosqueId) setUploadMosqueId(String(mRes.items[0].id));
     if (vRes.items.length > 0 && selectedVideoId === null) setSelectedVideoId(vRes.items[0].id);
   };
@@ -163,6 +177,57 @@ export default function App() {
     if (selectedVideoId) await refreshVideoDetails(selectedVideoId);
   };
 
+  const handleSadaConnect = async () => {
+    if (!sadaUrl.trim() || !sadaUser.trim() || !sadaPass) return;
+    setSadaConnecting(true);
+    try {
+      const res = await api.sadaConnect(sadaUrl.trim(), sadaUser.trim(), sadaPass);
+      setSada(res);
+      setSadaPass('');
+      setStatus(`Connecté à ${res.url}.`);
+    } catch (e) {
+      setStatus(String(e));
+    } finally {
+      setSadaConnecting(false);
+    }
+  };
+
+  const handleSadaSelectMosque = async (mosqueId: number) => {
+    try {
+      const res = await api.sadaSelectMosque(mosqueId);
+      setSada(res);
+      setStatus('Mosquée sélectionnée sur Sadā.');
+    } catch (e) {
+      setStatus(String(e));
+    }
+  };
+
+  const handleSadaDisconnect = async () => {
+    try {
+      const res = await api.sadaDisconnect();
+      setSada(res);
+      setStatus('Déconnecté de Sadā.');
+    } catch (e) {
+      setStatus(String(e));
+    }
+  };
+
+  const handleSadaUploadJob = async (jobId: number) => {
+    const selectedVideo = videos.find((v) => v.id === selectedVideoId);
+    try {
+      const job = await api.sadaUpload({
+        job_id: jobId,
+        kind: sadaKind,
+        title: selectedVideo?.title,
+        speaker: selectedVideo?.speaker ?? undefined,
+      });
+      setJobs((prev) => [job, ...prev]);
+      setStatus(`Téléversement vers Sadā lancé (tâche #${job.id}).`);
+    } catch (e) {
+      setStatus(String(e));
+    }
+  };
+
   const selectClass = `${inputClass} select-chevron`;
 
   return (
@@ -187,14 +252,100 @@ export default function App() {
                 {status}
               </span>
             )}
-            <Pill statut="termine" label="Autonome" />
+            <Pill
+              statut={sada?.connected ? 'valide' : 'termine'}
+              label={
+                sada?.connected
+                  ? `Connecté · ${sada.mosque?.name || sada.url}`
+                  : 'Autonome'
+              }
+            />
           </div>
         </div>
       </header>
 
       <main className="mx-auto grid max-w-[1200px] gap-5 px-5 py-6 md:grid-cols-[330px_minmax(0,1fr)]">
-        {/* Colonne gauche : Mosquées & Vidéos */}
+        {/* Colonne gauche : Instance Sadā, Mosquées & Vidéos */}
         <aside className="flex flex-col gap-5">
+          <Card>
+            <Kicker>Publication</Kicker>
+            <Title>Instance Sadā</Title>
+            {sada?.connected ? (
+              <div className="mt-3 space-y-3">
+                <div className="rounded-[8px] border border-line bg-paper/60 px-3 py-2 text-[0.88rem]">
+                  <p className="m-0 font-semibold text-deeper">{sada.url}</p>
+                  <p className="m-0 mt-0.5 text-[0.8rem] text-muted">
+                    {sada.user?.name || sada.user?.username || 'Connecté'}
+                    {sada.mosque?.name ? ` · ${sada.mosque.name}` : ''}
+                  </p>
+                </div>
+                {sada.mosques.length > 1 && (
+                  <Field label="Mosquée cible">
+                    <select
+                      className={selectClass}
+                      value={sada.mosque?.id ? String(sada.mosque.id) : ''}
+                      onChange={(e) => e.target.value && handleSadaSelectMosque(Number(e.target.value))}
+                    >
+                      <option value="">Choisir une mosquée</option>
+                      {sada.mosques.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name || `Mosquée #${m.id}`}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                <Field label="Type d'envoi">
+                  <select
+                    className={selectClass}
+                    value={sadaKind}
+                    onChange={(e) => setSadaKind(e.target.value)}
+                  >
+                    <option value="dars">Dars / cours</option>
+                    <option value="khutbah">Khutbah</option>
+                  </select>
+                </Field>
+                <Btn variante="ghost" className="w-full" onClick={handleSadaDisconnect}>
+                  Déconnecter
+                </Btn>
+              </div>
+            ) : (
+              <div className="mt-3 space-y-2.5">
+                <Field label="Adresse de l'instance">
+                  <input
+                    className={inputClass}
+                    placeholder="https://sada.exemple.fr"
+                    value={sadaUrl}
+                    onChange={(e) => setSadaUrl(e.target.value)}
+                  />
+                </Field>
+                <Field label="Identifiant">
+                  <input
+                    className={inputClass}
+                    placeholder="admin"
+                    value={sadaUser}
+                    onChange={(e) => setSadaUser(e.target.value)}
+                  />
+                </Field>
+                <Field label="Mot de passe">
+                  <input
+                    type="password"
+                    className={inputClass}
+                    value={sadaPass}
+                    onChange={(e) => setSadaPass(e.target.value)}
+                  />
+                </Field>
+                <Btn
+                  className="w-full"
+                  disabled={sadaConnecting || !sadaUrl.trim() || !sadaUser.trim() || !sadaPass}
+                  onClick={handleSadaConnect}
+                >
+                  {sadaConnecting ? 'Connexion…' : 'Connecter'}
+                </Btn>
+              </div>
+            )}
+          </Card>
+
           <Card>
             <Kicker>Identité</Kicker>
             <Title>Mosquées</Title>
@@ -518,19 +669,38 @@ export default function App() {
                           <tr key={j.id}>
                             <td className={`${tdClass} font-semibold text-deeper`}>#{j.id}</td>
                             <td className={tdClass}>
-                              {j.kind === 'habillage' ? 'Habillage complet' : 'Clip vertical'} (cible #{j.target_id})
+                              {j.kind === 'habillage'
+                                ? 'Habillage complet'
+                                : j.kind === 'sada_upload'
+                                  ? 'Téléversement Sadā'
+                                  : 'Clip vertical'}{' '}
+                              (cible #{j.target_id})
                             </td>
                             <td className={tdClass}>
                               <Pill statut={meta.statut} label={meta.label} />
                             </td>
                             <td className={tdClass}>
-                              {j.status === 'done' && (
-                                <a
-                                  href={`/api/jobs/${j.id}/download`}
-                                  className="font-semibold text-deep underline underline-offset-2 hover:text-deeper"
-                                >
-                                  Télécharger MP4
-                                </a>
+                              {j.status === 'done' && j.kind === 'sada_upload' && (
+                                <span className="font-semibold text-deep">Envoyé sur Sadā</span>
+                              )}
+                              {j.status === 'done' && j.kind !== 'sada_upload' && (
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <a
+                                    href={`/api/jobs/${j.id}/download`}
+                                    className="font-semibold text-deep underline underline-offset-2 hover:text-deeper"
+                                  >
+                                    Télécharger MP4
+                                  </a>
+                                  {sada?.connected && sada.mosque && (
+                                    <Btn
+                                      variante="ghost"
+                                      className="min-h-8! px-2.5! py-1! text-[0.82rem]"
+                                      onClick={() => handleSadaUploadJob(j.id)}
+                                    >
+                                      Téléverser sur Sadā
+                                    </Btn>
+                                  )}
+                                </div>
                               )}
                               {j.status === 'failed' && (
                                 <span className="text-[0.86rem] text-live">{j.error || 'Erreur'}</span>
