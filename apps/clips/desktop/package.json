@@ -1,0 +1,19 @@
+{
+  "name": "sada-clips-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sada Clips & Habillage desktop application (Electron)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "fetch:ffmpeg:win": "node scripts/fetch-ffmpeg.mjs win",
+    "fetch:ffmpeg:mac": "node scripts/fetch-ffmpeg.mjs mac",
+    "dist:win": "electron-builder --config electron-builder.yml --win nsis --x64",
+    "dist:mac:arm64": "electron-builder --config electron-builder.yml --mac dmg zip --arm64",
+    "dist:mac:x64": "electron-builder --config electron-builder.yml --mac dmg zip --x64"
+  },
+  "devDependencies": {
+    "electron": "^35.2.0",
+    "electron-builder": "^26.0.12"
+  }
+}

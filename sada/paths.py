@@ -1,8 +1,10 @@
 """Default repository locations (mode A: everything runs on the mosque's computer)."""
 
+import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+_meipass = getattr(sys, "_MEIPASS", None)
+ROOT = Path(_meipass) if (getattr(sys, "frozen", False) and _meipass) else Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
 FONTS = ASSETS / "fonts"
 DATA = ROOT / "data"

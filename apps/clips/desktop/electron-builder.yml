@@ -1,0 +1,64 @@
+appId: org.thesadaproject.clips
+productName: Sada Clips
+copyright: Copyright (c) The Sada Project
+
+directories:
+  buildResources: build
+  output: dist
+
+files:
+  - main.js
+  - preload.js
+  - package.json
+
+extraResources:
+  - from: ../web/dist
+    to: web
+  - from: build/backend/sada-clips-backend
+    to: backend
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  extraResources:
+    - from: build/ffmpeg/win
+      to: ffmpeg
+      filter:
+        - '*.exe'
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Sada Clips
+
+mac:
+  icon: build/icon.icns
+  category: public.app-category.video
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  identity: null
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  extraResources:
+    - from: build/ffmpeg/mac-${arch}
+      to: ffmpeg
+      filter:
+        - ffmpeg
+        - ffprobe
+
+artifactName: Sada-Clips-${version}-${os}-${arch}.${ext}

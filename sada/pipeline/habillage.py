@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -192,6 +193,9 @@ def taille_sortie(w: int, h: int) -> tuple[int, int]:
 
 
 def _ffprobe() -> str | None:
+    env_exe = os.getenv("SADA_CLIPS_FFPROBE") or os.getenv("SADA_FFPROBE")
+    if env_exe and Path(env_exe).is_file():
+        return env_exe
     exe = shutil.which("ffprobe")
     if exe:
         return exe
@@ -203,6 +207,9 @@ def _ffprobe() -> str | None:
 
 
 def ffmpeg() -> str:
+    env_exe = os.getenv("SADA_CLIPS_FFMPEG") or os.getenv("SADA_FFMPEG")
+    if env_exe and Path(env_exe).is_file():
+        return env_exe
     from ..backoffice.importer import _ffmpeg
 
     exe = _ffmpeg()

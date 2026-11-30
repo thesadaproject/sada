@@ -35,3 +35,12 @@ packages/ui/captures/
 packages/ui/node_modules/
 packages/public/dist/
 graphify-out/
+
+# Sada Clips & Habillage (desktop + web)
+apps/clips/web/dist/
+apps/clips/web/node_modules/
+apps/clips/desktop/node_modules/
+apps/clips/desktop/dist/
+apps/clips/desktop/build/backend/
+apps/clips/desktop/build/ffmpeg/
+apps/clips/build/

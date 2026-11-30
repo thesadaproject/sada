@@ -1,0 +1,43 @@
+@import "tailwindcss";
+@import "@sada/ui/theme.css";
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font: 400 16px/1.5 var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    font-synthesis: none;
+    margin: 0;
+  }
+
+  input:focus,
+  select:focus,
+  textarea:focus {
+    outline: 2px solid var(--color-leaf);
+    outline-offset: 1px;
+  }
+
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  ::selection {
+    background: var(--color-leaf);
+    color: var(--color-night);
+  }
+}
+
+@utility select-chevron {
+  appearance: none;
+  padding-block: 0;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M5 7.5 10 12.5 15 7.5' fill='none' stroke='%233d4a3a' stroke-width='1.8'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 0.7rem center;
+  background-size: 18px;
+}
