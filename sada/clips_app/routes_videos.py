@@ -1,14 +1,14 @@
-from pathlib import Path
 import shutil
 import uuid
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import config
 from ..pipeline import habillage as hab_engine
+from . import config
 from .db import get_db
 from .models import Mosque, Video
 

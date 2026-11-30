@@ -52,6 +52,14 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
   return r.json() as Promise<T>;
 }
 
+export interface SadaStatus {
+  connected: boolean;
+  url: string | null;
+  user: { id?: number; name?: string; username?: string } | null;
+  mosque: { id: number; name?: string; slug?: string } | null;
+  mosques: { id: number; name?: string; slug?: string }[];
+}
+
 export const api = {
   listMosques: () => req<{ items: Mosque[] }>('/api/mosques'),
   createMosque: (name: string, primary_color: string) =>
@@ -96,4 +104,31 @@ export const api = {
   deleteClip: (clipId: number) => req<void>(`/api/clips/${clipId}`, { method: 'DELETE' }),
   renderClip: (clipId: number) => req<Job>(`/api/clips/${clipId}/rendu`, { method: 'POST' }),
   listJobs: () => req<{ items: Job[] }>('/api/jobs'),
+  sadaStatus: () => req<SadaStatus>('/api/sada/status'),
+  sadaConnect: (url: string, username: string, password: string, mosque_id?: number) =>
+    req<SadaStatus>('/api/sada/connect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, username, password, mosque_id }),
+    }),
+  sadaSelectMosque: (mosque_id: number) =>
+    req<SadaStatus>('/api/sada/mosque', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mosque_id }),
+    }),
+  sadaDisconnect: () => req<SadaStatus>('/api/sada/disconnect', { method: 'POST' }),
+  sadaUpload: (body: {
+    job_id?: number;
+    video_id?: number;
+    kind?: string;
+    title?: string;
+    speaker?: string;
+    date?: string;
+  }) =>
+    req<Job>('/api/sada/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
 };

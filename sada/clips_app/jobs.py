@@ -1,14 +1,14 @@
 """File de jobs asynchrones pour rendu habillage et export de clips."""
 
-from concurrent.futures import ThreadPoolExecutor
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from sqlalchemy import select
 
-from . import config
 from ..pipeline import clips as clip_engine
 from ..pipeline import habillage as hab_engine
+from . import config, sada_client
 from .db import open_session
 from .models import Clip, Habillage, Job, Mosque, Video, utcnow_iso
 
@@ -182,6 +182,61 @@ def enqueue_clip_render(clip_id: int) -> dict:
         db.refresh(job)
         data = serialize_job(job)
         _executor.submit(_run_clip_job, job.id)
+        return data
+    finally:
+        db.close()
+
+
+def _run_sada_upload_job(job_id: int, file_path: Path, meta: dict) -> None:
+    db = open_session()
+    try:
+        job = db.get(Job, job_id)
+        if not job:
+            return
+        job.status = "running"
+        job.progress = 5.0
+        job.updated_at = utcnow_iso()
+        db.commit()
+
+        def _on_progress(p: float) -> None:
+            try:
+                j = db.get(Job, job_id)
+                if j:
+                    j.progress = round(min(99.0, max(5.0, float(p) * 100.0)), 1)
+                    j.updated_at = utcnow_iso()
+                    db.commit()
+            except Exception:
+                pass
+
+        res = sada_client.upload_file(file_path, meta, on_progress=_on_progress)
+        job = db.get(Job, job_id)
+        if job:
+            job.status = "done"
+            job.progress = 100.0
+            job.output_path = f"sada:{res.get('run') or ''}"
+            job.updated_at = utcnow_iso()
+            db.commit()
+    except Exception as exc:
+        db.rollback()
+        job = db.get(Job, job_id)
+        if job:
+            job.status = "failed"
+            job.error = str(exc)
+            job.updated_at = utcnow_iso()
+            db.commit()
+    finally:
+        db.close()
+
+
+def enqueue_sada_upload(target_id: int, file_path: Path, meta: dict) -> dict:
+    db = open_session()
+    try:
+        job = Job(kind="sada_upload", target_id=target_id, status="queued", progress=0.0)
+        db.add(job)
+        db.commit()
+        db.refresh(job)
+        data = serialize_job(job)
+        _executor.submit(_run_sada_upload_job, job.id, file_path, meta)
         return data
     finally:
         db.close()

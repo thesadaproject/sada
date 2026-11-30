@@ -21,8 +21,7 @@ def list_mosques(db: Session = Depends(get_db)) -> dict:
     rows = db.scalars(select(Mosque).order_by(Mosque.id)).all()
     return {
         "items": [
-            {"id": m.id, "name": m.name, "primary_color": m.primary_color, "accent_color": m.accent_color}
-            for m in rows
+            {"id": m.id, "name": m.name, "primary_color": m.primary_color, "accent_color": m.accent_color} for m in rows
         ]
     }
 

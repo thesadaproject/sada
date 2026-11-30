@@ -7,8 +7,8 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import config
 from ..pipeline import habillage as hab_engine
+from . import config
 from .db import get_db
 from .jobs import enqueue_habillage_render
 from .models import Habillage, Mosque, Video

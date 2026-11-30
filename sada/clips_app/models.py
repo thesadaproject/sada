@@ -1,6 +1,7 @@
 """Modèles SQLAlchemy 2.0 (Mosquée, Vidéo, Habillage, Clip, Job)."""
 
 from datetime import datetime, timezone
+
 from sqlalchemy import Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
