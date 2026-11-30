@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import json
+import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Lock
 
 import httpx
+
+from . import config
 
 
 class SadaError(RuntimeError):
@@ -29,12 +33,85 @@ class SadaConnection:
 _lock = Lock()
 _conn: SadaConnection | None = None
 _transport: httpx.BaseTransport | None = None
+_session_path_override: Path | None = None
 
 
 def set_transport(transport: httpx.BaseTransport | None) -> None:
     """Permet d'injecter un transport httpx (ex. tests sans réseau)."""
     global _transport
     _transport = transport
+
+
+def set_session_path(path: Path | None) -> None:
+    """Permet de rediriger le fichier de session (ex. tests)."""
+    global _session_path_override, _conn
+    with _lock:
+        _session_path_override = path
+        _conn = None
+
+
+def _session_file() -> Path:
+    if _session_path_override is not None:
+        return _session_path_override
+    return config.settings.data_dir / "sada_session.json"
+
+
+def _save_session(conn: SadaConnection) -> None:
+    p = _session_file()
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "base_url": conn.base_url,
+            "csrf": conn.csrf,
+            "cookies": conn.cookies,
+            "user": conn.user,
+            "mosque": conn.mosque,
+            "mosques": conn.mosques,
+        }
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload), encoding="utf-8")
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        tmp.replace(p)
+    except OSError:
+        pass
+
+
+def _clear_session() -> None:
+    try:
+        _session_file().unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _load_session() -> SadaConnection | None:
+    p = _session_file()
+    if not p.is_file():
+        return None
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not data.get("base_url"):
+            return None
+        return SadaConnection(
+            base_url=str(data["base_url"]),
+            csrf=str(data.get("csrf") or ""),
+            cookies=dict(data.get("cookies") or {}),
+            user=data.get("user"),
+            mosque=data.get("mosque"),
+            mosques=list(data.get("mosques") or []),
+        )
+    except Exception:
+        return None
+
+
+def _get_conn() -> SadaConnection | None:
+    global _conn
+    with _lock:
+        if _conn is None:
+            _conn = _load_session()
+        return _conn
 
 
 def _normalize_url(url: str) -> str:
@@ -60,8 +137,7 @@ def _make_client(base_url: str, cookies: dict[str, str] | None = None) -> httpx.
 
 
 def get_status() -> dict:
-    with _lock:
-        c = _conn
+    c = _get_conn()
     if not c:
         return {"connected": False, "url": None, "user": None, "mosque": None, "mosques": []}
     return {
@@ -136,13 +212,13 @@ def connect(url: str, username: str, password: str, mosque_id: int | None = None
     with _lock:
         global _conn
         _conn = conn
+        _save_session(conn)
     return get_status()
 
 
 def select_mosque(mosque_id: int) -> dict:
     global _conn
-    with _lock:
-        c = _conn
+    c = _get_conn()
     if not c:
         raise SadaError("Non connecté à une instance Sadā.", 401)
     try:
@@ -170,6 +246,7 @@ def select_mosque(mosque_id: int) -> dict:
 
     with _lock:
         _conn = new_conn
+        _save_session(new_conn)
     return get_status()
 
 
@@ -178,6 +255,7 @@ def disconnect() -> dict:
         global _conn
         c = _conn
         _conn = None
+        _clear_session()
     if c:
         try:
             with _make_client(c.base_url, c.cookies) as client:
@@ -188,8 +266,7 @@ def disconnect() -> dict:
 
 
 def require_connection() -> SadaConnection:
-    with _lock:
-        c = _conn
+    c = _get_conn()
     if not c:
         raise SadaError("Non connecté à une instance Sadā.", 401)
     if not c.mosque:

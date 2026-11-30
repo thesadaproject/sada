@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Annotated
 
@@ -10,12 +9,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from . import sada_client
-from .db import get_db, open_session
-from .models import Job, Video, utcnow_iso
+from . import jobs, sada_client
+from .db import get_db
+from .models import Job, Video
 
 router = APIRouter(prefix="/api/sada", tags=["sada"])
-_upload_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="sada-upload")
 
 
 class SadaConnectRequest(BaseModel):
@@ -36,20 +34,6 @@ class SadaUploadRequest(BaseModel):
     title: str | None = None
     speaker: str | None = None
     date: str | None = None
-
-
-def _serialize_job(j: Job) -> dict:
-    return {
-        "id": j.id,
-        "kind": j.kind,
-        "target_id": j.target_id,
-        "status": j.status,
-        "progress": j.progress,
-        "output_path": j.output_path,
-        "error": j.error,
-        "created_at": j.created_at,
-        "updated_at": j.updated_at,
-    }
 
 
 @router.get("/status")
@@ -76,43 +60,6 @@ def sada_select_mosque(body: SadaMosqueRequest) -> dict:
 @router.post("/disconnect")
 def sada_disconnect() -> dict:
     return sada_client.disconnect()
-
-
-def _run_upload_job(job_id: int, file_path: Path, meta: dict) -> None:
-    db = open_session()
-    try:
-        job = db.get(Job, job_id)
-        if not job:
-            return
-        job.status = "running"
-        job.progress = 0.05
-        job.updated_at = utcnow_iso()
-        db.commit()
-
-        def _on_progress(p: float) -> None:
-            j = db.get(Job, job_id)
-            if j:
-                j.progress = round(p, 3)
-                j.updated_at = utcnow_iso()
-                db.commit()
-
-        res = sada_client.upload_file(file_path, meta, on_progress=_on_progress)
-        job = db.get(Job, job_id)
-        if job:
-            job.status = "done"
-            job.progress = 1.0
-            job.output_path = f"sada:{res.get('run') or ''}"
-            job.updated_at = utcnow_iso()
-            db.commit()
-    except Exception as exc:
-        job = db.get(Job, job_id)
-        if job:
-            job.status = "failed"
-            job.error = str(exc)
-            job.updated_at = utcnow_iso()
-            db.commit()
-    finally:
-        db.close()
 
 
 @router.post("/upload", status_code=202)
@@ -155,10 +102,4 @@ def sada_upload(body: SadaUploadRequest, db: Annotated[Session, Depends(get_db)]
         "speaker": (body.speaker if body.speaker is not None else default_speaker).strip(),
         "date": (body.date or "").strip(),
     }
-
-    job = Job(kind="sada_upload", target_id=target_id, status="pending", progress=0.0)
-    db.add(job)
-    db.commit()
-    db.refresh(job)
-    _upload_executor.submit(_run_upload_job, job.id, file_path, meta)
-    return _serialize_job(job)
+    return jobs.enqueue_sada_upload(target_id, file_path, meta)

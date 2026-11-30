@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api, type Clip, type HabillageState, type Job, type Mosque, type SadaStatus, type Video } from './api';
+import { SadaPanel } from './SadaPanel';
 import { Btn, Card, Field, inputClass, Kicker, Logo, Pill, Table, Tabs, tdClass, Title } from '@sada/ui';
 
 const STATUT_JOB: Record<string, { statut: string; label: string }> = {
+  queued: { statut: 'attente', label: 'En file' },
   pending: { statut: 'attente', label: 'En attente' },
   running: { statut: 'en_cours', label: 'En cours' },
   done: { statut: 'termine', label: 'Terminé' },
@@ -46,10 +48,6 @@ export default function App() {
 
   // Connexion instance Sadā
   const [sada, setSada] = useState<SadaStatus | null>(null);
-  const [sadaUrl, setSadaUrl] = useState('');
-  const [sadaUser, setSadaUser] = useState('');
-  const [sadaPass, setSadaPass] = useState('');
-  const [sadaConnecting, setSadaConnecting] = useState(false);
   const [sadaKind, setSadaKind] = useState('dars');
 
   const refreshBase = async () => {
@@ -85,7 +83,7 @@ export default function App() {
   }, [selectedVideoId]);
 
   useEffect(() => {
-    const active = jobs.some((j) => j.status === 'pending' || j.status === 'running');
+    const active = jobs.some((j) => j.status === 'queued' || j.status === 'pending' || j.status === 'running');
     if (!active) return;
     const t = setInterval(() => {
       api.listJobs().then((r) => setJobs(r.items)).catch(() => {});
@@ -177,41 +175,6 @@ export default function App() {
     if (selectedVideoId) await refreshVideoDetails(selectedVideoId);
   };
 
-  const handleSadaConnect = async () => {
-    if (!sadaUrl.trim() || !sadaUser.trim() || !sadaPass) return;
-    setSadaConnecting(true);
-    try {
-      const res = await api.sadaConnect(sadaUrl.trim(), sadaUser.trim(), sadaPass);
-      setSada(res);
-      setSadaPass('');
-      setStatus(`Connecté à ${res.url}.`);
-    } catch (e) {
-      setStatus(String(e));
-    } finally {
-      setSadaConnecting(false);
-    }
-  };
-
-  const handleSadaSelectMosque = async (mosqueId: number) => {
-    try {
-      const res = await api.sadaSelectMosque(mosqueId);
-      setSada(res);
-      setStatus('Mosquée sélectionnée sur Sadā.');
-    } catch (e) {
-      setStatus(String(e));
-    }
-  };
-
-  const handleSadaDisconnect = async () => {
-    try {
-      const res = await api.sadaDisconnect();
-      setSada(res);
-      setStatus('Déconnecté de Sadā.');
-    } catch (e) {
-      setStatus(String(e));
-    }
-  };
-
   const handleSadaUploadJob = async (jobId: number) => {
     const selectedVideo = videos.find((v) => v.id === selectedVideoId);
     try {
@@ -267,84 +230,13 @@ export default function App() {
       <main className="mx-auto grid max-w-[1200px] gap-5 px-5 py-6 md:grid-cols-[330px_minmax(0,1fr)]">
         {/* Colonne gauche : Instance Sadā, Mosquées & Vidéos */}
         <aside className="flex flex-col gap-5">
-          <Card>
-            <Kicker>Publication</Kicker>
-            <Title>Instance Sadā</Title>
-            {sada?.connected ? (
-              <div className="mt-3 space-y-3">
-                <div className="rounded-[8px] border border-line bg-paper/60 px-3 py-2 text-[0.88rem]">
-                  <p className="m-0 font-semibold text-deeper">{sada.url}</p>
-                  <p className="m-0 mt-0.5 text-[0.8rem] text-muted">
-                    {sada.user?.name || sada.user?.username || 'Connecté'}
-                    {sada.mosque?.name ? ` · ${sada.mosque.name}` : ''}
-                  </p>
-                </div>
-                {sada.mosques.length > 1 && (
-                  <Field label="Mosquée cible">
-                    <select
-                      className={selectClass}
-                      value={sada.mosque?.id ? String(sada.mosque.id) : ''}
-                      onChange={(e) => e.target.value && handleSadaSelectMosque(Number(e.target.value))}
-                    >
-                      <option value="">Choisir une mosquée</option>
-                      {sada.mosques.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name || `Mosquée #${m.id}`}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                )}
-                <Field label="Type d'envoi">
-                  <select
-                    className={selectClass}
-                    value={sadaKind}
-                    onChange={(e) => setSadaKind(e.target.value)}
-                  >
-                    <option value="dars">Dars / cours</option>
-                    <option value="khutbah">Khutbah</option>
-                  </select>
-                </Field>
-                <Btn variante="ghost" className="w-full" onClick={handleSadaDisconnect}>
-                  Déconnecter
-                </Btn>
-              </div>
-            ) : (
-              <div className="mt-3 space-y-2.5">
-                <Field label="Adresse de l'instance">
-                  <input
-                    className={inputClass}
-                    placeholder="https://sada.exemple.fr"
-                    value={sadaUrl}
-                    onChange={(e) => setSadaUrl(e.target.value)}
-                  />
-                </Field>
-                <Field label="Identifiant">
-                  <input
-                    className={inputClass}
-                    placeholder="admin"
-                    value={sadaUser}
-                    onChange={(e) => setSadaUser(e.target.value)}
-                  />
-                </Field>
-                <Field label="Mot de passe">
-                  <input
-                    type="password"
-                    className={inputClass}
-                    value={sadaPass}
-                    onChange={(e) => setSadaPass(e.target.value)}
-                  />
-                </Field>
-                <Btn
-                  className="w-full"
-                  disabled={sadaConnecting || !sadaUrl.trim() || !sadaUser.trim() || !sadaPass}
-                  onClick={handleSadaConnect}
-                >
-                  {sadaConnecting ? 'Connexion…' : 'Connecter'}
-                </Btn>
-              </div>
-            )}
-          </Card>
+          <SadaPanel
+            sada={sada}
+            sadaKind={sadaKind}
+            onSadaKindChange={setSadaKind}
+            onSadaChange={setSada}
+            onStatusMessage={setStatus}
+          />
 
           <Card>
             <Kicker>Identité</Kicker>

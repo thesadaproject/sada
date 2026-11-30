@@ -66,6 +66,8 @@ def test_sada_connect_and_chunked_upload(tmp_path: Path):
     db.init_db(f"sqlite:///{tmp_path / 'clips.db'}")
 
     received: dict = {}
+    session_file = tmp_path / "sada_session.json"
+    sada_client.set_session_path(session_file)
     sada_client.disconnect()
     sada_client.set_transport(_make_mock_transport(received))
 
@@ -85,6 +87,13 @@ def test_sada_connect_and_chunked_upload(tmp_path: Path):
         st = r_conn.json()
         assert st["connected"] is True
         assert st["mosque"]["id"] == 7
+        assert session_file.is_file()
+
+        # 2b. Simuler un redémarrage : cache mémoire vidé, session rechargée du disque
+        sada_client._conn = None
+        st_reloaded = client.get("/api/sada/status").json()
+        assert st_reloaded["connected"] is True
+        assert st_reloaded["mosque"]["id"] == 7
 
         # 3. Créer un faux job terminé avec un fichier de 10 octets
         mp4 = tmp_path / "sermon.mp4"
@@ -127,6 +136,8 @@ def test_sada_connect_and_chunked_upload(tmp_path: Path):
         r_disc = client.post("/api/sada/disconnect")
         assert r_disc.status_code == 200
         assert r_disc.json()["connected"] is False
+        assert not session_file.exists()
     finally:
         sada_client.disconnect()
         sada_client.set_transport(None)
+        sada_client.set_session_path(None)
