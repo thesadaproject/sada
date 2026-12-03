@@ -29,7 +29,7 @@ jobs:
         run: npm ci
       - name: Build Clips web UI
         run: npm -w apps/clips/web run build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: clips-web-dist
           path: apps/clips/web/dist
@@ -85,7 +85,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npm run ${{ matrix.dist_script }}
       - name: Upload installers
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sada-clips-${{ matrix.target }}-${{ matrix.arch }}
           path: |
