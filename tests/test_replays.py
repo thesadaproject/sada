@@ -277,3 +277,32 @@ def test_late_live_import_clears_the_wait(env):
     _planned_khutba(env, SATURDAY)  # the live is finally imported
     _sweep(env)
     assert ("sam", "2026-12-05") not in _missing(env)
+
+
+def test_import_attaches_to_sessions_of_several_days(env, tmp_path):
+    """The selector of the import form can attach one video to sessions of another date."""
+    _plan(env, SATURDAY_DARS, WEDNESDAY_DARS)
+    _sweep(env)
+    c = client(env, "admin")
+    r = c.post(
+        "/api/v1/imports/video",
+        params={"filename": "obs.mp4", "kind": "dars", "title": "Two in one", "date": "2026-12-05",
+                "replays": "sam@2026-12-05, mer@2026-12-02"},
+        content=_video(tmp_path), headers={"X-CSRF": c.csrf, "content-type": "application/octet-stream"},
+    )  # fmt: skip
+    assert r.status_code == 200, r.text
+    rows = orm.rows(
+        env["conn"], models.event_occurrences.select().where(models.event_occurrences.c.status == "imported")
+    )
+    assert sorted((x["event_uid"], x["day"], x["run_id"]) for x in rows) == [
+        ("mer", "2026-12-02", r.json()["run"]),
+        ("sam", "2026-12-05", r.json()["run"]),
+    ]
+    assert ("sam", "2026-11-28") in _missing(env)
+
+
+def test_list_without_day_returns_every_waiting_session(env):
+    _plan(env, SATURDAY_DARS, WEDNESDAY_DARS)
+    _sweep(env)
+    days = [i["day"] for i in client(env, "admin").get("/api/v1/replays").json()["items"]]
+    assert days == sorted(days) and len(days) == 10

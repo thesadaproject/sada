@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { api, type AgendaEvent, type EventForm, type EventsList, type PendingReplay } from "../api";
 import { currentSession } from "../session";
 import { parseDay } from "../format";
-import { Btn, Field, Pill, Segmented, inputClass } from "@sada/ui";
+import { Btn, Combobox, Field, Pill, Segmented, inputClass } from "@sada/ui";
 import { idOnglet, idPanneau } from "@sada/ui";
 import { ListeSeances } from "./Sermons";
 
@@ -270,8 +270,8 @@ function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n
   const [pct, setPct] = useState(0);
   const [erreur, setErreur] = useState("");
   const [recu, setRecu] = useState(false);
-  // Planned sessions of the recording's day that still wait for their replay, and those picked.
-  const [offered, setOffered] = useState<PendingReplay[]>([]);
+  // Every planned session still waiting for its replay, and the keys picked (ticked or chosen in the selector).
+  const [waiting, setWaiting] = useState<PendingReplay[]>([]);
   const [attached, setAttached] = useState<string[]>([]);
   const choix = useRef<HTMLInputElement>(null);
   const requete = useRef<(() => void) | null>(null);
@@ -288,17 +288,33 @@ function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n
     setAttached([s.key]); setRecu(false); setErreur("");
   }
 
-  // Sessions of the same date waiting for their replay: the video can be attached to them.
+  // The video can be attached to any of them: the ones of its date are offered as boxes, the others
+  // through the selector. A key whose session is no longer waiting is dropped.
   useEffect(() => {
-    if (!date) return;
     let actuel = true;
-    api.replays(date).then((r) => {
+    api.replays().then((r) => {
       if (!actuel) return;
-      setOffered(r.items);
+      setWaiting(r.items);
       setAttached((keys) => keys.filter((c) => r.items.some((i) => i.key === c)));
-    }).catch(() => { if (actuel) setOffered([]); });
+    }).catch(() => { if (actuel) setWaiting([]); });
     return () => { actuel = false; };
-  }, [date, recu]);
+  }, [recu]);
+
+  const byKey = new Map(waiting.map((w) => [w.key, w]));
+  // Boxes: the sessions of the recording's date, then the ones chosen from another date.
+  const boxes = [
+    ...waiting.filter((w) => w.day === date),
+    ...attached.filter((k) => byKey.get(k)?.day !== date).flatMap((k) => byKey.get(k) ?? []),
+  ];
+  /** « Sat 5 Dec 2026 · 10:00 · Dars · Title · Speaker », newest first in the selector. */
+  const describe = (w: PendingReplay) => {
+    const d = new Intl.DateTimeFormat(i18n.language, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(parseDay(w.day));
+    return [d, w.time, w.kind_label, w.title, w.speaker].filter(Boolean).join(" · ");
+  };
+  const choices = [...waiting]
+    .filter((w) => !attached.includes(w.key))
+    .sort((a, b) => (b.day + b.time).localeCompare(a.day + a.time))
+    .map((w) => ({ value: w.key, label: describe(w) }));
 
   // Closing the page during an upload would silently cut the file: the browser asks first.
   useEffect(() => {
@@ -399,18 +415,26 @@ function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n
         </Field>
       </div>
 
-      {date && offered.length > 0 && (
+      {waiting.length > 0 && (
         <fieldset className="m-0 grid gap-2 rounded-lg border border-line px-3.5 py-3">
           <legend className="px-1 text-[0.9rem] font-semibold">{t("dars.attachTitle")}</legend>
           <p className="m-0 text-[0.88rem] text-muted">{t("dars.attachHint")}</p>
-          {offered.map((p) => (
+          {boxes.map((p) => (
             <label key={p.key} className="flex items-start gap-2 text-[0.92rem]">
               <input type="checkbox" className="mt-1 size-4 accent-[var(--color-deep)]" disabled={envoi}
                 checked={attached.includes(p.key)}
                 onChange={(e) => setAttached((l) => e.target.checked ? [...l, p.key] : l.filter((c) => c !== p.key))} />
-              <span>{p.title}{p.time ? ` · ${p.time}` : ""}{p.speaker ? ` · ${p.speaker}` : ""}</span>
+              <span>{p.day !== date ? `${describe(p)}` : `${p.title}${p.time ? ` · ${p.time}` : ""}${p.speaker ? ` · ${p.speaker}` : ""}`}</span>
             </label>
           ))}
+          <Combobox
+            label={t("dars.attachOther")}
+            placeholder={t("dars.attachOtherPlaceholder")}
+            emptyText={t("dars.attachOtherEmpty")}
+            options={choices}
+            disabled={envoi}
+            onSelect={(key) => setAttached((l) => (l.includes(key) ? l : [...l, key]))}
+          />
         </fieldset>
       )}
 

@@ -408,6 +408,94 @@ export const toucherEnLigne = "max-md:py-[13px] pointer-coarse:py-[13px]";
 export const inputClass =
   "w-full rounded-lg border border-[#cfc6b0] bg-white px-3 py-2.5 text-ink read-only:cursor-default read-only:bg-paper-2 read-only:text-muted disabled:bg-paper-2 disabled:text-muted";
 
+export type ComboboxOption = { value: string; label: string };
+
+/** Searchable select (ARIA combobox with a listbox popup). Typing filters the options (case and accent
+ *  insensitive, every word must match); arrow keys move, Enter picks, Escape closes. A pick calls
+ *  `onSelect(value)` and clears the field, so it works as an « add » picker next to a list of chosen items. */
+export function Combobox({ label, placeholder = "", emptyText, options, onSelect, disabled = false, className = "" }: {
+  label: string; placeholder?: string; emptyText: string; options: ComboboxOption[];
+  onSelect: (value: string) => void; disabled?: boolean; className?: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const id = useId();
+  const plain = (v: string) => v.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  const shown = options.filter((o) => words.every((w) => plain(o.label).includes(w)));
+  const current = Math.min(active, shown.length - 1);
+  const optionId = (i: number) => `${id}-o${i}`;
+
+  const pick = (o: ComboboxOption) => {
+    onSelect(o.value);
+    setQuery("");
+    setOpen(false);
+    setActive(0);
+  };
+  const onKeyDown = (e: ToucheReact<HTMLInputElement>) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) { setOpen(true); return; }
+      if (shown.length) setActive((current + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length);
+    } else if (e.key === "Enter" && open && shown[current]) {
+      e.preventDefault();
+      pick(shown[current]);
+    } else if (e.key === "Escape" && open) {
+      e.preventDefault();
+      setOpen(false);
+    }
+  };
+
+  return (
+    <div className={`relative ${className}`}>
+      <Field label={label}>
+        <input
+          className={inputClass}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={`${id}-list`}
+          aria-autocomplete="list"
+          aria-activedescendant={open && shown[current] ? optionId(current) : undefined}
+          autoComplete="off"
+          disabled={disabled}
+          placeholder={placeholder}
+          value={query}
+          onChange={(e) => { setQuery(e.target.value); setOpen(true); setActive(0); }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+          onKeyDown={onKeyDown}
+        />
+      </Field>
+      {open && (
+        <ul
+          id={`${id}-list`}
+          role="listbox"
+          aria-label={label}
+          className="absolute inset-x-0 z-20 m-0 mt-1 max-h-64 list-none overflow-auto rounded-lg border border-line bg-white p-1 shadow-lg"
+        >
+          {shown.length === 0 ? (
+            <li role="presentation" className="px-3 py-2 text-[0.9rem] text-muted">{emptyText}</li>
+          ) : shown.map((o, i) => (
+            <li
+              key={o.value}
+              id={optionId(i)}
+              role="option"
+              aria-selected={i === current}
+              className={`cursor-pointer rounded-md px-3 py-2 text-[0.92rem] ${i === current ? "bg-paper-2 text-deep" : "text-ink"}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => setActive(i)}
+              onClick={() => pick(o)}
+            >
+              {o.label}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** Drop-down menu (ARIA « menu button »): the trigger opens a list of links or actions.
  *  Arrow keys move between items, Escape closes and gives the focus back to the trigger, a click
  *  outside or on an item closes it. Items carry `role="menuitem"` (or `menuitemradio`). */
