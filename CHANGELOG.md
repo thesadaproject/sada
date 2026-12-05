@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.0-alpha.39](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.38...sada-v0.1.0-alpha.39) (2026-11-30)
+
+
+### Features
+
+* **clips:** connexion et téléversement vers une instance Sada ([#152](https://github.com/thesadaproject/sada/issues/152)) ([744d483](https://github.com/thesadaproject/sada/commit/744d483a274f1a99f1ff36e0ce87993bf1f8c9ef))
+* **clips:** rapatrier Sada Clips & Habillage dans le monorepo ([2ba9e44](https://github.com/thesadaproject/sada/commit/2ba9e44d881c9c301c03a68a8ae0785cb27dbd46))
+
 ## [0.1.0-alpha.38](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.37...sada-v0.1.0-alpha.38) (2026-11-29)
 
 
