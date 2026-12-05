@@ -81,11 +81,11 @@ export type EventsList = {
   weekdays: string[]; prayers: string[]; today: string; replays_missing: number;
 };
 /** A planned session whose time has passed with no live nor video: its replay is waiting. */
-export type ReplayAttendu = {
+export type PendingReplay = {
   key: string; event: string; day: string; time: string; kind: string; kind_label: string;
   title: string; speaker: string; series: string; session: number | null;
 };
-export type ReplaysList = { items: ReplayAttendu[]; total: number };
+export type ReplaysList = { items: PendingReplay[]; total: number };
 
 /** Event form: flat fields, as text (the server reads them back as-is). */
 export type EventForm = Record<
@@ -308,12 +308,12 @@ export const api = {
   creerEvenement: (corps: EventForm) => ecrire<{ ok: boolean; message: string; id: string }>("POST", "/events", corps),
   majEvenement: (id: string, corps: EventForm) =>
     ecrire<{ ok: boolean; message: string; id: string }>("PUT", `/events/${encodeURIComponent(id)}`, corps),
-  replays: (jour?: string) => demande<ReplaysList>(`/replays${jour ? `?day=${encodeURIComponent(jour)}` : ""}`),
-  verifierReplays: () => ecrire<{ ok: boolean; message: string }>("POST", "/replays/sweep"),
-  seanceNonTenue: (event: string, jour: string) =>
-    ecrire<{ ok: boolean }>("POST", `/replays/${encodeURIComponent(event)}/${jour}/skip`),
-  seanceRouverte: (event: string, jour: string) =>
-    ecrire<{ ok: boolean }>("POST", `/replays/${encodeURIComponent(event)}/${jour}/reopen`),
+  replays: (day?: string) => demande<ReplaysList>(`/replays${day ? `?day=${encodeURIComponent(day)}` : ""}`),
+  checkReplays: () => ecrire<{ ok: boolean; message: string }>("POST", "/replays/sweep"),
+  markNotHeld: (event: string, day: string) =>
+    ecrire<{ ok: boolean }>("POST", `/replays/${encodeURIComponent(event)}/${day}/skip`),
+  reopenSession: (event: string, day: string) =>
+    ecrire<{ ok: boolean }>("POST", `/replays/${encodeURIComponent(event)}/${day}/reopen`),
   supprimerEvenement: (id: string) =>
     ecrire<{ ok: boolean; message: string }>("DELETE", `/events/${encodeURIComponent(id)}`),
   /** Logo: multipart upload (the browser sets the Content-Type header itself). */

@@ -260,7 +260,7 @@ def _replay_change(ctx: Ctx, uid: str, day: str, status: str, action: str) -> di
     day = _day(day)
     if not replays.set_status(ctx.conn, ctx.mosque["id"], uid, day, status):
         raise NotFound()
-    db.audit(ctx.conn, ctx.mosque["id"], ctx.user["id"], action, "programme", None, ip=ctx.ip, uid=uid, jour=day)
+    db.audit(ctx.conn, ctx.mosque["id"], ctx.user["id"], action, "programme", None, ip=ctx.ip, uid=uid, day=day)
     return _ok("")
 
 
@@ -269,7 +269,7 @@ async def replay_skip(uid: str, day: str, ctx: CtxDep):
     """« Not held »: cancelled session (speaker absent...). It is no longer reported."""
     await ctx.body()
     ctx.require("assign")
-    return _replay_change(ctx, uid, day, replays.SKIPPED, "programme.non_tenue")
+    return _replay_change(ctx, uid, day, replays.SKIPPED, "schedule.not_held")
 
 
 @router.post("/replays/{uid}/{day}/reopen")
@@ -277,7 +277,7 @@ async def replay_reopen(uid: str, day: str, ctx: CtxDep):
     """Undoes « not held »: the session waits for its replay again."""
     await ctx.body()
     ctx.require("assign")
-    return _replay_change(ctx, uid, day, replays.MISSING, "programme.replay_attendu")
+    return _replay_change(ctx, uid, day, replays.MISSING, "schedule.replay_expected")
 
 
 @router.post("/replays/{uid}/skip-all")
@@ -291,11 +291,11 @@ async def replay_skip_all(uid: str, ctx: CtxDep):
         ctx.conn,
         ctx.mosque["id"],
         ctx.user["id"],
-        "programme.non_tenues",
+        "schedule.not_held_many",
         "programme",
         None,
         ip=ctx.ip,
         uid=uid,
-        nombre=n,
+        count=n,
     )
     return _ok(_("{count} session(s) marked as not held.", count=n), count=n)

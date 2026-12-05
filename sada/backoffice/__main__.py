@@ -4,7 +4,7 @@
     python -m sada.backoffice create-user --username imam1 --role imam --name "Imam Abdallah"
     python -m sada.backoffice mosque --slug ma-mosquee [--name ...] [--orchestrator-url ...]  # créer / configurer
     python -m sada.backoffice import [--run 20261106_220224] [--no-video]
-    python -m sada.backoffice replays [--mosque ma-mosquee]  # séances prévues sans vidéo (passage rétroactif)
+    python -m sada.backoffice replays [--mosque ma-mosquee]  # planned sessions without a video (retroactive pass)
     python -m sada.backoffice serve [--host 0.0.0.0] [--port 8090]
 
 The password is asked on the keyboard (never as an argument); for a script: --password-stdin.

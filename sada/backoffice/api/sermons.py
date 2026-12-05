@@ -295,7 +295,7 @@ async def traitement_relancer(ctx: CtxDep):
     return _ok(_("Processing queued again: it starts within a minute."))
 
 
-def _rattacher(ctx, meta: dict, run: str) -> list[str]:
+def _attach_replays(ctx, meta: dict, run: str) -> list[str]:
     """Replay of planned sessions (`replays=uid@date,...`): the video becomes their replay."""
     return replays.attach(ctx.conn, ctx.mosque["id"], replays.parse_keys(meta.get("replays") or ""), run)
 
@@ -321,7 +321,7 @@ async def video_import(ctx: CtxDep):
         run=run,
         type=meta.get("kind") or "dars",
         titre=meta.get("title") or "",
-        seances=_rattacher(ctx, meta, run),
+        sessions=_attach_replays(ctx, meta, run),
     )
     return _ok(_("Video received: processing starts, follow it on the dashboard."), run=run)
 
@@ -398,7 +398,7 @@ async def video_upload_complete(uid: str, ctx: CtxDep):
         run=run,
         type=meta.get("kind") or "dars",
         titre=meta.get("title") or "",
-        seances=_rattacher(ctx, meta, run),
+        sessions=_attach_replays(ctx, meta, run),
     )
     return _ok(_("Video received: processing starts, follow it on the dashboard."), run=run)
 

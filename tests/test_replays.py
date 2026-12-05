@@ -1,4 +1,4 @@
-"""Replay manquant : séances du planning passées sans live ni vidéo, récurrences comprises."""
+"""Missing replay: planned sessions whose time has passed with no live nor video, recurrences included."""
 
 import datetime as dt
 import subprocess
@@ -11,14 +11,14 @@ from conftest import audit_rows, client  # noqa: E402
 
 from sada.backoffice import events_store, importer, migrations, models, orm, replays  # noqa: E402
 
-SAMEDI = dt.date(2026, 12, 5)  # le dars du samedi enregistré avec OBS
+SATURDAY = dt.date(2026, 12, 5)  # the Saturday dars recorded with OBS
 NOW = dt.datetime(2026, 12, 6, 12, 0)
 
-DARS_SAMEDI = {
-    "uid": "sam", "kind": "dars", "title": "Fiqh du jeûne", "speaker": "Imam Abdallah", "series": "Fiqh",
+SATURDAY_DARS = {
+    "uid": "sam", "kind": "dars", "title": "Fasting fiqh", "speaker": "Imam Abdallah", "series": "Fiqh",
     "session": 4, "created": "2026-11-01", "recurrence": {"weekday": "samedi", "time": "10:00"},
 }  # fmt: skip
-DARS_MERCREDI = {
+WEDNESDAY_DARS = {
     "uid": "mer", "kind": "dars", "title": "Tafsir", "speaker": "Imam Karim", "created": "2026-11-01",
     "recurrence": {"weekday": "mercredi", "time": "20:00"},
 }  # fmt: skip
@@ -51,37 +51,37 @@ def _planned_khutba(env, day, kind="dars", planned="10:00", run="20261205_100000
     orm.done(c)
 
 
-def test_recurrences_materialisees_depuis_la_creation(env):
-    _plan(env, DARS_SAMEDI, DARS_MERCREDI)
+def test_recurrences_are_materialised_from_creation(env):
+    _plan(env, SATURDAY_DARS, WEDNESDAY_DARS)
     res = _sweep(env)
-    jours = _missing(env)
-    assert [d for u, d in jours if u == "sam"] == ["2026-11-07", "2026-11-14", "2026-11-21", "2026-11-28", "2026-12-05"]
-    assert [d for u, d in jours if u == "mer"] == ["2026-11-04", "2026-11-11", "2026-11-18", "2026-11-25", "2026-12-02"]
+    days = _missing(env)
+    assert [d for u, d in days if u == "sam"] == ["2026-11-07", "2026-11-14", "2026-11-21", "2026-11-28", "2026-12-05"]
+    assert [d for u, d in days if u == "mer"] == ["2026-11-04", "2026-11-11", "2026-11-18", "2026-11-25", "2026-12-02"]
     assert res["marked"] == 10
-    # un seul passage de plus : rien de nouveau (idempotent)
+    # a second pass finds nothing new (idempotent)
     assert _sweep(env)["marked"] == 0 and len(_missing(env)) == 10
-    # seules les exceptions sont écrites : pas une ligne par jour de planning
+    # only exceptions are stored: not one row per scheduled day
     assert len(orm.rows(env["conn"], models.event_occurrences.select())) == 10
 
 
-def test_pas_avant_l_heure_ni_avant_la_creation(env):
-    _plan(env, dict(DARS_SAMEDI, created="2026-12-05"))
-    # 10:00 + 90 min + 30 min de grâce : à 11:30 la séance n'est pas encore « manquante »
+def test_not_before_the_time_nor_before_creation(env):
+    _plan(env, dict(SATURDAY_DARS, created="2026-12-05"))
+    # 10:00 + 90 min + 30 min of grace: at 11:30 the session is not missing yet
     assert _sweep(env, dt.datetime(2026, 12, 5, 11, 30))["marked"] == 0
     assert _sweep(env, dt.datetime(2026, 12, 5, 12, 0))["marked"] == 1
-    assert _missing(env) == [("sam", "2026-12-05")]  # le samedi 28/11 est antérieur à la création
+    assert _missing(env) == [("sam", "2026-12-05")]  # Saturday 28/11 is before the entry was created
 
 
-def test_une_seance_planifiee_enregistree_n_est_pas_manquante(env):
-    _plan(env, DARS_SAMEDI)
-    _planned_khutba(env, SAMEDI)
+def test_a_recorded_planned_session_is_not_missing(env):
+    _plan(env, SATURDAY_DARS)
+    _planned_khutba(env, SATURDAY)
     _sweep(env)
     assert ("sam", "2026-12-05") not in _missing(env)
     assert ("sam", "2026-11-28") in _missing(env)
 
 
-def test_un_live_pas_encore_importe_couvre_la_seance(env):
-    _plan(env, DARS_SAMEDI)
+def test_a_live_not_imported_yet_covers_the_session(env):
+    _plan(env, SATURDAY_DARS)
     from sada import runs
 
     rd = env["root"] / "state" / "20261205_100200"
@@ -93,40 +93,40 @@ def test_un_live_pas_encore_importe_couvre_la_seance(env):
     assert ("sam", "2026-12-05") not in _missing(env)
 
 
-def test_import_libre_ne_couvre_pas(env):
-    """Une vidéo importée sans rattachement n'est pas la séance prévue : elle est seulement proposée."""
-    _plan(env, DARS_SAMEDI)
-    _planned_khutba(env, SAMEDI, planned="")
+def test_free_import_does_not_cover(env):
+    """A video imported without attachment is not the planned session: it is only offered."""
+    _plan(env, SATURDAY_DARS)
+    _planned_khutba(env, SATURDAY, planned="")
     _sweep(env)
     assert ("sam", "2026-12-05") in _missing(env)
 
 
-def test_heure_relative_a_la_priere_sans_horaires(env):
-    _plan(env, dict(DARS_MERCREDI, uid="rel", recurrence={"weekday": "mercredi", "after": "isha", "offset_min": 15}))
+def test_time_relative_to_a_prayer_without_timetable(env):
+    _plan(env, dict(WEDNESDAY_DARS, uid="rel", recurrence={"weekday": "mercredi", "after": "isha", "offset_min": 15}))
     _sweep(env, dt.datetime(2026, 12, 2, 23, 0))
-    assert ("rel", "2026-12-02") not in _missing(env)  # heure inconnue : on attend la fin de la journée
+    assert ("rel", "2026-12-02") not in _missing(env)  # unknown time: wait for the end of the day
     _sweep(env, dt.datetime(2026, 12, 3, 12, 0))
     assert ("rel", "2026-12-02") in _missing(env)
 
 
-def test_conference_unique_et_entree_non_publiee(env):
+def test_one_off_conference_and_unpublished_entry(env):
     _plan(
         env,
         {"uid": "c1", "kind": "conference", "title": "Voisins", "date": "2026-12-01", "time": "18:30", "created": "2026-11-20"},
-        {"uid": "c2", "kind": "conference", "title": "Cachée", "date": "2026-12-01", "time": "18:30", "created": "2026-11-20", "publish": False},
+        {"uid": "c2", "kind": "conference", "title": "Hidden", "date": "2026-12-01", "time": "18:30", "created": "2026-11-20", "publish": False},
     )  # fmt: skip
     _sweep(env)
     assert _missing(env) == [("c1", "2026-12-01")]
 
 
-def test_non_tenue_puis_rouvrir(env):
-    _plan(env, DARS_MERCREDI)
+def test_not_held_then_reopen(env):
+    _plan(env, WEDNESDAY_DARS)
     _sweep(env)
     c = client(env, "admin")
     r = c.post("/api/v1/replays/mer/2026-12-02/skip", headers={"X-CSRF": c.csrf})
     assert r.status_code == 200, r.text
     assert ("mer", "2026-12-02") not in _missing(env)
-    assert _sweep(env)["marked"] == 0  # le prochain passage ne la remet pas
+    assert _sweep(env)["marked"] == 0  # the next pass does not mark it again
     assert ("mer", "2026-12-02") not in _missing(env)
     assert audit_rows(env["conn"], "programme.non_tenue")
     assert c.post("/api/v1/replays/mer/2026-12-02/reopen", headers={"X-CSRF": c.csrf}).status_code == 200
@@ -134,8 +134,8 @@ def test_non_tenue_puis_rouvrir(env):
     assert c.post("/api/v1/replays/mer/2030-01-01/skip", headers={"X-CSRF": c.csrf}).status_code == 404
 
 
-def test_tout_marquer_non_tenu_jusqua_une_date(env):
-    _plan(env, DARS_MERCREDI)
+def test_mark_everything_not_held_up_to_a_date(env):
+    _plan(env, WEDNESDAY_DARS)
     _sweep(env)
     c = client(env, "admin")
     r = c.post("/api/v1/replays/mer/skip-all", json={"until": "2026-11-18"}, headers={"X-CSRF": c.csrf})
@@ -143,46 +143,46 @@ def test_tout_marquer_non_tenu_jusqua_une_date(env):
     assert _missing(env) == [("mer", "2026-11-25"), ("mer", "2026-12-02")]
 
 
-def test_api_liste_filtre_par_jour_et_droits(env):
-    _plan(env, DARS_SAMEDI, DARS_MERCREDI)
+def test_api_list_day_filter_and_permissions(env):
+    _plan(env, SATURDAY_DARS, WEDNESDAY_DARS)
     _sweep(env)
     c = client(env, "admin")
-    tout = c.get("/api/v1/replays").json()
-    assert tout["total"] == 10
-    un = c.get("/api/v1/replays", params={"day": "2026-12-05"}).json()["items"]
-    assert un == [
+    everything = c.get("/api/v1/replays").json()
+    assert everything["total"] == 10
+    one = c.get("/api/v1/replays", params={"day": "2026-12-05"}).json()["items"]
+    assert one == [
         {"key": "sam@2026-12-05", "event": "sam", "day": "2026-12-05", "time": "10:00", "kind": "dars",
-         "kind_label": "Dars", "title": "Fiqh du jeûne", "speaker": "Imam Abdallah", "series": "Fiqh", "session": 4}
+         "kind_label": "Dars", "title": "Fasting fiqh", "speaker": "Imam Abdallah", "series": "Fiqh", "session": 4}
     ]  # fmt: skip
-    assert c.get("/api/v1/replays", params={"day": "pas-une-date"}).status_code == 422
+    assert c.get("/api/v1/replays", params={"day": "not-a-date"}).status_code == 422
     assert c.get("/api/v1/events").json()["replays_missing"] == 10
     imam = client(env, "imam")
     r = imam.post("/api/v1/replays/sam/2026-12-05/skip", headers={"X-CSRF": imam.csrf})
     assert r.status_code == 403
 
 
-def test_balayage_a_la_demande(env):
-    _plan(env, dict(DARS_SAMEDI, created="2026-11-01"))
+def test_sweep_on_demand(env):
+    _plan(env, dict(SATURDAY_DARS, created="2026-11-01"))
     c = client(env, "admin")
     r = c.post("/api/v1/replays/sweep", headers={"X-CSRF": c.csrf})
     assert r.status_code == 200 and r.json()["marked"] >= 1
 
 
-def test_entree_sans_date_de_creation_n_est_pas_retroactive(env):
-    sans = {k: v for k, v in DARS_SAMEDI.items() if k != "created"}
-    _plan(env, sans)
+def test_entry_without_creation_date_is_not_retroactive(env):
+    without = {k: v for k, v in SATURDAY_DARS.items() if k != "created"}
+    _plan(env, without)
     _sweep(env)
     assert _missing(env) == []
     assert events_store.read(env["conn"], env["mid"])[0]["created"]
 
 
-def test_creation_et_edition_gardent_la_date_de_creation(env, tmp_path):
+def test_create_and_edit_keep_the_creation_date(env, tmp_path):
     env["app"].state.events_file = str(tmp_path / "e.json")
     c = client(env, "admin")
     f = {"kind": "dars", "title": "Fiqh", "mode": "weekly", "weekday": "samedi", "time": "10:00"}
     uid = c.post("/api/v1/events", json=f, headers={"X-CSRF": c.csrf}).json()["id"]
-    cree = events_store.read(env["conn"], env["mid"])[0]["created"]
-    assert cree == dt.date.today().isoformat() or cree  # jour de la mosquée (fuseau)
+    created = events_store.read(env["conn"], env["mid"])[0]["created"]
+    assert created == dt.date.today().isoformat() or created  # the mosque's day (time zone)
     events_store.write(
         env["conn"], env["mid"], [dict(events_store.read(env["conn"], env["mid"])[0], created="2026-01-01")]
     )
@@ -190,8 +190,8 @@ def test_creation_et_edition_gardent_la_date_de_creation(env, tmp_path):
     assert events_store.read(env["conn"], env["mid"])[0]["created"] == "2026-01-01"
 
 
-def test_supprimer_l_entree_efface_ses_occurrences(env):
-    _plan(env, DARS_MERCREDI)
+def test_deleting_the_entry_clears_its_occurrences(env):
+    _plan(env, WEDNESDAY_DARS)
     _sweep(env)
     c = client(env, "admin")
     assert c.delete("/api/v1/events/mer", headers={"X-CSRF": c.csrf}).status_code == 200
@@ -223,14 +223,14 @@ def _video(tmp_path) -> bytes:
     return out.read_bytes()
 
 
-def test_import_rattache_a_la_seance_prevue(env, tmp_path):
-    """Cas réel du samedi 05/12 : la vidéo OBS devient le replay de la séance du planning."""
-    _plan(env, DARS_SAMEDI)
+def test_import_attaches_to_the_planned_session(env, tmp_path):
+    """Real case, Saturday 05/12: the OBS video becomes the replay of the planned session."""
+    _plan(env, SATURDAY_DARS)
     _sweep(env)
     c = client(env, "admin")
     r = c.post(
         "/api/v1/imports/video",
-        params={"filename": "obs.mp4", "kind": "dars", "title": "Fiqh du jeûne", "speaker": "Imam Abdallah",
+        params={"filename": "obs.mp4", "kind": "dars", "title": "Fasting fiqh", "speaker": "Imam Abdallah",
                 "series": "Fiqh", "session_no": "4", "date": "2026-12-05", "replays": "sam@2026-12-05,sam@2030-01-01"},
         content=_video(tmp_path), headers={"X-CSRF": c.csrf, "content-type": "application/octet-stream"},
     )  # fmt: skip
@@ -238,12 +238,12 @@ def test_import_rattache_a_la_seance_prevue(env, tmp_path):
     assert ("sam", "2026-12-05") not in _missing(env)
     row = orm.first(env["conn"], models.EventOccurrence, event_uid="sam", day="2026-12-05")
     assert row["status"] == "imported" and row["run_id"] == r.json()["run"]
-    assert ("sam", "2026-11-28") in _missing(env)  # les autres jours ne bougent pas
-    assert _sweep(env)["marked"] == 0  # et un passage ultérieur ne la remet pas en attente
+    assert ("sam", "2026-11-28") in _missing(env)  # the other days do not change
+    assert _sweep(env)["marked"] == 0  # and a later pass does not put it back to waiting
 
 
-def test_migration_date_de_creation_des_anciennes_entrees(tmp_path):
-    """Les entrées d'avant la migration reçoivent une date de départ : la plus ancienne séance connue."""
+def test_migration_stamps_a_creation_date_on_former_entries(tmp_path):
+    """Entries older than the migration get a start date: the earliest known session."""
     import sqlalchemy as sa
     from alembic import command
 
@@ -267,13 +267,13 @@ def test_migration_date_de_creation_des_anciennes_entrees(tmp_path):
         )
         command.upgrade(migrations.config(conn), "head")
         data = conn.scalar(sa.text("SELECT data FROM events WHERE uid = 'a'"))
-    assert '"created": "2026-10-20"' in data  # le plus ancien de : première séance, création de la mosquée
+    assert '"created": "2026-10-20"' in data  # the earliest of: first session, creation of the mosque
 
 
-def test_import_tardif_du_live_leve_l_attente(env):
-    _plan(env, DARS_SAMEDI)
+def test_late_live_import_clears_the_wait(env):
+    _plan(env, SATURDAY_DARS)
     _sweep(env)
     assert ("sam", "2026-12-05") in _missing(env)
-    _planned_khutba(env, SAMEDI)  # le live est finalement importé
+    _planned_khutba(env, SATURDAY)  # the live is finally imported
     _sweep(env)
     assert ("sam", "2026-12-05") not in _missing(env)

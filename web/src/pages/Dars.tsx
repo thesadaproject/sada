@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { api, type AgendaEvent, type EventForm, type EventsList, type ReplayAttendu } from "../api";
+import { api, type AgendaEvent, type EventForm, type EventsList, type PendingReplay } from "../api";
 import { currentSession } from "../session";
 import { parseDay } from "../format";
 import { Btn, Field, Pill, Segmented, inputClass } from "@sada/ui";
@@ -50,13 +50,13 @@ export default function Dars() {
   // Ce qu'on vient chercher d'abord : les dars enregistrés. Puis le programme, puis l'import.
   const [onglet, setOnglet] = useState("enregistres");
   // Sessions of the schedule whose time has passed with no video: their replay is waiting.
-  const [attendus, setAttendus] = useState<ReplayAttendu[]>([]);
+  const [pending, setPending] = useState<PendingReplay[]>([]);
   // The one the import form is pre-filled from (the counter reopens the form on a second click).
-  const [depart, setDepart] = useState<{ seance: ReplayAttendu; n: number } | null>(null);
+  const [start, setStart] = useState<{ session: PendingReplay; n: number } | null>(null);
 
-  const chargerReplays = () => api.replays().then((r) => setAttendus(r.items)).catch(() => undefined);
+  const loadReplays = () => api.replays().then((r) => setPending(r.items)).catch(() => undefined);
   const charger = () => {
-    chargerReplays();
+    loadReplays();
     return api.events().then((r) => { setListe(r); setErreur(false); }).catch(() => setErreur(true));
   };
   useEffect(() => { charger(); }, []);
@@ -107,8 +107,8 @@ export default function Dars() {
           onChange={(c) => { setOnglet(c); setMessage(null); }}
           items={[
             { cle: "enregistres", label: t("dars.tabs.recorded") },
-            ...(attendus.length > 0 || onglet === "replays"
-              ? [{ cle: "replays", label: t("dars.tabs.replays"), compte: attendus.length }] : []),
+            ...(pending.length > 0 || onglet === "replays"
+              ? [{ cle: "replays", label: t("dars.tabs.replays"), compte: pending.length }] : []),
             { cle: "programme", label: t("dars.tabs.programme") },
             ...(peutEcrire ? [{ cle: "import", label: t("dars.tabs.import") }] : []),
           ]}
@@ -118,11 +118,11 @@ export default function Dars() {
       {onglet === "enregistres" && <ListeSeances genre="dars,conference" textes="dars.recorded" titre={false} />}
 
       {onglet === "replays" && (
-        <ReplaysAttendus
-          items={attendus}
+        <PendingReplays
+          items={pending}
           peutEcrire={peutEcrire}
-          onImporter={(seance) => { setDepart((d) => ({ seance, n: (d?.n ?? 0) + 1 })); setOnglet("import"); }}
-          onChange={chargerReplays}
+          onImport={(session) => { setStart((d) => ({ session, n: (d?.n ?? 0) + 1 })); setOnglet("import"); }}
+          onChange={loadReplays}
         />
       )}
 
@@ -130,7 +130,7 @@ export default function Dars() {
           an upload in progress. */}
       {peutEcrire && (
         <div className={onglet === "import" ? "" : "hidden"}>
-          <ImportVideo depart={depart} onRattache={chargerReplays} />
+          <ImportVideo start={start} onAttached={loadReplays} />
         </div>
       )}
 
@@ -257,7 +257,7 @@ const aujourdhui = () => {
 
 /** Import of a recorded video (camera off air): a single form. The raw file is sent as-is;
  *  the server's existing processing takes over and its tracking appears on the dashboard. */
-function ImportVideo({ depart, onRattache }: { depart: { seance: ReplayAttendu; n: number } | null; onRattache: () => void }) {
+function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n: number } | null; onAttached: () => void }) {
   const { t, i18n } = useTranslation();
   const [fichier, setFichier] = useState<File | null>(null);
   const [kind, setKind] = useState("dars");
@@ -271,21 +271,21 @@ function ImportVideo({ depart, onRattache }: { depart: { seance: ReplayAttendu; 
   const [erreur, setErreur] = useState("");
   const [recu, setRecu] = useState(false);
   // Planned sessions of the recording's day that still wait for their replay, and those picked.
-  const [proposees, setProposees] = useState<ReplayAttendu[]>([]);
-  const [rattache, setRattache] = useState<string[]>([]);
+  const [offered, setOffered] = useState<PendingReplay[]>([]);
+  const [attached, setAttached] = useState<string[]>([]);
   const choix = useRef<HTMLInputElement>(null);
   const requete = useRef<(() => void) | null>(null);
   const annule = useRef(false);
 
   // « Import the replay » from a waiting session: the form starts from the schedule, nothing to retype.
   // Adjusted while rendering (not in an effect): the form is replaced at once, never shown stale first.
-  const [vu, setVu] = useState(depart);
-  if (depart && depart !== vu) {
-    const s = depart.seance;
-    setVu(depart);
+  const [seen, setSeen] = useState(start);
+  if (start && start !== seen) {
+    const s = start.session;
+    setSeen(start);
     setKind(s.kind); setTitre(s.title); setIntervenant(s.speaker); setSerie(s.series);
     setSeance(s.session == null ? "" : String(s.session)); setDate(s.day);
-    setRattache([s.key]); setRecu(false); setErreur("");
+    setAttached([s.key]); setRecu(false); setErreur("");
   }
 
   // Sessions of the same date waiting for their replay: the video can be attached to them.
@@ -294,9 +294,9 @@ function ImportVideo({ depart, onRattache }: { depart: { seance: ReplayAttendu; 
     let actuel = true;
     api.replays(date).then((r) => {
       if (!actuel) return;
-      setProposees(r.items);
-      setRattache((cles) => cles.filter((c) => r.items.some((i) => i.key === c)));
-    }).catch(() => { if (actuel) setProposees([]); });
+      setOffered(r.items);
+      setAttached((keys) => keys.filter((c) => r.items.some((i) => i.key === c)));
+    }).catch(() => { if (actuel) setOffered([]); });
     return () => { actuel = false; };
   }, [date, recu]);
 
@@ -329,15 +329,15 @@ function ImportVideo({ depart, onRattache }: { depart: { seance: ReplayAttendu; 
     annule.current = false;
     const { annuler, promesse } = api.importerVideo(fichier, {
       filename: fichier.name, kind, title: titre.trim(), speaker: intervenant.trim(),
-      series: serie.trim(), session_no: seance, date, replays: rattache.join(","),
+      series: serie.trim(), session_no: seance, date, replays: attached.join(","),
     }, setPct);
     requete.current = annuler;
     try {
       await promesse;
       setRecu(true);
       setFichier(null);
-      setTitre(""); setIntervenant(""); setSerie(""); setSeance(""); setRattache([]);
-      onRattache();
+      setTitre(""); setIntervenant(""); setSerie(""); setSeance(""); setAttached([]);
+      onAttached();
       if (choix.current) choix.current.value = "";
     } catch (e: any) {
       setErreur(annule.current ? t("dars.importCancelled") : e?.message || t("dars.importError"));
@@ -399,15 +399,15 @@ function ImportVideo({ depart, onRattache }: { depart: { seance: ReplayAttendu; 
         </Field>
       </div>
 
-      {date && proposees.length > 0 && (
+      {date && offered.length > 0 && (
         <fieldset className="m-0 grid gap-2 rounded-lg border border-line px-3.5 py-3">
           <legend className="px-1 text-[0.9rem] font-semibold">{t("dars.attachTitle")}</legend>
           <p className="m-0 text-[0.88rem] text-muted">{t("dars.attachHint")}</p>
-          {proposees.map((p) => (
+          {offered.map((p) => (
             <label key={p.key} className="flex items-start gap-2 text-[0.92rem]">
               <input type="checkbox" className="mt-1 size-4 accent-[var(--color-deep)]" disabled={envoi}
-                checked={rattache.includes(p.key)}
-                onChange={(e) => setRattache((l) => e.target.checked ? [...l, p.key] : l.filter((c) => c !== p.key))} />
+                checked={attached.includes(p.key)}
+                onChange={(e) => setAttached((l) => e.target.checked ? [...l, p.key] : l.filter((c) => c !== p.key))} />
               <span>{p.title}{p.time ? ` · ${p.time}` : ""}{p.speaker ? ` · ${p.speaker}` : ""}</span>
             </label>
           ))}
@@ -443,20 +443,20 @@ function ImportVideo({ depart, onRattache }: { depart: { seance: ReplayAttendu; 
 
 /** Sessions of the schedule waiting for their replay: import it (the form is pre-filled), or mark the session
  *  as not held (cancelled, speaker absent) so it is no longer reported. */
-function ReplaysAttendus({ items, peutEcrire, onImporter, onChange }: {
-  items: ReplayAttendu[]; peutEcrire: boolean; onImporter: (s: ReplayAttendu) => void; onChange: () => void;
+function PendingReplays({ items, peutEcrire, onImport, onChange }: {
+  items: PendingReplay[]; peutEcrire: boolean; onImport: (s: PendingReplay) => void; onChange: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [message, setMessage] = useState("");
-  const [occupe, setOccupe] = useState(false);
-  const date = (s: ReplayAttendu) => {
+  const [busy, setBusy] = useState(false);
+  const date = (s: PendingReplay) => {
     const d = new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(jour(s.day));
     return majuscule(s.time ? t("dars.onceAt", { date: d, heure: s.time }) : d);
   };
-  const agir = async (action: () => Promise<unknown>, ok = "") => {
-    setOccupe(true);
+  const run = async (action: () => Promise<unknown>, ok = "") => {
+    setBusy(true);
     try { await action(); setMessage(ok); onChange(); } catch (e: any) { setMessage(e?.message || t("dars.saveError")); }
-    finally { setOccupe(false); }
+    finally { setBusy(false); }
   };
 
   return (
@@ -464,8 +464,8 @@ function ReplaysAttendus({ items, peutEcrire, onImporter, onChange }: {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="m-0 text-[0.92rem] text-muted">{t("dars.replaysHint")}</p>
         {peutEcrire && (
-          <Btn variante="ghost" className="min-h-9 px-3 py-1.5 text-[0.88rem]" disabled={occupe}
-            onClick={() => agir(async () => { const r = await api.verifierReplays(); setMessage(r.message); })}>
+          <Btn variante="ghost" className="min-h-9 px-3 py-1.5 text-[0.88rem]" disabled={busy}
+            onClick={() => run(async () => { const r = await api.checkReplays(); setMessage(r.message); })}>
             {t("dars.replaysCheck")}
           </Btn>
         )}
@@ -491,9 +491,9 @@ function ReplaysAttendus({ items, peutEcrire, onImporter, onChange }: {
                 <Pill statut="a_valider" label={t("dars.videoToImport")} />
                 {peutEcrire && (
                   <>
-                    <Btn className="min-h-9 px-3 py-1.5 text-[0.88rem]" disabled={occupe} onClick={() => onImporter(s)}>{t("dars.importReplay")}</Btn>
-                    <Btn variante="ghost" className="min-h-9 px-3 py-1.5 text-[0.88rem]" disabled={occupe}
-                      onClick={() => agir(() => api.seanceNonTenue(s.event, s.day), t("dars.notHeldDone"))}>{t("dars.notHeld")}</Btn>
+                    <Btn className="min-h-9 px-3 py-1.5 text-[0.88rem]" disabled={busy} onClick={() => onImport(s)}>{t("dars.importReplay")}</Btn>
+                    <Btn variante="ghost" className="min-h-9 px-3 py-1.5 text-[0.88rem]" disabled={busy}
+                      onClick={() => run(() => api.markNotHeld(s.event, s.day), t("dars.notHeldDone"))}>{t("dars.notHeld")}</Btn>
                   </>
                 )}
               </div>
