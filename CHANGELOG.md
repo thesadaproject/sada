@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.40](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.39...sada-v0.1.0-alpha.40) (2026-12-05)
+
+
+### Bug Fixes
+
+* **clips:** retry ffmpeg download on transient errors ([#163](https://github.com/thesadaproject/sada/issues/163)) ([a57bc1e](https://github.com/thesadaproject/sada/commit/a57bc1e32e842820e82f301747a4945c46602197))
+
 ## [0.1.0-alpha.39](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.38...sada-v0.1.0-alpha.39) (2026-11-30)
 
 
