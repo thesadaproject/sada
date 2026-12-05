@@ -7,8 +7,19 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const target = process.argv[2] || (process.platform === 'win32' ? 'win' : 'mac');
 
 async function download(url, dest) {
-  const res = await fetch(url, { redirect: 'follow' });
-  if (!res.ok) throw new Error(`Download failed (${res.status}) for ${url}`);
+  let res;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      res = await fetch(url, { redirect: 'follow' });
+      if (res.ok) break;
+      if (res.status < 500 && res.status !== 429) throw new Error(`Download failed (${res.status}) for ${url}`);
+      if (attempt >= 4) throw new Error(`Download failed (${res.status}) for ${url}`);
+    } catch (err) {
+      if (attempt >= 4 || err.message.startsWith('Download failed (4')) throw err;
+    }
+    console.warn(`Download attempt ${attempt} failed for ${url}, retrying in ${attempt * 15}s`);
+    await new Promise((r) => setTimeout(r, attempt * 15000));
+  }
   const buf = Buffer.from(await res.arrayBuffer());
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, buf);
