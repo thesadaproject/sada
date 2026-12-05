@@ -4,6 +4,7 @@
     python -m sada.backoffice create-user --username imam1 --role imam --name "Imam Abdallah"
     python -m sada.backoffice mosque --slug ma-mosquee [--name ...] [--orchestrator-url ...]  # créer / configurer
     python -m sada.backoffice import [--run 20261106_220224] [--no-video]
+    python -m sada.backoffice replays [--mosque ma-mosquee]  # séances prévues sans vidéo (passage rétroactif)
     python -m sada.backoffice serve [--host 0.0.0.0] [--port 8090]
 
 The password is asked on the keyboard (never as an argument); for a script: --password-stdin.
@@ -101,6 +102,11 @@ def main(argv=None) -> int:
     i.add_argument("--mosque")
     i.add_argument("--run", help=_("one precise run (e.g. 20261106_220224); default: all"))
     i.add_argument("--no-video", action="store_true", help=_("do not extract the video of the session"))
+
+    r = sub.add_parser(
+        "replays", help=_("mark the planned sessions that have no video (also the one-off retroactive pass)")
+    )
+    r.add_argument("--mosque")
 
     x = sub.add_parser("search-index", help=_("index the imported sermons for the search (backfill)"))
     x.add_argument("--force", action="store_true", help=_("rebuild the index of every sermon, even unchanged"))
@@ -208,6 +214,18 @@ def main(argv=None) -> int:
                 )
             if not res:
                 print(_("No run found."))
+        elif args.cmd == "replays":
+            from . import replays
+
+            res = replays.sweep(conn, _mosque(conn, args.mosque))
+            print(
+                _(
+                    "{checked} past session(s) checked: {marked} newly waiting for their replay, {cleared} cleared.",
+                    checked=res["checked"],
+                    marked=res["marked"],
+                    cleared=res["cleared"],
+                )
+            )
         elif args.cmd == "search-index":
             from . import search, traitement
 
