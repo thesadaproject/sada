@@ -52,7 +52,7 @@ jobs:
           python-version: ${{ matrix.python }}
           enable-cache: true
       - name: Install
-        run: uv venv .venv && uv pip install -p .venv/bin/python -e . --group dev
+        run: uv sync --frozen --group dev --python ${{ matrix.python }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
