@@ -128,7 +128,7 @@ def test_not_held_then_reopen(env):
     assert ("mer", "2026-12-02") not in _missing(env)
     assert _sweep(env)["marked"] == 0  # the next pass does not mark it again
     assert ("mer", "2026-12-02") not in _missing(env)
-    assert audit_rows(env["conn"], "programme.non_tenue")
+    assert audit_rows(env["conn"], "schedule.not_held")
     assert c.post("/api/v1/replays/mer/2026-12-02/reopen", headers={"X-CSRF": c.csrf}).status_code == 200
     assert ("mer", "2026-12-02") in _missing(env)
     assert c.post("/api/v1/replays/mer/2030-01-01/skip", headers={"X-CSRF": c.csrf}).status_code == 404
