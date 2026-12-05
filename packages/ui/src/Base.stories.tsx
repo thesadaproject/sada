@@ -36,7 +36,7 @@ export const Galerie: StoryObj = {
 /** Searchable select: type to filter, arrows and Enter to pick. */
 export const SelecteurAvecRecherche: StoryObj = {
   render: () => (
-    <div className="w-[480px] p-6">
+    <div className="w-full max-w-[480px] p-6">
       <Combobox
         label="Séance en attente"
         placeholder="Rechercher par date, titre ou intervenant…"
