@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.44](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.43...sada-v0.1.0-alpha.44) (2026-12-06)
+
+
+### Bug Fixes
+
+* show the real post-live processing step ([460230b](https://github.com/thesadaproject/sada/commit/460230b914e2c11de3fab4f4bae3712c64d72ce0))
+
 ## [0.1.0-alpha.43](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.42...sada-v0.1.0-alpha.43) (2026-12-06)
 
 
