@@ -17,6 +17,9 @@ import json
 import os
 import shutil
 import sys
+import threading
+import wave
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -414,3 +417,64 @@ def engine(monkeypatch):
     monkeypatch.setattr(live, "set_transition", set_transition)
     monkeypatch.setattr(live, "set_overlay", set_overlay)
     return seen
+
+
+# --------------------------------------------------------------------------- fake transcription provider
+# Shared by the remote transcription tests: a fake OpenAI-compatible server, a silent WAV, the settings.
+
+
+class _Handler(BaseHTTPRequestHandler):
+    """Réponses servies dans l'ordre de `plan` (la dernière se répète), corps conservé pour contrôle."""
+
+    plan: list = []
+    seen: list = []
+
+    def do_POST(self):  # noqa: N802 — nom imposé par http.server
+        length = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(length)
+        _Handler.seen.append(
+            {
+                "path": self.path,
+                "body": body,
+                "auth": self.headers.get("Authorization"),
+                "type": self.headers.get("Content-Type"),
+            }
+        )
+        status, payload = _Handler.plan[min(len(_Handler.seen) - 1, len(_Handler.plan) - 1)]
+        raw = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def log_message(self, format, *args):  # silence: ce n'est pas un serveur de production
+        pass
+
+
+@pytest.fixture()
+def serveur():
+    _Handler.plan = [(200, {"text": ""})]
+    _Handler.seen = []
+    srv = HTTPServer(("127.0.0.1", 0), _Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_port}/v1"
+    srv.shutdown()
+
+
+def _wav(path, seconds: float, rate: int = 16000):
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\x00\x00" * int(rate * seconds))
+    return path
+
+
+def _reglage(monkeypatch, url: str, *, mode: str = "distant", model: str = "whisper-test", key: str = "sk-secret"):
+    monkeypatch.setenv("SADA_TRANSCRIPTION_MODE", mode)
+    monkeypatch.setenv("SADA_TRANSCRIPTION_PROVIDER", "custom")
+    monkeypatch.setenv("SADA_TRANSCRIPTION_URL", url)
+    monkeypatch.setenv("SADA_TRANSCRIPTION_MODEL", model)
+    monkeypatch.setenv("SADA_TRANSCRIPTION_KEY", key)
+    monkeypatch.setenv("SADA_LANG", "fr")  # messages du journal en français, comme chez la mosquée

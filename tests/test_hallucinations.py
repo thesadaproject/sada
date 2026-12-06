@@ -15,7 +15,7 @@ import re
 import wave
 
 import pytest
-from test_transcription_distante import _Handler, _reglage, serveur  # noqa: F401 — fixtures partagées
+from conftest import _Handler, _reglage
 
 from sada.pipeline import remote as R
 from sada.pipeline import repair
@@ -187,7 +187,7 @@ def _wav_silence_puis_son(path, muettes_s: float, son_s: float, rate: int = 1600
     return path
 
 
-def test_les_generiques_ne_sont_pas_dans_la_transcription_initiale(monkeypatch, serveur, tmp_path):  # noqa: F811
+def test_les_generiques_ne_sont_pas_dans_la_transcription_initiale(monkeypatch, serveur, tmp_path):
     _Handler.seen = []
     _Handler.plan = [
         (
@@ -241,7 +241,7 @@ def test_les_generiques_ne_sont_pas_dans_la_transcription_initiale(monkeypatch, 
     assert b'name="language"' in _Handler.seen[1]["body"]  # la reprise est bien partie en arabe forcé
 
 
-def test_scores_du_verbose_json_ecartent_une_hallucination(monkeypatch, serveur, tmp_path):  # noqa: F811
+def test_scores_du_verbose_json_ecartent_une_hallucination(monkeypatch, serveur, tmp_path):
     """`no_speech_prob` et `compression_ratio` : ce que Whisper dit quand il n'entend rien ou radote."""
     muet = {"start": 0.0, "end": 20.0, "text": "بسم الله الرحمن الرحيم", "avg_logprob": -0.2, "no_speech_prob": 0.93}
     radote = {
@@ -265,7 +265,7 @@ def test_scores_du_verbose_json_ecartent_une_hallucination(monkeypatch, serveur,
     assert repair.without_hallucinations([dict(GROQ[3])], log=lambda *_: None) == [GROQ[3]]
 
 
-def test_source_absent_quand_l_appelant_n_en_donne_pas(monkeypatch, serveur, tmp_path):  # noqa: F811
+def test_source_absent_quand_l_appelant_n_en_donne_pas(monkeypatch, serveur, tmp_path):
     """Comme en local : la clé n'est écrite que si l'appelant sait d'où vient l'audio (`run.py`)."""
     _Handler.plan = [
         (200, {"language": "fr", "segments": [{"start": 0.0, "end": 2.0, "text": " Ça marche.", "avg_logprob": -0.2}]})

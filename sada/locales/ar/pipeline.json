@@ -69,6 +69,9 @@
   "  Arabic passage recovered at {seconds:.1f}s: {heard}": "  تم استدراك مقطع عربي عند {seconds:.1f} ث: {heard}",
   "Arabic passages retranscribed: {replaced} of {examined} segments, in {ranges} range(s)": "المقاطع العربية المعاد تفريغها: {replaced} من {examined} مقطعًا، في {ranges} نطاق",
   "  hallucination discarded at {seconds:.1f}s: {heard}": "  تم استبعاد هلوسة عند {seconds:.1f} ث: {heard}",
+  "  repeated text discarded at {seconds:.1f}s: {heard} (x{count})": "  تم استبعاد نص مكرر عند {seconds:.1f} ث: {heard} (x{count})",
+  "  French retranscription impossible at {seconds:.1f}s: {error}": "  تعذّر النسخ بالفرنسية عند {seconds:.1f} ث: {error}",
+  "  French passage recovered at {seconds:.1f}s: {heard}": "  تم استدراك مقطع فرنسي عند {seconds:.1f} ث: {heard}",
   "  silence: no retry at {seconds:.1f}s": "  صمت: لا إعادة عند {seconds:.1f} ث",
   "Loading {model}/{device} failed: {error} -> fallback to CPU int8": "فشل تحميل {model}/{device}: {error} -> الرجوع إلى المعالج int8",
   "  retry impossible at {seconds:.1f}s: {error}": "  تعذّرت الإعادة عند {seconds:.1f} ث: {error}",
@@ -84,5 +87,9 @@
   "session {index}: a recording of its range is missing, only the first one is used": "الجلسة {index}: تسجيل من نطاقها مفقود، يُستخدم الأول فقط",
   "session {index}: duration of a recording unknown, only the first one is used": "الجلسة {index}: مدة أحد التسجيلات غير معروفة، يُستخدم الأول فقط",
   "session {index}: the recordings could not be joined, only the first one is used": "الجلسة {index}: تعذّر ضمّ التسجيلات، يُستخدم الأول فقط",
-  "session {index}: {count} recordings joined": "الجلسة {index}: تم ضمّ {count} تسجيلات"
+  "session {index}: {count} recordings joined": "الجلسة {index}: تم ضمّ {count} تسجيلات",
+  "Distant transcription: rate limit reached, retries skipped": "بلغ حد الطلبات، تم تخطي الإعادات",
+  "Distant transcription: pauses not measured (ffmpeg), chunks cut at the nominal length": "لم تُقَس فترات الصمت (ffmpeg)، قُطعت المقاطع بالطول الاسمي",
+  "Distant transcription: SADA_TRANSCRIPTION_LANGUAGE={value} is not a known language, ignored": "SADA_TRANSCRIPTION_LANGUAGE={value} ليست لغة معروفة، تم تجاهلها",
+  "Distant transcription: SADA_TRANSCRIPTION_CHUNK_S={value} is not a positive number, using {default:.0f} s": "SADA_TRANSCRIPTION_CHUNK_S={value} ليس عددًا موجبًا، سيُستعمل {default:.0f} ث"
 }
