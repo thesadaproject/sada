@@ -295,9 +295,17 @@ async def traitement_relancer(ctx: CtxDep):
     return _ok(_("Processing queued again: it starts within a minute."))
 
 
-def _attach_replays(ctx, meta: dict, run: str) -> list[str]:
-    """Replay of planned sessions (`replays=uid@date,...`): the video becomes their replay."""
-    return replays.attach(ctx.conn, ctx.mosque["id"], replays.parse_keys(meta.get("replays") or ""), run)
+def _replay_key(ctx, meta: dict) -> str:
+    """The planned session the video is the replay of (`replay=uid@date`, optional); checked before any upload
+    starts, so a refused attachment never costs a transfer. A video is the replay of one session at most."""
+    try:
+        return replays.check_attachable(ctx.conn, ctx.mosque["id"], meta.get("replay") or "")
+    except replays.ReplayRefused as e:
+        raise Invalid(str(e)) from e
+
+
+def _attach_replay(ctx, key: str, run: str) -> str | None:
+    return key if key and replays.attach(ctx.conn, ctx.mosque["id"], key, run) else None
 
 
 @router.post("/imports/video")
@@ -306,6 +314,7 @@ async def video_import(ctx: CtxDep):
     ctx.need_csrf()
     ctx.require("assign")
     meta = dict(ctx.request.query_params)
+    key = _replay_key(ctx, meta)
     try:
         run = await import_video.recevoir(
             ctx.mosque, meta, ctx.request.stream(), log=lambda m: print("[import]", m, flush=True)
@@ -321,7 +330,7 @@ async def video_import(ctx: CtxDep):
         run=run,
         type=meta.get("kind") or "dars",
         titre=meta.get("title") or "",
-        sessions=_attach_replays(ctx, meta, run),
+        session=_attach_replay(ctx, key, run),
     )
     return _ok(_("Video received: processing starts, follow it on the dashboard."), run=run)
 
@@ -340,6 +349,7 @@ async def video_upload_open(ctx: CtxDep):
     ctx.need_csrf()
     ctx.require("assign")
     f = await ctx.body()
+    _replay_key(ctx, f)
     try:
         size = int(f.get("size") or 0)
         return _ok("", **import_video.envoi_ouvrir(ctx.mosque, ctx.user["id"], f, size))
@@ -384,6 +394,10 @@ async def video_upload_complete(uid: str, ctx: CtxDep):
     ctx.require("assign")
     try:
         meta = import_video._envoi_meta(db.mosque_dirs(ctx.mosque), uid, ctx.user["id"])[1]["meta"]
+    except import_video.EnvoiInconnu as e:
+        raise NotFound() from e
+    key = _replay_key(ctx, meta)  # the session may have been imported or cancelled since the upload began
+    try:
         run = await run_in_threadpool(
             import_video.envoi_finir, ctx.mosque, ctx.user["id"], uid, lambda m: print("[import]", m, flush=True)
         )
@@ -398,7 +412,7 @@ async def video_upload_complete(uid: str, ctx: CtxDep):
         run=run,
         type=meta.get("kind") or "dars",
         titre=meta.get("title") or "",
-        sessions=_attach_replays(ctx, meta, run),
+        session=_attach_replay(ctx, key, run),
     )
     return _ok(_("Video received: processing starts, follow it on the dashboard."), run=run)
 

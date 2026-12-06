@@ -270,9 +270,10 @@ function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n
   const [pct, setPct] = useState(0);
   const [erreur, setErreur] = useState("");
   const [recu, setRecu] = useState(false);
-  // Every planned session still waiting for its replay, and the keys picked (ticked or chosen in the selector).
+  // Every planned session still waiting for its replay, and the one the video is the replay of
+  // (radio or selector; "" = none). A video is attached to one session at most.
   const [waiting, setWaiting] = useState<PendingReplay[]>([]);
-  const [attached, setAttached] = useState<string[]>([]);
+  const [attached, setAttached] = useState("");
   const choix = useRef<HTMLInputElement>(null);
   const requete = useRef<(() => void) | null>(null);
   const annule = useRef(false);
@@ -285,34 +286,32 @@ function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n
     setSeen(start);
     setKind(s.kind); setTitre(s.title); setIntervenant(s.speaker); setSerie(s.series);
     setSeance(s.session == null ? "" : String(s.session)); setDate(s.day);
-    setAttached([s.key]); setRecu(false); setErreur("");
+    setAttached(s.key); setRecu(false); setErreur("");
   }
 
-  // The video can be attached to any of them: the ones of its date are offered as boxes, the others
+  // The video can be attached to any of them: the ones of its date are offered as radios, the others
   // through the selector. A key whose session is no longer waiting is dropped.
   useEffect(() => {
     let actuel = true;
     api.replays().then((r) => {
       if (!actuel) return;
       setWaiting(r.items);
-      setAttached((keys) => keys.filter((c) => r.items.some((i) => i.key === c)));
+      setAttached((key) => (r.items.some((i) => i.key === key) ? key : ""));
     }).catch(() => { if (actuel) setWaiting([]); });
     return () => { actuel = false; };
   }, [recu]);
 
   const byKey = new Map(waiting.map((w) => [w.key, w]));
-  // Boxes: the sessions of the recording's date, then the ones chosen from another date.
-  const boxes = [
-    ...waiting.filter((w) => w.day === date),
-    ...attached.filter((k) => byKey.get(k)?.day !== date).flatMap((k) => byKey.get(k) ?? []),
-  ];
+  // Radios: the sessions of the recording's date, then the one chosen from another date.
+  const other = byKey.get(attached);
+  const radios = [...waiting.filter((w) => w.day === date), ...(other && other.day !== date ? [other] : [])];
   /** « Sat 5 Dec 2026 · 10:00 · Dars · Title · Speaker », newest first in the selector. */
   const describe = (w: PendingReplay) => {
     const d = new Intl.DateTimeFormat(i18n.language, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(parseDay(w.day));
     return [d, w.time, w.kind_label, w.title, w.speaker].filter(Boolean).join(" · ");
   };
   const choices = [...waiting]
-    .filter((w) => !attached.includes(w.key))
+    .filter((w) => w.key !== attached)
     .sort((a, b) => (b.day + b.time).localeCompare(a.day + a.time))
     .map((w) => ({ value: w.key, label: describe(w) }));
 
@@ -345,14 +344,14 @@ function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n
     annule.current = false;
     const { annuler, promesse } = api.importerVideo(fichier, {
       filename: fichier.name, kind, title: titre.trim(), speaker: intervenant.trim(),
-      series: serie.trim(), session_no: seance, date, replays: attached.join(","),
+      series: serie.trim(), session_no: seance, date, replay: attached,
     }, setPct);
     requete.current = annuler;
     try {
       await promesse;
       setRecu(true);
       setFichier(null);
-      setTitre(""); setIntervenant(""); setSerie(""); setSeance(""); setAttached([]);
+      setTitre(""); setIntervenant(""); setSerie(""); setSeance(""); setAttached("");
       onAttached();
       if (choix.current) choix.current.value = "";
     } catch (e: any) {
@@ -416,15 +415,19 @@ function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n
       </div>
 
       {waiting.length > 0 && (
-        <fieldset className="m-0 grid gap-2 rounded-lg border border-line px-3.5 py-3">
+        <fieldset role="radiogroup" className="m-0 grid gap-2 rounded-lg border border-line px-3.5 py-3">
           <legend className="px-1 text-[0.9rem] font-semibold">{t("dars.attachTitle")}</legend>
           <p className="m-0 text-[0.88rem] text-muted">{t("dars.attachHint")}</p>
-          {boxes.map((p) => (
+          <label className="flex items-start gap-2 text-[0.92rem]">
+            <input type="radio" name="replay" className="mt-1 size-4 accent-[var(--color-deep)]" disabled={envoi}
+              checked={attached === ""} onChange={() => setAttached("")} />
+            <span>{t("dars.attachNone")}</span>
+          </label>
+          {radios.map((p) => (
             <label key={p.key} className="flex items-start gap-2 text-[0.92rem]">
-              <input type="checkbox" className="mt-1 size-4 accent-[var(--color-deep)]" disabled={envoi}
-                checked={attached.includes(p.key)}
-                onChange={(e) => setAttached((l) => e.target.checked ? [...l, p.key] : l.filter((c) => c !== p.key))} />
-              <span>{p.day !== date ? `${describe(p)}` : `${p.title}${p.time ? ` · ${p.time}` : ""}${p.speaker ? ` · ${p.speaker}` : ""}`}</span>
+              <input type="radio" name="replay" className="mt-1 size-4 accent-[var(--color-deep)]" disabled={envoi}
+                checked={attached === p.key} onChange={() => setAttached(p.key)} />
+              <span>{p.day !== date ? describe(p) : `${p.title}${p.time ? ` · ${p.time}` : ""}${p.speaker ? ` · ${p.speaker}` : ""}`}</span>
             </label>
           ))}
           <Combobox
@@ -433,7 +436,7 @@ function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n
             emptyText={t("dars.attachOtherEmpty")}
             options={choices}
             disabled={envoi}
-            onSelect={(key) => setAttached((l) => (l.includes(key) ? l : [...l, key]))}
+            onSelect={setAttached}
           />
         </fieldset>
       )}

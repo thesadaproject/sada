@@ -106,8 +106,8 @@ export type TraitementsList = { items: Traitement[]; actif: boolean };
 export type VideoImport = {
   filename: string; kind: string; title: string; speaker: string; series: string;
   session_no: string; date: string;
-  /** Planned sessions the video is the replay of: `uid@YYYY-MM-DD`, comma separated. */
-  replays?: string;
+  /** The planned session the video is the replay of (`uid@YYYY-MM-DD`): one at most. */
+  replay?: string;
 };
 
 /** Branding options of a video: what is shown, the texts, timings and the logo's place. */
@@ -359,7 +359,7 @@ export const api = {
       const ouverture = await ecrire<{ id: string; chunk: number }>("POST", "/imports/video/uploads", {
         filename: fichier.name, kind: meta.kind, title: meta.title, speaker: meta.speaker,
         series: meta.series, date: meta.date, session_no: meta.session_no || "", size: String(fichier.size),
-        replays: meta.replays || "",
+        replay: meta.replay || "",
       });
       id = ouverture.id;
       const pas = Math.min(ouverture.chunk || 80 * 1024 * 1024, 90 * 1024 * 1024);

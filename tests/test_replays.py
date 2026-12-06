@@ -231,7 +231,7 @@ def test_import_attaches_to_the_planned_session(env, tmp_path):
     r = c.post(
         "/api/v1/imports/video",
         params={"filename": "obs.mp4", "kind": "dars", "title": "Fasting fiqh", "speaker": "Imam Abdallah",
-                "series": "Fiqh", "session_no": "4", "date": "2026-12-05", "replays": "sam@2026-12-05,sam@2030-01-01"},
+                "series": "Fiqh", "session_no": "4", "date": "2026-12-05", "replay": "sam@2026-12-05"},
         content=_video(tmp_path), headers={"X-CSRF": c.csrf, "content-type": "application/octet-stream"},
     )  # fmt: skip
     assert r.status_code == 200, r.text
@@ -279,26 +279,82 @@ def test_late_live_import_clears_the_wait(env):
     assert ("sam", "2026-12-05") not in _missing(env)
 
 
-def test_import_attaches_to_sessions_of_several_days(env, tmp_path):
-    """The selector of the import form can attach one video to sessions of another date."""
+def _import(c, tmp_path, **extra):
+    params = {"filename": "obs.mp4", "kind": "dars", "title": "Fasting fiqh", "date": "2026-12-05", **extra}
+    return c.post(
+        "/api/v1/imports/video", params=params, content=_video(tmp_path),
+        headers={"X-CSRF": c.csrf, "content-type": "application/octet-stream"},
+    )  # fmt: skip
+
+
+def _status(env, uid, day):
+    return orm.first(env["conn"], models.EventOccurrence, event_uid=uid, day=day)["status"]
+
+
+def test_import_attaches_to_a_session_of_another_date(env, tmp_path):
+    """The selector of the import form can attach the video to a session of another date."""
+    _plan(env, SATURDAY_DARS, WEDNESDAY_DARS)
+    _sweep(env)
+    r = _import(client(env, "admin"), tmp_path, replay="mer@2026-12-02")
+    assert r.status_code == 200, r.text
+    assert _status(env, "mer", "2026-12-02") == "imported"
+    assert _status(env, "sam", "2026-12-05") == "missing"
+
+
+def test_import_refuses_several_sessions(env, tmp_path):
+    _plan(env, SATURDAY_DARS, WEDNESDAY_DARS)
+    _sweep(env)
+    r = _import(client(env, "admin"), tmp_path, replay="sam@2026-12-05,mer@2026-12-02")
+    assert r.status_code == 422 and "one session at most" in r.text
+    assert _status(env, "sam", "2026-12-05") == _status(env, "mer", "2026-12-02") == "missing"
+
+
+def test_an_imported_session_takes_no_second_video(env, tmp_path):
+    _plan(env, SATURDAY_DARS)
+    _sweep(env)
+    c = client(env, "admin")
+    first = _import(c, tmp_path, replay="sam@2026-12-05")
+    assert first.status_code == 200, first.text
+    again = _import(c, tmp_path, replay="sam@2026-12-05")
+    assert again.status_code == 422 and "not waiting" in again.text
+    row = orm.first(env["conn"], models.EventOccurrence, event_uid="sam", day="2026-12-05")
+    assert row["run_id"] == first.json()["run"]
+
+
+@pytest.mark.parametrize("key", ["sam@2030-01-01", "nope@2026-12-05", "garbage"])
+def test_import_refuses_an_unknown_session_before_any_upload(env, tmp_path, key):
+    _plan(env, SATURDAY_DARS)
+    _sweep(env)
+    assert _import(client(env, "admin"), tmp_path, replay=key).status_code == 422
+    assert not list((env["root"] / "state").glob("20261205_*"))  # nothing was received
+
+
+def test_import_without_a_session_still_works(env, tmp_path):
+    _plan(env, SATURDAY_DARS)
+    _sweep(env)
+    assert _import(client(env, "admin"), tmp_path).status_code == 200
+    assert _status(env, "sam", "2026-12-05") == "missing"  # a free import covers nothing by itself
+
+
+def test_chunked_upload_refuses_a_bad_attachment_when_opened(env):
     _plan(env, SATURDAY_DARS, WEDNESDAY_DARS)
     _sweep(env)
     c = client(env, "admin")
-    r = c.post(
-        "/api/v1/imports/video",
-        params={"filename": "obs.mp4", "kind": "dars", "title": "Two in one", "date": "2026-12-05",
-                "replays": "sam@2026-12-05, mer@2026-12-02"},
-        content=_video(tmp_path), headers={"X-CSRF": c.csrf, "content-type": "application/octet-stream"},
-    )  # fmt: skip
-    assert r.status_code == 200, r.text
-    rows = orm.rows(
-        env["conn"], models.event_occurrences.select().where(models.event_occurrences.c.status == "imported")
+    body = {"filename": "obs.mp4", "kind": "dars", "title": "T", "date": "2026-12-05", "size": "10"}
+    assert (
+        c.post(
+            "/api/v1/imports/video/uploads",
+            json={**body, "replay": "sam@2026-12-05,mer@2026-12-02"},
+            headers={"X-CSRF": c.csrf},
+        ).status_code
+        == 422
     )
-    assert sorted((x["event_uid"], x["day"], x["run_id"]) for x in rows) == [
-        ("mer", "2026-12-02", r.json()["run"]),
-        ("sam", "2026-12-05", r.json()["run"]),
-    ]
-    assert ("sam", "2026-11-28") in _missing(env)
+    assert (
+        c.post(
+            "/api/v1/imports/video/uploads", json={**body, "replay": "sam@2026-12-05"}, headers={"X-CSRF": c.csrf}
+        ).status_code
+        == 200
+    )
 
 
 def test_list_without_day_returns_every_waiting_session(env):

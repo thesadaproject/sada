@@ -238,5 +238,7 @@
   "{count} session(s) waiting for their replay.": "{count} séance(s) en attente de replay.",
   "{count} session(s) marked as not held.": "{count} séance(s) marquée(s) comme non tenue(s).",
   "mark the planned sessions that have no video (also the one-off retroactive pass)": "marquer les séances prévues sans vidéo (y compris le passage rétroactif unique)",
-  "{checked} past session(s) checked: {marked} newly waiting for their replay, {cleared} cleared.": "{checked} séance(s) passée(s) vérifiée(s) : {marked} nouvellement en attente de replay, {cleared} levée(s)."
+  "{checked} past session(s) checked: {marked} newly waiting for their replay, {cleared} cleared.": "{checked} séance(s) passée(s) vérifiée(s) : {marked} nouvellement en attente de replay, {cleared} levée(s).",
+  "A video can be attached to one session at most.": "Une vidéo ne peut être rattachée qu'à une seule séance.",
+  "This session is not waiting for its replay.": "Cette séance n'attend pas de replay."
 }

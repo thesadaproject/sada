@@ -26,6 +26,7 @@ from sqlalchemy import delete, select, update
 
 from .. import events as events_mod
 from .. import runs
+from ..i18n import _
 from . import db, events_store, orm, prayer_times
 from .models import EventOccurrence, Khutba
 
@@ -301,20 +302,31 @@ def skip_many(conn, mosque_id: int, uid: str, until: str = "") -> int:
     return n
 
 
-def attach(conn, mosque_id: int, keys: list[str], run_id: str) -> list[str]:
-    """Attaches a video (its run) to the sessions `uid@YYYY-MM-DD` that are waiting for their replay; the others
-    are ignored. Returns the keys actually attached."""
-    done = []
-    for key in keys:
-        uid, _, day = key.partition("@")
-        row = _row(conn, mosque_id, uid, day)
-        if row is not None and row.status == MISSING and set_status(conn, mosque_id, uid, day, IMPORTED, run_id):
-            done.append(key)
-    return done
+class ReplayRefused(ValueError):
+    """The requested attachment cannot be made (several sessions, unknown key, session not waiting)."""
 
 
-def parse_keys(value: str) -> list[str]:
-    return [k.strip() for k in (value or "").split(",") if "@" in k]
+def check_attachable(conn, mosque_id: int, value: str) -> str:
+    """`uid@YYYY-MM-DD` of the one session a video is the replay of; '' when none is asked. A list, a malformed
+    key, or a session that is not waiting (already imported, marked not held, unknown) is refused."""
+    value = (value or "").strip()
+    if not value:
+        return ""
+    if "," in value:
+        raise ReplayRefused(_("A video can be attached to one session at most."))
+    uid, sep, day = value.partition("@")
+    row = _row(conn, mosque_id, uid, day) if sep else None
+    if row is None or row.status != MISSING:
+        raise ReplayRefused(_("This session is not waiting for its replay."))
+    return value
+
+
+def attach(conn, mosque_id: int, key: str, run_id: str) -> bool:
+    """Attaches a video (its run) to the session `uid@YYYY-MM-DD` if it still waits for its replay: a session
+    already imported never takes a second video."""
+    uid, _sep, day = key.partition("@")
+    row = _row(conn, mosque_id, uid, day)
+    return row is not None and row.status == MISSING and set_status(conn, mosque_id, uid, day, IMPORTED, run_id)
 
 
 def forget_event(conn, mosque_id: int, uid: str) -> None:

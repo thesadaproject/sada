@@ -238,5 +238,7 @@
   "{count} session(s) waiting for their replay.": "{count} جلسة بانتظار إعادة البث.",
   "{count} session(s) marked as not held.": "{count} جلسة تم وسمها بأنها لم تُعقد.",
   "mark the planned sessions that have no video (also the one-off retroactive pass)": "وسم الجلسات المبرمجة التي لا فيديو لها (بما في ذلك المرور الاسترجاعي الوحيد)",
-  "{checked} past session(s) checked: {marked} newly waiting for their replay, {cleared} cleared.": "تم فحص {checked} جلسة سابقة: {marked} جديدة بانتظار إعادة البث، {cleared} تم رفعها."
+  "{checked} past session(s) checked: {marked} newly waiting for their replay, {cleared} cleared.": "تم فحص {checked} جلسة سابقة: {marked} جديدة بانتظار إعادة البث، {cleared} تم رفعها.",
+  "A video can be attached to one session at most.": "لا يمكن ربط الفيديو إلا بجلسة واحدة على الأكثر.",
+  "This session is not waiting for its replay.": "هذه الجلسة لا تنتظر إعادة بث."
 }
