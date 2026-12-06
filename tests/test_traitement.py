@@ -145,3 +145,12 @@ def test_relance_refusee(tmp_path):
         except (ValueError, FileNotFoundError):
             continue
         raise AssertionError(args)
+
+
+def test_liste_exposes_the_current_step_and_its_start(tmp_path):
+    m = _mosque(tmp_path)
+    rid = _now_id()
+    rd = _run(tmp_path, rid, [{"index": 0, "status": "done"}])
+    traitement._maj(rd, 0, etat="en_cours", debut="2026-11-15T12:00:00", step="clips", step_at="2026-11-15T13:30:00")
+    item = traitement.liste(m)[0]
+    assert item["step"] == "clips" and item["step_at"] == "2026-11-15T13:30:00"

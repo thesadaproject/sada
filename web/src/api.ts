@@ -99,6 +99,8 @@ export type Traitement = {
   run: string; session: number; label: string; date: string;
   etat: "attente" | "en_cours" | "termine" | "echec";
   debut: string | null; fin: string | null; erreur: string | null;
+  /** Current pipeline stage (`audio`, `transcribe`...) and when it started; null outside a run. */
+  step?: string | null; step_at?: string | null;
 };
 export type TraitementsList = { items: Traitement[]; actif: boolean };
 

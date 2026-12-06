@@ -307,6 +307,7 @@ def liste(mosque: dict, limite: int = 10) -> list[dict]:
                     "fin": v.get("fin"),
                     "erreur": v.get("erreur"),
                     "step": v.get("step"),
+                    "step_at": v.get("step_at"),
                 }
             )
             if len(items) >= limite:
