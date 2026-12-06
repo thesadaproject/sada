@@ -145,6 +145,36 @@ class Event:
     period: tuple[dt.date, dt.date] | None = None  # first and last day (tarawih)
     isha_min: float = ISHA_DEFAULT_MIN  # tarawih: estimated length of isha
     fixed: dt.time | None = None  # tarawih at a fixed hour (qiyam, tahajjud) instead of after the end of isha
+    skipped: frozenset[dt.date] = frozenset()  # days marked « not held »: they do not use up a session number
+
+    def session_origin(self) -> dt.date | None:
+        """The occurrence that carries `session` itself: the one of `session_from` when the entry has it, else the
+        first one that starts after the entry was created (the slot of the day it was entered is already gone)."""
+        if self.date is not None or self.recurrence is None or self.recurrence.weekday is None:
+            return None
+        raw = self.raw
+        try:
+            first = dt.date.fromisoformat(str(raw.get("session_from") or ""))
+        except ValueError:
+            try:
+                created = dt.datetime.fromisoformat(str(raw.get("created") or "").strip()).replace(tzinfo=None)
+            except ValueError:
+                return None
+            first = created.date()
+            if self.recurrence.time and parse_hhmm(self.recurrence.time) < created.time():
+                first += dt.timedelta(days=1)
+        return first + dt.timedelta(days=(self.recurrence.weekday - first.weekday()) % 7)
+
+    def session_on(self, day: dt.date) -> int | None:
+        """Session number of the occurrence of `day`: `session` is the one of the first occurrence, each following
+        occurrence counts one more. A day marked « not held » takes no number (the next one reuses it)."""
+        if self.session is None:
+            return None
+        origin = self.session_origin()
+        if origin is None or day <= origin:
+            return self.session
+        held = (day - origin).days // 7 - sum(1 for d in self.skipped if origin <= d < day and self.occurs_on(d))
+        return self.session + held
 
     def night_of(self, day: dt.date) -> dt.date:
         """The night a tarawih on calendar day `day` belongs to. A prayer at a fixed hour before noon (qiyam, tahajjud:
@@ -193,7 +223,7 @@ class Event:
             title=self.title,
             speaker=self.speaker,
             series=self.series,
-            session=self.session,
+            session=self.session_on(day),
             max_min=self.max_min,
             publish=self.publish,
             uid=self.uid,
@@ -286,6 +316,12 @@ def _parse(raw: dict, idx: int) -> Event:
     if date is None and rec is None:
         raise ValueError(_("{where}: neither “date” nor “recurrence”", where=where))
     session = raw.get("session")
+    skipped = set()
+    for d in raw.get("skipped") or []:
+        try:
+            skipped.add(dt.date.fromisoformat(str(d)))
+        except ValueError:
+            continue
     return Event(
         raw=raw,
         kind=kind,
@@ -299,6 +335,7 @@ def _parse(raw: dict, idx: int) -> Event:
         time=time,
         recurrence=rec,
         uid=uid_of(raw, idx),
+        skipped=frozenset(skipped),
     )
 
 

@@ -85,6 +85,22 @@ def _agenda_clean(f: dict, uid: str) -> dict:
     return raw
 
 
+def _keep_session_origin(raw: dict, old: dict, days_changed: bool, today: dt.date) -> None:
+    """The number of a recurring entry belongs to its first occurrence. Edited without touching it, the entry keeps
+    its origin (`session_from`, or the creation stamp). Given a new number, it is the one of the next occurrence:
+    the origin moves there. Changed days restart the count with the new `created` stamp."""
+    if days_changed or raw.get("session") is None:
+        return
+    if raw.get("session") == old.get("session"):
+        if old.get("session_from"):
+            raw["session_from"] = old["session_from"]
+        return
+    ev = events_mod.parse(raw)
+    if ev.recurrence is not None and ev.recurrence.weekday is not None:
+        today_slot = today + dt.timedelta(days=(ev.recurrence.weekday - today.weekday()) % 7)
+        raw["session_from"] = today_slot.isoformat()
+
+
 def _agenda_item(raw: dict, idx: int, today: dt.date) -> dict:
     """A row of the list: the event and its next occurrence (date only: the time relative to
     a prayer depends on the day's timetable)."""
@@ -102,7 +118,8 @@ def _agenda_item(raw: dict, idx: int, today: dt.date) -> dict:
         "title": ev.title,
         "speaker": ev.speaker,
         "series": ev.series,
-        "session": ev.session,
+        "session": ev.session,  # the number of the first occurrence: what the form edits
+        "next_session": ev.session_on(nxt) if nxt else ev.session,  # the one the next occurrence carries
         "max_min": ev.max_min,
         "publish": ev.publish,
         "mode": "weekly" if rec else "once",
@@ -185,6 +202,7 @@ async def event_update(uid: str, ctx: CtxDep):
         # Changing the days restarts the clock: the sessions of the former days can no longer be missing.
         days_changed = any(old.get(k) != raw.get(k) for k in ("recurrence", "date", "time"))
         raw["created"] = old["created"] if old.get("created") and not days_changed else replays.stamp(ctx.mosque)
+        _keep_session_origin(raw, old, days_changed, _agenda_today(ctx))
         items[pos] = raw  # the identifier (uid) is written: it no longer depends on the position
         events_store.write(ctx.conn, ctx.mosque["id"], items)
         if days_changed:
