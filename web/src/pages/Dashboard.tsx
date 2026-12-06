@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { api, ApiError, type Traitement } from "../api";
 import { currentSession } from "../session";
+import { elapsed } from "../elapsed";
 import { Btn, Card, Pill } from "@sada/ui";
 import { useAppDispatch, useAppSelector } from "../store";
 import { selectView, type Live } from "../store/liveSlice";
@@ -183,6 +184,12 @@ export default function Dashboard() {
                           <span className="flex items-center gap-2">
                             <Pill statut={it.etat}
                                   label={t(`dashboard.processing.state.${it.etat}`, { defaultValue: it.etat })} />
+                            {it.etat === "en_cours" && it.step && (
+                              <span className="text-[0.85rem] text-muted">
+                                {t(`states.steps.${it.step}`, { defaultValue: "" })}
+                                {it.step_at && ` ${t("states.since", { d: elapsed(it.step_at) })}`}
+                              </span>
+                            )}
                             {peutAssigner && (it.etat === "echec" || it.etat === "termine") && (
                               <Btn variante={it.etat === "echec" ? "dangerGhost" : "ghost"}
                                    disabled={relanceEnCours === cle}

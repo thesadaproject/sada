@@ -85,6 +85,7 @@ def test_sermon_processing_names_its_step_and_stalls_per_step():
     proc = {"etat": "en_cours", "debut": "2026-11-15T12:00:00", "step": "verses", "step_at": "2026-11-15T13:50:00"}
     s = states.sermon_state(proc, [], now=NOW)
     assert s["params"] == {"name": "verses", "step": 3, "steps": 6} and s["stuck"] is False
+    assert s["since"] == proc["step_at"]  # the stage's start, not the run's
     old = {**proc, "step_at": "2026-11-15T12:00:00"}
     assert states.sermon_state(old, [], now=NOW)["stuck"] is True
 

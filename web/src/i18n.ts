@@ -165,7 +165,7 @@ const fr = {
       relaunched: "Relance demandée.",
       relaunchFailed: "Relance impossible : {{message}}",
       hiddenPath: "fichier",
-      state: { attente: "en attente", en_cours: "transcription en cours", termine: "extraits prêts", echec: "échec" },
+      state: { attente: "en attente", en_cours: "traitement en cours", termine: "extraits prêts", echec: "échec" },
     },
   },
   regie: {
@@ -1041,7 +1041,7 @@ const en: typeof fr = {
       relaunched: "Relaunch requested.",
       relaunchFailed: "Could not relaunch: {{message}}",
       hiddenPath: "file",
-      state: { attente: "waiting", en_cours: "transcribing", termine: "clips ready", echec: "failed" },
+      state: { attente: "waiting", en_cours: "processing", termine: "clips ready", echec: "failed" },
     },
   },
   regie: {

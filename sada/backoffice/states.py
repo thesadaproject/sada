@@ -140,6 +140,8 @@ def sermon_state(
         stage_since = processing.get("step_at") or since
         params = None
         if stage in PROCESSING_STEPS:
+            # The state is about the current stage: it is that stage's start, not the run's, that is shown.
+            since = stage_since
             params = {"name": stage, "step": PROCESSING_STEPS.index(stage) + 1, "steps": len(PROCESSING_STEPS)}
         return _state(
             RUNNING,
