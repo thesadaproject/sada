@@ -106,7 +106,12 @@ def main(argv=None) -> int:
     r = sub.add_parser(
         "replays", help=_("mark the planned sessions that have no video (also the one-off retroactive pass)")
     )
-    r.add_argument("--mosque")
+    r.add_argument("--mosque", help=_("slug of one mosque (default: all of them)"))
+    r.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=_("only count, per mosque, the sessions that would be marked; write nothing"),
+    )
 
     x = sub.add_parser("search-index", help=_("index the imported sermons for the search (backfill)"))
     x.add_argument("--force", action="store_true", help=_("rebuild the index of every sermon, even unchanged"))
@@ -217,15 +222,24 @@ def main(argv=None) -> int:
         elif args.cmd == "replays":
             from . import replays
 
-            res = replays.sweep(conn, _mosque(conn, args.mosque))
-            print(
-                _(
-                    "{checked} past session(s) checked: {marked} newly waiting for their replay, {cleared} cleared.",
-                    checked=res["checked"],
-                    marked=res["marked"],
-                    cleared=res["cleared"],
-                )
+            mosques = (
+                [_mosque(conn, args.mosque)] if args.mosque else orm.rows(conn, select(Mosque).order_by(Mosque.id))
             )
+            for mo in mosques:
+                res = replays.sweep(conn, dict(mo), full=True, dry_run=args.dry_run)
+                if res.get("error"):
+                    print(_("{mosque}: not checked ({error})", mosque=mo["slug"], error=res["error"]))
+                    continue
+                print(
+                    _(
+                        "{mosque}: {checked} past session(s) checked, {marked} {verb} waiting for their replay, {cleared} cleared.",
+                        mosque=mo["slug"],
+                        checked=res["checked"],
+                        marked=res["marked"],
+                        verb=_("would be") if args.dry_run else _("now"),
+                        cleared=res["cleared"] + res["removed"] + res["released"],
+                    )
+                )
         elif args.cmd == "search-index":
             from . import search, traitement
 

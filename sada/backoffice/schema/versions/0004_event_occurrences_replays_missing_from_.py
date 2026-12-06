@@ -9,10 +9,15 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from collections.abc import Sequence
+from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 from alembic import op
+
+_RUN = re.compile(r"^\d{8}_\d{6}$")
 
 revision: str = "0004"
 down_revision: str | Sequence[str] | None = "0003"
@@ -50,28 +55,58 @@ def upgrade() -> None:
 
 
 def _stamp_creation_dates() -> None:
-    """Entries of the programme written before this revision carry no creation date. The one-off
-    retroactive pass starts, for each mosque, at its earliest recorded session (else the day the mosque
-    was created): nothing older can be a missing replay. The periodic sweep does the marking."""
+    """Entries of the programme written before this revision carry no `created` stamp. The retroactive pass
+    starts, for each mosque, the day it went live: its first real activity (earliest recorded khutba, or earliest
+    run found in its state folder), else the day the mosque was created. The stamp is a local timestamp
+    (the mosque's time zone) at the start of that day: nothing earlier can be a missing replay."""
     bind = op.get_bind()
     meta = sa.MetaData()
     events = sa.Table(
         "events", meta, sa.Column("id", sa.Integer), sa.Column("mosque_id", sa.Integer), sa.Column("data", sa.Text)
     )
     khutbas = sa.Table("khutbas", meta, sa.Column("mosque_id", sa.Integer), sa.Column("date", sa.Text))
-    mosques = sa.Table("mosques", meta, sa.Column("id", sa.Integer), sa.Column("created_at", sa.Text))
-    today = dt.date.today().isoformat()
+    mosques = sa.Table(
+        "mosques",
+        meta,
+        sa.Column("id", sa.Integer),
+        sa.Column("created_at", sa.Text),
+        sa.Column("timezone", sa.Text),
+        sa.Column("state_dir", sa.Text),
+    )
+    golive: dict[int, str] = {}
     for row in bind.execute(sa.select(events.c.id, events.c.mosque_id, events.c.data)).all():
         try:
-            raw = json.loads(row.data)
+            raw = json.loads(row.data or "{}")
         except ValueError:
             continue
         if not isinstance(raw, dict) or raw.get("created"):
             continue
-        first = bind.scalar(sa.select(sa.func.min(khutbas.c.date)).where(khutbas.c.mosque_id == row.mosque_id))
-        made = bind.scalar(sa.select(mosques.c.created_at).where(mosques.c.id == row.mosque_id))
-        raw["created"] = min(filter(None, [(first or "")[:10], (made or "")[:10], today]))
+        if row.mosque_id not in golive:
+            golive[row.mosque_id] = _go_live(bind, mosques, khutbas, row.mosque_id)
+        raw["created"] = golive[row.mosque_id] + "T00:00:00"
         bind.execute(events.update().where(events.c.id == row.id).values(data=json.dumps(raw, ensure_ascii=False)))
+
+
+def _go_live(bind, mosques, khutbas, mosque_id: int) -> str:
+    """ISO day (mosque's local time) of the mosque's first activity: khutba or run, else its creation."""
+    m = bind.execute(sa.select(mosques).where(mosques.c.id == mosque_id)).one()
+    try:
+        tz = ZoneInfo(m.timezone or "UTC")
+    except Exception:  # noqa: BLE001 — unknown zone: a day's start is still a day's start
+        tz = ZoneInfo("UTC")
+    days = []
+    first = bind.scalar(sa.select(sa.func.min(khutbas.c.date)).where(khutbas.c.mosque_id == mosque_id))
+    if first:
+        days.append(str(first)[:10])
+    if m.state_dir and Path(m.state_dir).is_dir():
+        days += [f"{d.name[:4]}-{d.name[4:6]}-{d.name[6:8]}" for d in Path(m.state_dir).iterdir() if _RUN.match(d.name)]
+    if days:
+        return min(days)
+    try:
+        made = dt.datetime.fromisoformat(m.created_at)
+        return (made.astimezone(tz) if made.tzinfo else made).date().isoformat()
+    except (TypeError, ValueError):
+        return dt.datetime.now(tz).date().isoformat()
 
 
 def downgrade() -> None:

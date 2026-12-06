@@ -238,7 +238,15 @@
   "{count} session(s) waiting for their replay.": "{count} séance(s) en attente de replay.",
   "{count} session(s) marked as not held.": "{count} séance(s) marquée(s) comme non tenue(s).",
   "mark the planned sessions that have no video (also the one-off retroactive pass)": "marquer les séances prévues sans vidéo (y compris le passage rétroactif unique)",
-  "{checked} past session(s) checked: {marked} newly waiting for their replay, {cleared} cleared.": "{checked} séance(s) passée(s) vérifiée(s) : {marked} nouvellement en attente de replay, {cleared} levée(s).",
   "A video can be attached to one session at most.": "Une vidéo ne peut être rattachée qu'à une seule séance.",
-  "This session is not waiting for its replay.": "Cette séance n'attend pas de replay."
+  "This session is not waiting for its replay.": "Cette séance n'attend pas de replay.",
+  "slug of one mosque (default: all of them)": "identifiant d'une mosquée (par défaut : toutes)",
+  "only count, per mosque, the sessions that would be marked; write nothing": "compter seulement, par mosquée, les séances qui seraient marquées ; ne rien écrire",
+  "{mosque}: not checked ({error})": "{mosque} : non vérifiée ({error})",
+  "{mosque}: {checked} past session(s) checked, {marked} {verb} waiting for their replay, {cleared} cleared.": "{mosque} : {checked} séance(s) passée(s) vérifiée(s), {marked} {verb} en attente de replay, {cleared} levée(s).",
+  "would be": "seraient",
+  "now": "désormais",
+  "This session has just been attached to another video.": "Cette séance vient d'être rattachée à une autre vidéo.",
+  "This session is no longer in the state this action needs.": "Cette séance n'est plus dans l'état requis par cette action.",
+  "The check could not run: the mosque's time zone is invalid.": "La vérification n'a pas pu s'exécuter : le fuseau horaire de la mosquée est invalide."
 }

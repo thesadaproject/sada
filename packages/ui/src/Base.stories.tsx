@@ -33,17 +33,17 @@ export const Galerie: StoryObj = {
   ),
 };
 
-/** Searchable select: type to filter, arrows and Enter to pick. */
-export const SelecteurAvecRecherche: StoryObj = {
+/** Searchable select: type to filter, arrows, Home, End and Enter to pick, Escape to clear. */
+export const SearchableSelect: StoryObj = {
   render: () => (
     <div className="w-full max-w-[480px] p-6">
       <Combobox
-        label="Séance en attente"
-        placeholder="Rechercher par date, titre ou intervenant…"
-        emptyText="Aucune séance ne correspond."
+        label="Waiting session"
+        placeholder="Search by date, title or speaker…"
+        emptyText="No session matches."
         options={[
-          { value: "a", label: "sam. 5 déc. 2026 · 10:00 · Dars · Fiqh du jeûne · Imam Abdallah" },
-          { value: "b", label: "mer. 2 déc. 2026 · 20:00 · Dars · Tafsir Al-Kahf · Imam Karim" },
+          { value: "a", label: "Sat 5 Dec 2026 · 10:00 · Dars · Fasting fiqh · Imam Abdallah" },
+          { value: "b", label: "Wed 2 Dec 2026 · 20:00 · Dars · Tafsir Al-Kahf · Imam Karim" },
         ]}
         onSelect={() => {}}
       />

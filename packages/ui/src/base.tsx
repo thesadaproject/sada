@@ -411,8 +411,10 @@ export const inputClass =
 export type ComboboxOption = { value: string; label: string };
 
 /** Searchable select (ARIA combobox with a listbox popup). Typing filters the options (case and accent
- *  insensitive, every word must match); arrow keys move, Enter picks, Escape closes. A pick calls
- *  `onSelect(value)` and clears the field, so it works as an « add » picker next to a list of chosen items. */
+ *  insensitive, every word must match); the list opens on a click, on typing or on the arrow keys (never on a
+ *  plain focus). Arrows, Home and End move, Enter picks, Escape closes and clears the field. A pick calls
+ *  `onSelect(value)` and clears the field, so it works as a picker next to the chosen item. « No result » is
+ *  announced in a polite live region outside the listbox. */
 export function Combobox({ label, placeholder = "", emptyText, options, onSelect, disabled = false, className = "" }: {
   label: string; placeholder?: string; emptyText: string; options: ComboboxOption[];
   onSelect: (value: string) => void; disabled?: boolean; className?: string;
@@ -424,26 +426,36 @@ export function Combobox({ label, placeholder = "", emptyText, options, onSelect
   const plain = (v: string) => v.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const words = plain(query).split(/\s+/).filter(Boolean);
   const shown = options.filter((o) => words.every((w) => plain(o.label).includes(w)));
-  const current = Math.min(active, shown.length - 1);
+  const current = Math.max(0, Math.min(active, shown.length - 1));
   const optionId = (i: number) => `${id}-o${i}`;
+  const listed = open && shown.length > 0;
 
+  // The active option stays in view when the arrows walk past the edge of the scrolled list.
+  useEffect(() => {
+    if (listed) document.getElementById(optionId(current))?.scrollIntoView?.({ block: "nearest" });
+  }, [listed, current]);
+
+  const close = () => { setOpen(false); setActive(0); };
   const pick = (o: ComboboxOption) => {
     onSelect(o.value);
     setQuery("");
-    setOpen(false);
-    setActive(0);
+    close();
   };
   const onKeyDown = (e: ToucheReact<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (!open) { setOpen(true); return; }
       if (shown.length) setActive((current + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length);
-    } else if (e.key === "Enter" && open && shown[current]) {
+    } else if ((e.key === "Home" || e.key === "End") && listed) {
+      e.preventDefault();
+      setActive(e.key === "Home" ? 0 : shown.length - 1);
+    } else if (e.key === "Enter" && listed) {
       e.preventDefault();
       pick(shown[current]);
-    } else if (e.key === "Escape" && open) {
-      e.preventDefault();
-      setOpen(false);
+    } else if (e.key === "Escape") {
+      if (open || query) e.preventDefault();
+      setQuery("");
+      close();
     }
   };
 
@@ -453,30 +465,28 @@ export function Combobox({ label, placeholder = "", emptyText, options, onSelect
         <input
           className={inputClass}
           role="combobox"
-          aria-expanded={open}
-          aria-controls={`${id}-list`}
+          aria-expanded={listed}
+          aria-controls={listed ? `${id}-list` : undefined}
           aria-autocomplete="list"
-          aria-activedescendant={open && shown[current] ? optionId(current) : undefined}
+          aria-activedescendant={listed ? optionId(current) : undefined}
           autoComplete="off"
           disabled={disabled}
           placeholder={placeholder}
           value={query}
           onChange={(e) => { setQuery(e.target.value); setOpen(true); setActive(0); }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setOpen(false)}
+          onClick={() => setOpen(true)}
+          onBlur={close}
           onKeyDown={onKeyDown}
         />
       </Field>
-      {open && (
+      {listed && (
         <ul
           id={`${id}-list`}
           role="listbox"
           aria-label={label}
           className="absolute inset-x-0 z-20 m-0 mt-1 max-h-64 list-none overflow-auto rounded-lg border border-line bg-white p-1 shadow-lg"
         >
-          {shown.length === 0 ? (
-            <li role="presentation" className="px-3 py-2 text-[0.9rem] text-muted">{emptyText}</li>
-          ) : shown.map((o, i) => (
+          {shown.map((o, i) => (
             <li
               key={o.value}
               id={optionId(i)}
@@ -492,6 +502,15 @@ export function Combobox({ label, placeholder = "", emptyText, options, onSelect
           ))}
         </ul>
       )}
+      <div
+        role="status"
+        aria-live="polite"
+        className={open && shown.length === 0
+          ? "absolute inset-x-0 z-20 mt-1 rounded-lg border border-line bg-white px-3 py-2 text-[0.9rem] text-muted shadow-lg"
+          : "sr-only"}
+      >
+        {open && shown.length === 0 ? emptyText : ""}
+      </div>
     </div>
   );
 }

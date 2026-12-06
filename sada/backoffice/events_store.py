@@ -52,6 +52,11 @@ def adopt(conn, mosque_id: int, path: str | Path) -> bool:
     if conn.scalar(select(Event.id).where(Event.mosque_id == mosque_id).limit(1)) is not None:
         return False
     items = events_mod.read_raw(p)
+    from . import replays  # the entries of the former file get a creation stamp: no retroactive replays for them
+
+    mosque = orm.first(conn, Mosque, id=mosque_id) or {}
+    for raw in items:
+        raw.setdefault("created", replays.stamp(mosque))
     write(conn, mosque_id, items)
     p.rename(p.with_name(p.name + ".imported"))
     return True
