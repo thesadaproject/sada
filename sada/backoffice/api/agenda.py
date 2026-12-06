@@ -55,6 +55,8 @@ def _agenda_clean(f: dict, uid: str) -> dict:
             raise Invalid(_("The session number must be a whole number.")) from e
         if raw["session"] < 1:
             raise Invalid(_("The session number must be positive."))
+        if raw["session"] > events_mod.MAX_SESSION:
+            raise Invalid(_("The session number must be at most {max}.", max=events_mod.MAX_SESSION))
     if s("max_min"):
         try:
             raw["max_min"] = float(s("max_min").replace(",", "."))
@@ -85,6 +87,21 @@ def _agenda_clean(f: dict, uid: str) -> dict:
     return raw
 
 
+def _keep_session_origin(raw: dict, old: dict, days_changed: bool, now: dt.datetime) -> None:
+    """The number of a recurring entry belongs to its first occurrence. Edited without touching it, the entry keeps
+    its origin (`session_from`, or the creation stamp). Given a new number, it is the one of the next occurrence:
+    the origin moves there. Changed days restart the count with the new `created` stamp."""
+    if days_changed or raw.get("session") is None:
+        return
+    if raw.get("session") == events_mod.whole_session(old.get("session")):
+        if old.get("session_from"):
+            raw["session_from"] = old["session_from"]
+        return
+    slot = events_mod.parse(raw).first_slot_after(now)  # a slot of today already gone does not count
+    if slot is not None:
+        raw["session_from"] = slot.isoformat()
+
+
 def _agenda_item(raw: dict, idx: int, today: dt.date) -> dict:
     """A row of the list: the event and its next occurrence (date only: the time relative to
     a prayer depends on the day's timetable)."""
@@ -102,7 +119,8 @@ def _agenda_item(raw: dict, idx: int, today: dt.date) -> dict:
         "title": ev.title,
         "speaker": ev.speaker,
         "series": ev.series,
-        "session": ev.session,
+        "session": ev.session,  # the number of the first occurrence: what the form edits
+        "next_session": ev.session_on(nxt) if nxt else ev.session,  # the one the next occurrence carries
         "max_min": ev.max_min,
         "publish": ev.publish,
         "mode": "weekly" if rec else "once",
@@ -116,11 +134,16 @@ def _agenda_item(raw: dict, idx: int, today: dt.date) -> dict:
     }
 
 
-def _agenda_today(ctx: Ctx) -> dt.date:
+def _agenda_now(ctx: Ctx) -> dt.datetime:
+    """Current time of the mosque (naive)."""
     try:
-        return dt.datetime.now(db.timezone(ctx.mosque)).date()
+        return dt.datetime.now(db.timezone(ctx.mosque)).replace(tzinfo=None)
     except Exception:  # noqa: BLE001 — unknown timezone: machine time
-        return dt.date.today()
+        return dt.datetime.now()
+
+
+def _agenda_today(ctx: Ctx) -> dt.date:
+    return _agenda_now(ctx).date()
 
 
 def _agenda_list(ctx: Ctx) -> dict:
@@ -185,6 +208,7 @@ async def event_update(uid: str, ctx: CtxDep):
         # Changing the days restarts the clock: the sessions of the former days can no longer be missing.
         days_changed = any(old.get(k) != raw.get(k) for k in ("recurrence", "date", "time"))
         raw["created"] = old["created"] if old.get("created") and not days_changed else replays.stamp(ctx.mosque)
+        _keep_session_origin(raw, old, days_changed, _agenda_now(ctx))
         items[pos] = raw  # the identifier (uid) is written: it no longer depends on the position
         events_store.write(ctx.conn, ctx.mosque["id"], items)
         if days_changed:

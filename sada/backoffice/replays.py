@@ -401,7 +401,7 @@ def pending(conn, mosque: dict, day: dt.date | None = None) -> list[dict]:
                 "title": ev.title,
                 "speaker": ev.speaker,
                 "series": ev.series,
-                "session": ev.session,
+                "session": ev.session_on(d),
             }
         )
     return out
@@ -486,7 +486,7 @@ def metadata(conn, mosque_id: int, key: str) -> dict:
         "title": ev.title,
         "speaker": ev.speaker,
         "series": ev.series,
-        "session_no": "" if ev.session is None else str(ev.session),
+        "session_no": "" if ev.session is None else str(ev.session_on(dt.date.fromisoformat(day))),
         "date": day,
     }
 

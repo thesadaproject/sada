@@ -66,6 +66,7 @@
   "Unknown type: choose a dars or a conference.": "نوع غير معروف: اختر درسًا أو محاضرة.",
   "The schedule file cannot be read, fix it first: {error}": "ملفّ البرنامج غير قابل للقراءة، صحّحه أوّلًا: {error}",
   "The session number must be positive.": "يجب أن يكون رقم الجلسة موجبًا.",
+  "The session number must be at most {max}.": "يجب ألا يتجاوز رقم الجلسة {max}.",
   "The maximum duration must be positive.": "يجب أن تكون المدّة القصوى موجبة.",
   "The session number must be a whole number.": "يجب أن يكون رقم الجلسة عددًا صحيحًا.",
   "The maximum duration must be a number of minutes.": "يجب أن تكون المدّة القصوى عددًا من الدقائق.",

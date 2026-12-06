@@ -34,6 +34,7 @@ import json
 import os
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 from .i18n import _
@@ -47,6 +48,13 @@ KIND_LABELS = {"khutba": "Khutba", "dars": "Dars", "conference": "Conférence", 
 #: How a tarawih is broadcast: `audio` = sound with a fixed full screen (the default), `video` =
 #: camera and sound (chosen deliberately), `off` = not broadcast (never sent to the engine).
 TARAWIH_MODES = ("off", "audio", "video")
+#: Nominal start of a prayer, to tell whether a slot relative to it has passed when only the day is known.
+NOMINAL_PRAYER_TIME = {
+    "dhuhr": dt.time(13, 0),
+    "asr": dt.time(16, 0),
+    "maghrib": dt.time(19, 0),
+    "isha": dt.time(21, 0),
+}
 #: Isha iqama unknown (the timetable has none): the prayer is assumed to start this long after the adhan.
 ISHA_IQAMA_DELAY_MIN = 10.0
 #: Default estimated length of the isha prayer itself, from its iqama.
@@ -54,6 +62,22 @@ ISHA_DEFAULT_MIN = 10.0
 #: Header of a Friday khutba, used wherever a clip or a publication needs one: the type of the
 #: record gives the header, the subject of the clip stays the subtitle. One constant only.
 KHUTBA_TITLE = "Khutba du vendredi"
+
+
+#: Highest session number accepted (the column of an imported session is a 32-bit integer).
+MAX_SESSION = 100_000
+
+
+def whole_session(value) -> int | None:
+    """A stored session number (an integer, or the text of one in an old programme) as a whole number in
+    1..MAX_SESSION, or None when it is not one."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if 1 <= number <= MAX_SESSION else None
 
 
 def kind_label(kind: str) -> str:
@@ -145,6 +169,70 @@ class Event:
     period: tuple[dt.date, dt.date] | None = None  # first and last day (tarawih)
     isha_min: float = ISHA_DEFAULT_MIN  # tarawih: estimated length of isha
     fixed: dt.time | None = None  # tarawih at a fixed hour (qiyam, tahajjud) instead of after the end of isha
+    skipped: frozenset[dt.date] = frozenset()  # days marked « not held »: they do not use up a session number
+
+    @cached_property
+    def _slot_time(self) -> dt.time | None:
+        """Start of the weekly slot as a time of day: the fixed time, else a nominal hour for a time relative to a
+        prayer (the real one depends on the day's timetable, unknown here). None when it cannot be told."""
+        rec = self.recurrence
+        if rec is None:
+            return None
+        if rec.time:
+            try:
+                return parse_hhmm(rec.time)
+            except ValueError:
+                return None
+        nominal = NOMINAL_PRAYER_TIME.get(rec.after or "")
+        if nominal is None:
+            return None
+        shifted = dt.datetime.combine(dt.date(2000, 1, 1), nominal) + dt.timedelta(minutes=float(rec.offset_min or 0))
+        return shifted.time() if shifted.date() == dt.date(2000, 1, 1) else None
+
+    def first_slot_after(self, moment: dt.datetime) -> dt.date | None:
+        """The first weekly slot that starts after `moment` (the slot of the day itself is gone once its time has
+        passed). None for an entry that is not weekly."""
+        if self.date is not None or self.recurrence is None or self.recurrence.weekday is None:
+            return None
+        first = moment.date()
+        slot = self._slot_time
+        if slot is not None and slot < moment.time():
+            first += dt.timedelta(days=1)
+        return first + dt.timedelta(days=(self.recurrence.weekday - first.weekday()) % 7)
+
+    @cached_property
+    def session_origin(self) -> dt.date | None:
+        """The occurrence that carries `session` itself: the one of `session_from` when the entry has it, else the
+        first one that starts after the entry was created (the slot of the day it was entered is already gone)."""
+        if self.date is not None or self.recurrence is None or self.recurrence.weekday is None:
+            return None
+        raw = self.raw
+        try:
+            first = dt.date.fromisoformat(str(raw.get("session_from") or ""))
+        except ValueError:
+            try:
+                created = dt.datetime.fromisoformat(str(raw.get("created") or "").strip()).replace(tzinfo=None)
+            except ValueError:
+                return None
+            return self.first_slot_after(created)
+        return first + dt.timedelta(days=(self.recurrence.weekday - first.weekday()) % 7)
+
+    def session_on(self, day: dt.date) -> int | None:
+        """Session number of the occurrence of `day`: `session` is the one of the first occurrence, each following
+        occurrence counts one more and each previous one one less (an entry whose number was changed keeps its pending
+        past occurrences in step). A day marked « not held » takes no number (the next one reuses it). None before
+        the session 1."""
+        if self.session is None:
+            return None
+        origin = self.session_origin
+        if origin is None or day == origin:
+            return self.session
+        if day > origin:
+            held = (day - origin).days // 7 - sum(1 for d in self.skipped if origin <= d < day and self.occurs_on(d))
+            return self.session + held
+        held = (origin - day).days // 7 - sum(1 for d in self.skipped if day <= d < origin and self.occurs_on(d))
+        number = self.session - held
+        return number if number >= 1 else None
 
     def night_of(self, day: dt.date) -> dt.date:
         """The night a tarawih on calendar day `day` belongs to. A prayer at a fixed hour before noon (qiyam, tahajjud:
@@ -193,7 +281,7 @@ class Event:
             title=self.title,
             speaker=self.speaker,
             series=self.series,
-            session=self.session,
+            session=self.session_on(day),
             max_min=self.max_min,
             publish=self.publish,
             uid=self.uid,
@@ -286,6 +374,12 @@ def _parse(raw: dict, idx: int) -> Event:
     if date is None and rec is None:
         raise ValueError(_("{where}: neither “date” nor “recurrence”", where=where))
     session = raw.get("session")
+    skipped = set()
+    for d in raw.get("skipped") or []:
+        try:
+            skipped.add(dt.date.fromisoformat(str(d)))
+        except ValueError:
+            continue
     return Event(
         raw=raw,
         kind=kind,
@@ -299,6 +393,7 @@ def _parse(raw: dict, idx: int) -> Event:
         time=time,
         recurrence=rec,
         uid=uid_of(raw, idx),
+        skipped=frozenset(skipped),
     )
 
 

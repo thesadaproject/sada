@@ -72,7 +72,7 @@ function ecrire<T>(methode: string, chemin: string, corps?: unknown): Promise<T>
 /** A schedule event as the server returns it. */
 export type AgendaEvent = {
   id: string; kind: string; kind_label: string; title: string; speaker: string; series: string;
-  session: number | null; max_min: number | null; publish: boolean;
+  session: number | null; next_session: number | null; max_min: number | null; publish: boolean;
   mode: "once" | "weekly"; date: string; time: string; weekday: string; after: string; offset_min: number;
   next: string; past: boolean;
 };

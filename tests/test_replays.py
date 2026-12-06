@@ -186,7 +186,7 @@ def test_api_list_day_filter_and_permissions(env):
     one = c.get("/api/v1/replays", params={"day": "2026-12-05"}).json()["items"]
     assert one == [
         {"key": "sam@2026-12-05", "event": "sam", "day": "2026-12-05", "time": "10:00", "kind": "dars",
-         "kind_label": "Dars", "title": "Fasting fiqh", "speaker": "Imam Abdallah", "series": "Fiqh", "session": 4}
+         "kind_label": "Dars", "title": "Fasting fiqh", "speaker": "Imam Abdallah", "series": "Fiqh", "session": 8}
     ]  # fmt: skip
     assert c.get("/api/v1/replays", params={"day": "not-a-date"}).status_code == 422
     assert c.get("/api/v1/events").json()["replays_missing"] == 10
@@ -447,7 +447,7 @@ def test_session_metadata_comes_from_the_planning_not_from_the_client(env, tmp_p
     assert rid.startswith("20261205_")  # the day of the occurrence, not the client's date
     s = runs.load(env["root"] / "state" / rid / runs.SESSIONS)["sessions"][0]
     assert (s["kind"], s["title"], s["speaker"], s["series"], s["session_no"]) == (
-        "dars", "Fasting fiqh", "Imam Abdallah", "Fiqh", 4,
+        "dars", "Fasting fiqh", "Imam Abdallah", "Fiqh", 8,
     )  # fmt: skip
 
 
@@ -474,7 +474,7 @@ def test_chunked_upload_keeps_the_planning_metadata(env):
         "dars",
         "Fasting fiqh",
         "2026-12-05",
-        "4",
+        "8",
     )
 
 

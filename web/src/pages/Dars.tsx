@@ -204,7 +204,7 @@ export default function Dars() {
                   <span>{majuscule(quand(e))}</span>
                   {e.series && (
                     <span className="text-muted">
-                      · {e.series}{e.session != null ? ` · ${t("dars.session_", { n: e.session })}` : ""}
+                      · {e.series}{e.next_session != null ? ` · ${t("dars.session_", { n: e.next_session })}` : ""}
                     </span>
                   )}
                   {e.mode === "weekly" && e.next && (
@@ -617,7 +617,7 @@ function Formulaire({ liste, depart, id, jourDe, onAnnuler, onEnregistre }: {
           <Field label={t("dars.series")}>
             <input className={inputClass} value={f.series} onChange={maj("series")} maxLength={200} />
           </Field>
-          <Field label={t("dars.session")}>
+          <Field label={t(f.mode === "weekly" ? "dars.sessionFirst" : "dars.session")}>
             <input className={inputClass} type="number" min={1} step={1} value={f.session} onChange={maj("session")} />
           </Field>
           <Field label={t("dars.maxMin")}>
