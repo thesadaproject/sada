@@ -22,13 +22,19 @@ def read(conn, mosque_id: int) -> list[dict]:
     to number the sessions of a recurring entry. `write` does not keep that key: it is not part of the entry."""
     stmt = select(Event.data).where(Event.mosque_id == mosque_id).order_by(Event.position, Event.id)
     items = [json.loads(d) for d in conn.scalars(stmt)]
+    numbered = [events_mod.uid_of(raw, i) for i, raw in enumerate(items) if raw.get("session") is not None]
     held_not = defaultdict(list)
-    for uid, day in conn.execute(
-        select(EventOccurrence.event_uid, EventOccurrence.day)
-        .where(EventOccurrence.mosque_id == mosque_id, EventOccurrence.status == "skipped")
-        .order_by(EventOccurrence.day)
-    ):
-        held_not[uid].append(day)
+    if numbered:  # only the entries that carry a number need their « not held » days
+        for uid, day in conn.execute(
+            select(EventOccurrence.event_uid, EventOccurrence.day)
+            .where(
+                EventOccurrence.mosque_id == mosque_id,
+                EventOccurrence.event_uid.in_(numbered),
+                EventOccurrence.status == "skipped",
+            )
+            .order_by(EventOccurrence.day)
+        ):
+            held_not[uid].append(day)
     for i, raw in enumerate(items):
         days = held_not.get(events_mod.uid_of(raw, i))
         if days:

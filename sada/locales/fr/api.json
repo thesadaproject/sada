@@ -66,6 +66,7 @@
   "Unknown type: choose a dars or a conference.": "Type inconnu : choisissez un dars ou une conférence.",
   "The schedule file cannot be read, fix it first: {error}": "Le programme est illisible, corrigez-le d'abord : {error}",
   "The session number must be positive.": "Le numéro de séance doit être positif.",
+  "The session number must be at most {max}.": "Le numéro de séance doit être au plus {max}.",
   "The maximum duration must be positive.": "La durée maximale doit être positive.",
   "The session number must be a whole number.": "Le numéro de séance doit être un nombre entier.",
   "The maximum duration must be a number of minutes.": "La durée maximale doit être un nombre de minutes.",
