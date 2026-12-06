@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.41](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.40...sada-v0.1.0-alpha.41) (2026-12-06)
+
+
+### Features
+
+* **planning:** replay manquant, import depuis le planning, séance non tenue ([#165](https://github.com/thesadaproject/sada/issues/165)) ([0ba5abe](https://github.com/thesadaproject/sada/commit/0ba5abee3e21299952cd44856175f9aaf24321e2))
+
 ## [0.1.0-alpha.40](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.39...sada-v0.1.0-alpha.40) (2026-12-05)
 
 
