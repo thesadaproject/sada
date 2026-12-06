@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.45](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.44...sada-v0.1.0-alpha.45) (2026-12-06)
+
+
+### Features
+
+* **pipeline:** transcribe French/Arabic courses with a context prompt, short chunks and script guards ([#174](https://github.com/thesadaproject/sada/issues/174)) ([75f397b](https://github.com/thesadaproject/sada/commit/75f397b65c0e98d9e23a2cd5ff2dbe0b81d46666))
+
 ## [0.1.0-alpha.44](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.43...sada-v0.1.0-alpha.44) (2026-12-06)
 
 
