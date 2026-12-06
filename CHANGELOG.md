@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.43](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.42...sada-v0.1.0-alpha.43) (2026-12-06)
+
+
+### Features
+
+* **programme:** number the sessions of a recurring entry from its first one ([9643fd7](https://github.com/thesadaproject/sada/commit/9643fd7f6e14e5569573fb69c08a8e99a5d12ba8))
+
 ## [0.1.0-alpha.42](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.41...sada-v0.1.0-alpha.42) (2026-12-06)
 
 
