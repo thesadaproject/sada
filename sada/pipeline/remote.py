@@ -27,6 +27,15 @@ celle du reste du projet : environnement, puis fichier, puis défaut.
     SADA_TRANSCRIPTION_MODEL   nom du modèle               (défaut : celui du fournisseur)
     SADA_TRANSCRIPTION_KEY     clé d'API                   (défaut : vide)
     SADA_TRANSCRIPTION_TIMEOUT délai d'un envoi, en secondes (défaut : 600)
+    SADA_TRANSCRIPTION_LANGUAGE langue imposée (code ISO, défaut : détection par morceau)
+    SADA_TRANSCRIPTION_CHUNK_S durée visée d'un morceau, en secondes (défaut : 180)
+    SADA_REMOTE_CONTEXT_PROMPT off | texte        (défaut : exemple de cours, voir CONTEXT_PROMPT)
+
+Un cours qui alterne le français et l'arabe par phrases courtes est le cas difficile : sans aide,
+Whisper garde la langue d'une citation pour la phrase suivante (français « traduit » en lettres
+arabes) et rend l'arabe en lettres latines. Trois mesures : un exemple de contexte en `prompt`, des
+morceaux courts coupés dans les pauses de la parole, et une reprise en français forcé
+(`repair.recover_french`, clé `french_recovered`) des passages arabes peu vraisemblables.
 
 Aucun repli silencieux vers le local : une erreur du fournisseur remonte telle quelle dans le
 journal du traitement, et la session repart en échec.
@@ -61,11 +70,30 @@ CUSTOM = "custom"
 # Envoi : mp3 mono 16 kHz à 48 kbit/s, morceaux nettement sous les 25 Mo des API (Groq, OpenAI).
 BYTES_PER_SECOND = 6000
 MAX_UPLOAD_BYTES = 24 * 1024 * 1024
-MAX_CHUNK_S = 1500.0  # 25 min : un morceau reste court à téléverser et à transcrire
-OVERLAP_S = 2.0  # léger chevauchement : aucun mot perdu à la coupure
-# Le glossaire ne part plus en `prompt` par défaut : dans cette fenêtre de 224 tokens (Groq comme
-# OpenAI), Whisper recopiait les termes là où ils n'étaient pas dits. L'orthographe est corrigée après
-# coup (`glossary.correct`), comme en local ; `SADA_REMOTE_GLOSSARY_PROMPT=on` le renvoie.
+# A short chunk keeps the context prompt "fresh": on one 25 min upload Whisper leans more and more on
+# its own text and drifts (French rendered in English or in Arabic letters, invented passages), as
+# measured on a 60 min French/Arabic course. `SADA_TRANSCRIPTION_CHUNK_S` sets the length (seconds),
+# capped by the upload size limit.
+MAX_CHUNK_S = 180.0
+OVERLAP_S = 2.0  # slight overlap: no word lost at the cut
+SNAP_WINDOW_S = 20.0  # a cut moves back by at most this much to land in a pause
+SNAP_LEVEL_DB = -35.0  # a pause in speech, not digital silence (`SILENT_DB`)
+SNAP_MIN_S = 0.4
+# The glossary is not sent as `prompt` by default: in that 224-token window (Groq as OpenAI) Whisper
+# copied the terms where they were not said. Spelling is fixed afterwards (`glossary.correct`), as it
+# is locally; `SADA_REMOTE_GLOSSARY_PROMPT=on` sends it again.
+#
+# What is sent by default is a short sample of an Islamic course in French with Arabic quotations
+# (`CONTEXT_PROMPT`). Measured on a 60 min course alternating French and Arabic by short sentences:
+# without a prompt Whisper writes French phonetically ("tournée de roulade"), sometimes in Arabic
+# letters, and Arabic in Latin letters; with this sample each language comes out in its own script.
+# It must be running text (a word list is copied back where it is not said) and nothing specific to
+# one course. `SADA_REMOTE_CONTEXT_PROMPT`: `off` removes it, any other text replaces it (for
+# instance a title and speaker line in front of it).
+CONTEXT_PROMPT = (
+    "Le Prophète ﷺ a dit : « إنما الأعمال بالنيات ». Voilà, d'accord ? "
+    "Donc l'auteur dit dans le poème : قال الله تعالى. Allah subhanahu wa ta'ala, Inch'Allah."
+)
 PROMPT_MAX_TOKENS = 224
 PROMPT_MAX = 900  # garde-fou en caractères, quelle que soit l'estimation
 
@@ -204,24 +232,52 @@ def view() -> dict:
 # --------------------------------------------------------------------------- découpage / recollage
 
 
-def chunk_plan(duration: float, max_bytes: int = MAX_UPLOAD_BYTES) -> list[tuple[float, float]]:
-    """(début, longueur) des morceaux : sous la limite de taille, avec chevauchement, sans trou.
+def chunk_seconds() -> float:
+    """Target chunk length: `SADA_TRANSCRIPTION_CHUNK_S`, else `MAX_CHUNK_S`."""
+    try:
+        wanted = float(os.environ.get("SADA_TRANSCRIPTION_CHUNK_S") or MAX_CHUNK_S)
+    except ValueError:
+        wanted = MAX_CHUNK_S
+    return wanted if wanted > 0 else MAX_CHUNK_S
 
-    La durée d'un morceau est bornée par la limite d'envoi (débit fixe du mp3) et par MAX_CHUNK_S.
+
+def _pause_before(pauses: list[tuple[float, float]], low: float, high: float) -> float | None:
+    """Middle of the longest pause within [low, high] (the latest one on a tie), or None."""
+    best: tuple[float, float] | None = None
+    for a, b in pauses:
+        middle = (a + b) / 2
+        if low <= middle <= high and (best is None or (b - a) >= best[0]):
+            best = (b - a, middle)
+    return best[1] if best else None
+
+
+def chunk_plan(
+    duration: float, max_bytes: int = MAX_UPLOAD_BYTES, pauses: list[tuple[float, float]] | None = None
+) -> list[tuple[float, float]]:
+    """(start, length) of the chunks: under the size limit, overlapping, without gaps.
+
+    A chunk's length is bounded by the upload limit (fixed mp3 bitrate) and by the target length
+    (`chunk_seconds`). Given the `pauses` of the speech (silent ranges), each cut slides back to the
+    longest nearby pause: the overlap falls in a blank rather than in the middle of a word, and no
+    chunk exceeds the target length.
     """
     if duration <= 0:
         return [(0.0, 0.0)]
-    piece = min(MAX_CHUNK_S, float(max_bytes) / BYTES_PER_SECOND)
+    piece = min(chunk_seconds(), float(max_bytes) / BYTES_PER_SECOND)
     if piece <= 2 * OVERLAP_S:  # limite ridiculement basse : un seul morceau plutôt qu'aucun
         return [(0.0, duration)]
-    step = piece - OVERLAP_S
     plan = []
     start = 0.0
-    while start < duration:
-        plan.append((round(start, 2), round(min(piece, duration - start), 2)))
+    while True:
         if start + piece >= duration:
+            plan.append((round(start, 2), round(duration - start, 2)))
             break
-        start += step
+        cut = start + piece - OVERLAP_S / 2  # milieu du chevauchement
+        if pauses:
+            snapped = _pause_before(pauses, max(start + 2 * OVERLAP_S, cut - SNAP_WINDOW_S), cut)
+            cut = snapped if snapped is not None else cut
+        plan.append((round(start, 2), round(cut + OVERLAP_S / 2 - start, 2)))
+        start = cut - OVERLAP_S / 2
     return plan
 
 
@@ -384,6 +440,7 @@ def merge(payloads: list[tuple[float, dict]]) -> list[dict]:
                     start = prev_end
                     if out and text and _same(text, out[-1]["text"]):
                         continue  # même phrase redite à la coupure, sans mots pour la trancher
+            text = _text_from_words(text, words)
             if not text and not words:
                 continue
             if end - start <= 0:
@@ -404,6 +461,17 @@ def merge(payloads: list[tuple[float, dict]]) -> list[dict]:
             out.append(seg)
             prev_end = max(prev_end, end)
     return out
+
+
+def _text_from_words(text: str, words: list[dict]) -> str:
+    """Segment text, taken from the words when the provider's text is a mutilated remainder of them.
+
+    Groq sometimes returns a segment whose text lost its accented letters, apostrophes and Arabic
+    ("est qu te le fait reconna") while the timestamped words are intact: they come from the same
+    decoding, and they are what the subtitles show.
+    """
+    joined = " ".join(w["w"] for w in words)
+    return joined if joined and len(text) < 0.8 * len(joined) else text
 
 
 def _same(a: str, b: str) -> bool:
@@ -567,8 +635,17 @@ def glossary_prompt_enabled() -> bool:
     return (os.environ.get("SADA_REMOTE_GLOSSARY_PROMPT") or "").strip().lower() in {"1", "on", "true", "yes", "oui"}
 
 
+def context_prompt() -> str:
+    """Context sample sent as `prompt` (see `CONTEXT_PROMPT`); empty when `SADA_REMOTE_CONTEXT_PROMPT=off`."""
+    raw = (os.environ.get("SADA_REMOTE_CONTEXT_PROMPT") or "").strip()
+    if raw.lower() in {"0", "off", "false", "no", "non"}:
+        return ""
+    return (raw or CONTEXT_PROMPT)[:PROMPT_MAX]
+
+
 def default_prompt() -> str:
-    return glossary.hotwords() if glossary_prompt_enabled() else ""
+    """Prompt when the caller gives none: the glossary if asked for, else the context sample."""
+    return prompt_text(glossary.hotwords()) if glossary_prompt_enabled() else context_prompt()
 
 
 def corrected(segments: list[dict]) -> list[dict]:
@@ -648,14 +725,15 @@ class RemoteEngine(repair.Engine):
     ) -> list[dict]:
         """Un envoi, au dernier cran de température : l'API ne rejoue pas la série du local.
 
-        `compression_ratio_threshold` n'existe pas côté fournisseur et est ignoré. Le glossaire ne
-        part pas en arabe forcé : un prompt latin pousserait la sortie vers la translittération,
-        précisément ce que la reprise corrige.
+        `compression_ratio_threshold` does not exist on the provider side and is ignored. The prompt
+        is not sent with Arabic forced: a Latin prompt would push the output towards
+        transliteration, which is exactly what the retry fixes. It is sent with French forced
+        (`recover_french`).
         """
         payload = _transcribe_file(
             self.settings,
             chunk,
-            "" if language else self.prompt,
+            "" if language == "ar" else self.prompt,
             language,
             self.log,
             temperature=max(temperatures),
@@ -677,9 +755,15 @@ class RemoteEngine(repair.Engine):
             pieces.append(piece)
         return corrected(pieces)
 
-    def detect_language(self, chunk) -> None:
-        """Ces API n'ont pas de détection de langue : seul l'écart de vraisemblance décide."""
-        return None
+    def detect_language(self, chunk) -> tuple[str, float] | None:
+        """Language the provider hears on a short chunk (`language` of the answer), no prompt.
+
+        The answer carries a name, not a probability: the confidence is fixed. Callers that need
+        certainty (`recover_arabic`) still compare the likelihoods of the two readings.
+        """
+        payload = _transcribe_file(self.settings, chunk, "", None, self.log)
+        code = code_of(payload.get("language"))
+        return (code, 1.0) if code else None
 
 
 def _api_language(payloads: list[tuple[float, dict]]) -> str:
@@ -722,12 +806,18 @@ def transcribe(
         raise TranscriptionError(_("No distant transcription address: Settings → Transcription."))
     if not s.model:
         raise TranscriptionError(_("No distant transcription model: Settings → Transcription."))
+    # A forced language (argument, else environment) is sent with every chunk and skips the
+    # per-chunk guess that turns French into Arabic letters after an Arabic quotation.
+    language = language or code_of(os.environ.get("SADA_TRANSCRIPTION_LANGUAGE")) or None
     duration = wav_duration(wav)
     if duration <= 0:
         raise TranscriptionError(_("Unreadable audio: {name}", name=Path(wav).name))
-    # `hotwords` explicite : envoyé tel quel (borné) ; sinon pas de glossaire en prompt (voir plus haut).
-    prompt = prompt_text(default_prompt() if hotwords is None else hotwords)
-    plan = chunk_plan(duration)
+    # Explicit `hotwords`: sent as given (bounded); otherwise the context sample (see above).
+    prompt = prompt_text(hotwords) if hotwords is not None else default_prompt()
+    pauses = None
+    if duration > chunk_seconds():  # a single chunk has no cut to place
+        pauses = silence_ranges(wav, level_db=SNAP_LEVEL_DB, min_s=SNAP_MIN_S)
+    plan = chunk_plan(duration, pauses=pauses)
     log(_("Distant transcription: {provider}", provider=s.label()))
     log(
         _(
@@ -763,7 +853,7 @@ def transcribe(
         # sur l'audio, recoupée avec les scores du fournisseur. Écartés avant la mesure de langue
         # (un générique ne pèse pas sur la langue du discours) et avant les reprises (on ne renvoie
         # pas un silence en arabe forcé).
-        segs = repair.without_hallucinations(segs, engine=engine, log=log)
+        segs = repair.without_hallucinations(segs, engine=engine, log=log, prompt=prompt)
         # Groq rend le NOM de la langue (« English ») et se trompe sur une khutba mêlée : la langue
         # stockée est celle que mesure `language.measure` sur toute la durée, en code ISO.
         lang, prob = measure_language(segs, language or _api_language(payloads))
@@ -775,7 +865,7 @@ def transcribe(
             "language_probability": prob,
             "duration": round(duration, 2),
             "elapsed_s": round(time.time() - t0, 1),
-            "hotwords": bool(prompt),
+            "hotwords": bool(prompt) and prompt != context_prompt(),
             "segments": segs,
         }
         if source:
@@ -785,9 +875,16 @@ def transcribe(
         # haute pour les boucles).
         if retry:
             res["loops_redone"] = repair.redo_loops(engine, segs, log=log, max_segments=repair.LOOP_RETRY_MAX)
+            # With a context prompt Arabic already comes out in Arabic letters: only ranges in Latin
+            # letters are retried (`strict`). The broad criteria (low likelihood, few words) would
+            # only turn French into forced Arabic.
             res["arabic_recovered"] = repair.recover_arabic(
-                engine, segs, log=log, max_ranges=repair.RETRY_MAX, language=lang
+                engine, segs, log=log, max_ranges=repair.RETRY_MAX, language=lang, strict=bool(prompt)
             )
+            # Converse: after an Arabic quotation Whisper keeps the language and "translates" the
+            # neighbouring French into Arabic letters. That French is retried with French forced.
+            if lang != "ar":
+                res["french_recovered"] = repair.recover_french(engine, segs, log=log)
     Path(out_json).write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     log(_("Transcription: {count} segments in {seconds} s", count=len(segs), seconds=res["elapsed_s"]))
     return res

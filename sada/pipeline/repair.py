@@ -42,6 +42,9 @@ TRANSLIT_SUSPECT = 0.35  # part des mots en arabe translittéré : passage à re
 RETRY_MAX = 40  # plafond de plages reprises par session (coût borné : CPU local, minutes d'API)
 MERGE_GAP_S = 6.0  # deux passages suspects séparés de moins que ça forment une seule plage
 MAX_RANGE_S = 180.0  # une plage plus longue est découpée : un envoi reste court
+FRENCH_RETRY_MAX = 80  # ranges listened to for `recover_french`: one cheap detection each
+FRENCH_RANGE_MAX_S = 25.0  # language detection hears the first 30 s of a range: keep ranges under that
+FRENCH_MIN_LOGPROB = -0.9  # French text less likely than this is not worth replacing the Arabic
 LOOP_RETRY_MAX = 10  # plafond de boucles reprises (une boucle est rare, mais coûteuse à distance)
 LOOP_RETRY_MAX_LOCAL = 40  # en local une reprise ne coûte que du GPU : le dars du 11/11 en comptait 22
 
@@ -163,15 +166,67 @@ def invented(seg: dict, engine: Engine | None = None) -> bool:
         return False
 
 
-def without_hallucinations(segs: list[dict], *, engine: Engine | None = None, log=print) -> list[dict]:
+PROMPT_ECHO_MIN_WORDS = 6  # below this a piece of the prompt may really be said ("Allah subhanahu wa ta'ala")
+REPEAT_RUN_MAX = 2  # a speaker repeats a sentence twice; three times in a row is a loop
+
+
+def echoes_prompt(text: str, prompt: str) -> bool:
+    """Whether the text copies the prompt sent to the engine instead of the speech.
+
+    On an inaudible passage or at the end of a chunk Whisper recites its prompt ("Allah, hadith,
+    sourate, Coran."). Compared after normalisation: the text is an excerpt of the prompt.
+    """
+    heard, given = normalise(text), normalise(prompt)
+    return bool(heard) and len(heard.split()) >= PROMPT_ECHO_MIN_WORDS and heard in given
+
+
+def collapse_repeats(segs: list[dict], *, log=print) -> list[dict]:
+    """Keeps a single copy of a sentence repeated more than `REPEAT_RUN_MAX` times in a row.
+
+    "tu peux pas sauter" x4 or a lone "et" x40 is an engine loop, not a speaker: each repeated
+    segment took a subtitle timestamp and a translation for nothing.
+    """
+    out: list[dict] = []
+    run: list[dict] = []
+
+    def flush() -> None:
+        if len(run) > REPEAT_RUN_MAX:
+            log(
+                _(
+                    "  repeated text discarded at {seconds:.1f}s: {heard} (x{count})",
+                    seconds=float(run[1]["start"]),
+                    heard=(run[0].get("text") or "")[:60],
+                    count=len(run),
+                )
+            )
+            out.append(run[0])
+        else:
+            out.extend(run)
+
+    for seg in segs:
+        key = normalise(seg.get("text") or "")
+        if run and key and key == normalise(run[0].get("text") or ""):
+            run.append(seg)
+            continue
+        flush()
+        run = [seg]
+    flush()
+    return out
+
+
+def without_hallucinations(
+    segs: list[dict], *, engine: Engine | None = None, log=print, prompt: str = ""
+) -> list[dict]:
     """Écarte de la transcription ce que le moteur a inventé (voir `invented`).
 
     Un générique sur 30 s de silence ne doit ni partir en sous-titres ni être proposé à une
-    reprise : le retirer est la seule façon de ne pas le voir revenir.
+    reprise : le retirer est la seule façon de ne pas le voir revenir. With the `prompt` sent to
+    the engine, a segment that copies it is discarded too, and a sentence looping is reduced to
+    one copy.
     """
     kept: list[dict] = []
     for seg in segs:
-        if invented(seg, engine):
+        if invented(seg, engine) or (prompt and echoes_prompt(seg.get("text") or "", prompt)):
             log(
                 _(
                     "  hallucination discarded at {seconds:.1f}s: {heard}",
@@ -181,7 +236,7 @@ def without_hallucinations(segs: list[dict], *, engine: Engine | None = None, lo
             )
             continue
         kept.append(seg)
-    return kept
+    return collapse_repeats(kept, log=log)
 
 
 # --------------------------------------------------------------------------- signaux
@@ -236,12 +291,14 @@ def _thin(seg: dict) -> bool:
     return arabic_ratio(text) <= 0.3 and (seg.get("end", 0.0) - seg.get("start", 0.0)) >= 3.0 and len(text.split()) <= 4
 
 
-def _candidate(seg: dict, *, arabic_sermon: bool) -> bool:
+def _candidate(seg: dict, *, arabic_sermon: bool, strict: bool = False) -> bool:
     """Ce segment mérite-t-il une reprise en arabe forcé ?
 
     Dans un discours arabe, seuls les passages qui ne sont pas déjà en écriture arabe sont
     candidats : le reste est correct. Dans un discours français, tous les passages suspects le
-    sont (citations du Coran rendues en français incohérent).
+    sont (citations du Coran rendues en français incohérent). In `strict` mode only what is
+    written in Latin letters or in two scripts is a candidate: shaky French is not Arabic, and
+    forced Arabic would only turn it into invented Arabic.
     """
     text = (seg.get("text") or "").strip()
     if not text or is_loop(text) or arabic_ratio(text) > 0.95:
@@ -254,6 +311,8 @@ def _candidate(seg: dict, *, arabic_sermon: bool) -> bool:
     # deux écritures dans le même segment : la coupure a mélangé l'arabe et sa translittération
     if len(words) >= 4 and 0.3 < arabic_ratio(text) < 0.95 and translit_ratio(text) >= 0.15:
         return True
+    if strict:
+        return False
     if looks_suspect(seg):
         return True
     return arabic_sermon and _thin(seg)
@@ -421,6 +480,7 @@ def recover_arabic(
     min_prob: float = DETECT_MIN_PROB,
     margin: float = RETRY_MARGIN,
     language: str = "",
+    strict: bool = False,
 ) -> int:
     """Retranscrit en arabe forcé les passages que le moteur a rendus autrement.
 
@@ -435,13 +495,16 @@ def recover_arabic(
     Un passage dont l'audio est muet n'est jamais envoyé : c'est là que Whisper invente des
     génériques, et les forcer en arabe ne rend que d'autres génériques. Le journal compte les
     segments examinés et les plages, dans la même unité que les remplacements.
+
+    `strict`: the engine already writes Arabic in Arabic letters (context prompt), so only
+    passages in Latin letters are retried (see `_candidate`).
     """
     arabic_sermon = language == "ar"
     if language != "ar":
         split_mixed(segs)
     candidates: list[dict] = []
     for seg in segs:
-        if invented(seg) or not _candidate(seg, arabic_sermon=arabic_sermon):
+        if invented(seg) or not _candidate(seg, arabic_sermon=arabic_sermon, strict=strict):
             continue
         if _silent(engine, seg):
             log(_("  silence: no retry at {seconds:.1f}s", seconds=float(seg["start"])))
@@ -501,6 +564,80 @@ def recover_arabic(
                 ranges=sent,
             )
         )
+    return replaced
+
+
+def recover_french(
+    engine: Engine,
+    segs: list[dict],
+    *,
+    log=print,
+    max_ranges: int = FRENCH_RETRY_MAX,
+    min_logprob: float = FRENCH_MIN_LOGPROB,
+) -> int:
+    """Retranscribes with French forced the passages written in Arabic letters over French speech.
+
+    After an Arabic quotation a multilingual Whisper keeps its language and writes the French that
+    follows in Arabic ("كل ما كان يفعله المسلمين هو إزالة هذه الأمور" over French speech), often with
+    a good likelihood: the score alone cannot tell it from a real quotation. The engine's own
+    language detection can (`detect_language`, on short ranges: it listens to the first 30 s). Only
+    the ranges it hears as French are retried, and the new text is kept only if it is clearly less
+    Arabic, without Latin-letter Arabic, likelier than `min_logprob` and not invented. An engine that cannot detect the language
+    changes nothing. Returns the number of segments rewritten or removed as duplicates.
+    """
+    candidates = [
+        seg
+        for seg in segs
+        if arabic_ratio((seg.get("text") or "").strip()) > 0.5
+        and len((seg.get("text") or "").split()) >= 2
+        and not invented(seg)
+        and not _silent(engine, seg)
+    ]
+    candidate_ids = {id(seg) for seg in candidates}
+    replaced = sent = 0
+    for start, end, members in [
+        (a, b, _spanning(segs, a, b, m)) for a, b, m in ranges(candidates, longest=FRENCH_RANGE_MAX_S)
+    ]:
+        if sent >= max_ranges:
+            break
+        chunk = engine.chunk(start, end)
+        if chunk is None:
+            continue
+        sent += 1
+        try:
+            probe = engine.detect_language(chunk)
+            if probe is None or probe[0] != "fr":
+                continue
+            pieces = engine.transcribe(chunk, language="fr", temperatures=(0.0,))
+        except Exception as e:  # noqa: BLE001 — a failed retry must not lose the transcription
+            log(_("  French retranscription impossible at {seconds:.1f}s: {error}", seconds=start, error=e))
+            continue
+        heard_pieces = _split(pieces, members, start)
+        redone = 0
+        for seg, own in heard_pieces:
+            text = pieces_text(own)
+            old = (seg.get("text") or "").strip()
+            if (
+                not text
+                or arabic_ratio(text) > arabic_ratio(old) - 0.3
+                or translit_ratio(text) >= TRANSLIT_SUSPECT  # a quotation turned into Latin letters
+                or pieces_logprob(own) <= min_logprob
+                or any(invented(piece) for piece in own)
+            ):
+                continue
+            seg.update(text=text, avg_logprob=round(pieces_logprob(own), 3), recovered="fr")
+            words = pieces_words(own, start)
+            if words:
+                seg["words"] = words
+            redone += 1
+            log(_("  French passage recovered at {seconds:.1f}s: {heard}", seconds=seg["start"], heard=text[:60]))
+        if redone:
+            # The French now written covers the whole range: a neighbouring Arabic-letter segment that
+            # received no piece is the same French, "translated" a second time. It would be shown twice.
+            given = {id(seg) for seg, _own in heard_pieces}
+            doomed = {id(seg) for seg in members if id(seg) in candidate_ids and id(seg) not in given}
+            segs[:] = [seg for seg in segs if id(seg) not in doomed]
+            replaced += redone + len(doomed)
     return replaced
 
 

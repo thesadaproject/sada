@@ -95,8 +95,9 @@ def test_le_decoupage_reste_sous_la_limite_et_se_chevauche():
     assert dernier_debut + derniere_longueur == pytest.approx(100.0)
 
 
-def test_la_limite_de_taille_borne_la_duree_d_un_morceau():
+def test_la_limite_de_taille_borne_la_duree_d_un_morceau(monkeypatch):
     # 6 Mo à 6 ko/s : 16 min de mp3, chevauchement de 2 s compris
+    monkeypatch.setenv("SADA_TRANSCRIPTION_CHUNK_S", "1500")
     plan = R.chunk_plan(3600.0, max_bytes=6_000_000)
     assert max(length for _, length in plan) == pytest.approx(1000.0)
     assert len(plan) == 4  # 3600 s / 998 s de pas
@@ -273,9 +274,10 @@ def test_meme_forme_que_la_transcription_locale(monkeypatch, serveur, tmp_path):
     assert set(distant["segments"][0]["words"][0]) == {"w", "s", "e"}
     assert distant["duration"] == pytest.approx(local["duration"])
     assert distant["language"] == local["language"]
-    # glossaire corrigé après coup des deux côtés : plus rien en `hotwords` ni en `prompt`
+    # glossaire corrigé après coup des deux côtés : plus rien en `hotwords` ; seul l'exemple de
+    # contexte (`CONTEXT_PROMPT`) part en `prompt`
     assert distant["hotwords"] is False and local["hotwords"] is False
-    assert b'name="prompt"' not in _Handler.seen[-1]["body"]
+    assert b'name="prompt"' in _Handler.seen[-1]["body"]
     assert all(isinstance(s["start"], float) and isinstance(s["end"], float) for s in distant["segments"])
 
 
