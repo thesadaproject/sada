@@ -27,6 +27,7 @@ hallucinée n'est jamais acceptée, le segment d'origine est gardé.
 
 from __future__ import annotations
 
+import difflib
 import re
 import unicodedata
 from typing import Any, Protocol, runtime_checkable
@@ -44,7 +45,10 @@ MERGE_GAP_S = 6.0  # deux passages suspects séparés de moins que ça forment u
 MAX_RANGE_S = 180.0  # une plage plus longue est découpée : un envoi reste court
 FRENCH_RETRY_MAX = 80  # ranges listened to for `recover_french`: one cheap detection each
 FRENCH_RANGE_MAX_S = 25.0  # language detection hears the first 30 s of a range: keep ranges under that
-FRENCH_MIN_LOGPROB = -0.9  # French text less likely than this is not worth replacing the Arabic
+FRENCH_MIN_LOGPROB = -0.5  # French text less likely than this is not worth replacing the Arabic
+FRENCH_MIN_COMMON = 0.4  # share of common French words: phonetic French written for Arabic has few
+FRENCH_CONTEXT_S = 120.0  # French is retried only near French speech (a fully Arabic course pays nothing)
+FRENCH_COVERAGE = 0.8  # a neighbour is dropped only if the new text covers this share of its time
 LOOP_RETRY_MAX = 10  # plafond de boucles reprises (une boucle est rare, mais coûteuse à distance)
 LOOP_RETRY_MAX_LOCAL = 40  # en local une reprise ne coûte que du GPU : le dars du 11/11 en comptait 22
 
@@ -167,45 +171,109 @@ def invented(seg: dict, engine: Engine | None = None) -> bool:
 
 
 PROMPT_ECHO_MIN_WORDS = 6  # below this a piece of the prompt may really be said ("Allah subhanahu wa ta'ala")
-REPEAT_RUN_MAX = 2  # a speaker repeats a sentence twice; three times in a row is a loop
+PROMPT_ECHO_SIMILARITY = 0.9  # near-identity (not substring) with the prompt, its start or its end
+ECHO_NO_SPEECH = 0.3  # a prompt recited over a window the engine finds nearly speechless
+ECHO_LOGPROB = -0.8  # ... or that it is unsure of
+REPEAT_RUN_MAX = 3  # a speaker repeats a sentence three times; four in a row, without a pause, is a loop
+REPEAT_SHORT_WORDS = 4  # fewer words: a formula (dhikr, takbir, "Amin"), said many times for real
+REPEAT_SHORT_RUN_MAX = 10  # ... so it needs a much longer run, unless the engine itself flags a loop
+REPEAT_GAP_S = 0.5  # repeats further apart than this were separated by a pause: a speaker, not a loop
 
 
-def echoes_prompt(text: str, prompt: str) -> bool:
+def _doubtful(seg: dict | None) -> bool:
+    """Independent sign that the engine invented the text: no speech, low likelihood, loop, chunk edge."""
+    if not seg:
+        return False
+    logprob = seg.get("avg_logprob")
+    return bool(
+        seg.get("chunk_edge")
+        or float(seg.get("no_speech_prob") or 0.0) >= ECHO_NO_SPEECH
+        or (logprob is not None and float(logprob) <= ECHO_LOGPROB)
+        or float(seg.get("compression_ratio") or 0.0) >= COMPRESSION_MAX
+    )
+
+
+def _similar(a: list[str], b: list[str]) -> bool:
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() >= PROMPT_ECHO_SIMILARITY
+
+
+def echoes_prompt(text: str, prompt: str, seg: dict | None = None) -> bool:
     """Whether the text copies the prompt sent to the engine instead of the speech.
 
     On an inaudible passage or at the end of a chunk Whisper recites its prompt ("Allah, hadith,
-    sourate, Coran."). Compared after normalisation: the text is an excerpt of the prompt.
+    sourate, Coran."). The text must be nearly identical (after normalisation) to the whole prompt,
+    or to its start or its end; a substring is not enough: "Le Prophète ﷺ a dit : « إنما الأعمال
+    بالنيات »" or "Donc l'auteur dit dans le poème" are real sentences that the prompt happens to
+    contain. The whole prompt is an echo by itself; its start or end also needs a sign of
+    hallucination on `seg` (`_doubtful`: no speech, low likelihood, loop, edge of a chunk).
     """
-    heard, given = normalise(text), normalise(prompt)
-    return bool(heard) and len(heard.split()) >= PROMPT_ECHO_MIN_WORDS and heard in given
+    heard, given = normalise(text).split(), normalise(prompt).split()
+    if not heard or not given:
+        return False
+    if len(heard) >= PROMPT_ECHO_MIN_WORDS and _similar(heard, given):
+        return True
+    if len(heard) < PROMPT_ECHO_MIN_WORDS or len(heard) >= len(given) or not _doubtful(seg):
+        return False
+    return _similar(heard, given[: len(heard)]) or _similar(heard, given[-len(heard) :])
+
+
+def pieces_echo_prompt(pieces: list[dict], prompt: str) -> bool:
+    """A retry piece recites the prompt (first and last pieces sit at the edge of the range)."""
+    if not prompt:
+        return False
+    last = len(pieces) - 1
+    return any(
+        echoes_prompt(piece.get("text") or "", prompt, {**piece, "chunk_edge": i in (0, last)})
+        for i, piece in enumerate(pieces)
+    )
+
+
+def _chained(a: dict, b: dict) -> bool:
+    """`b` follows `a` without a pause, or the engine flags one of them as a loop."""
+    gap = float(b.get("start", 0.0)) - float(a.get("end", 0.0))
+    return gap <= REPEAT_GAP_S or _compressed(a) or _compressed(b)
+
+
+def _is_loop_run(run: list[dict]) -> bool:
+    """Whether identical consecutive segments are an engine loop and not a speaker."""
+    if not run:
+        return False
+    words = len((run[0].get("text") or "").split())
+    flagged = any(_compressed(seg) for seg in run)
+    if words < REPEAT_SHORT_WORDS and not flagged:
+        # "سبحان الله" x3, "Allahu akbar" x5, "Amin" x3: dhikr, takbir, answers of the congregation
+        return len(run) > REPEAT_SHORT_RUN_MAX
+    return len(run) > REPEAT_RUN_MAX or (flagged and len(run) > 2)
 
 
 def collapse_repeats(segs: list[dict], *, log=print) -> list[dict]:
-    """Keeps a single copy of a sentence repeated more than `REPEAT_RUN_MAX` times in a row.
+    """Keeps a single copy of a sentence looping: the same text, chained without a pause.
 
     "tu peux pas sauter" x4 or a lone "et" x40 is an engine loop, not a speaker: each repeated
-    segment took a subtitle timestamp and a translation for nothing.
+    segment took a subtitle timestamp and a translation for nothing. Short formulas (under
+    `REPEAT_SHORT_WORDS` words) are left alone up to `REPEAT_SHORT_RUN_MAX` copies, and repeats
+    separated by a pause are a speaker. The copy kept extends to the end of the last duplicate.
     """
     out: list[dict] = []
     run: list[dict] = []
 
     def flush() -> None:
-        if len(run) > REPEAT_RUN_MAX:
+        if _is_loop_run(run):
             log(
                 _(
                     "  repeated text discarded at {seconds:.1f}s: {heard} (x{count})",
-                    seconds=float(run[1]["start"]),
+                    seconds=float(run[0]["start"]),
                     heard=(run[0].get("text") or "")[:60],
                     count=len(run),
                 )
             )
-            out.append(run[0])
+            out.append({**run[0], "end": max(float(seg["end"]) for seg in run)})
         else:
             out.extend(run)
 
     for seg in segs:
         key = normalise(seg.get("text") or "")
-        if run and key and key == normalise(run[0].get("text") or ""):
+        if run and key and key == normalise(run[0].get("text") or "") and _chained(run[-1], seg):
             run.append(seg)
             continue
         flush()
@@ -226,7 +294,7 @@ def without_hallucinations(
     """
     kept: list[dict] = []
     for seg in segs:
-        if invented(seg, engine) or (prompt and echoes_prompt(seg.get("text") or "", prompt)):
+        if invented(seg, engine) or (prompt and echoes_prompt(seg.get("text") or "", prompt, seg)):
             log(
                 _(
                     "  hallucination discarded at {seconds:.1f}s: {heard}",
@@ -236,6 +304,8 @@ def without_hallucinations(
             )
             continue
         kept.append(seg)
+    for seg in kept:
+        seg.pop("chunk_edge", None)  # a working mark of `remote.merge`, not part of the transcript
     return collapse_repeats(kept, log=log)
 
 
@@ -437,7 +507,9 @@ def ranges(segs: list[dict], *, gap: float = MERGE_GAP_S, longest: float = MAX_R
 # --------------------------------------------------------------------------- reprises
 
 
-def redo_loops(engine: Engine, segs: list[dict], *, log=print, max_segments: int | None = None) -> int:
+def redo_loops(
+    engine: Engine, segs: list[dict], *, log=print, max_segments: int | None = None, prompt: str = ""
+) -> int:
     """Retranscrit sans langue imposée les segments réduits à une boucle de répétition.
 
     Ces boucles recouvrent souvent de la parole française : les forcer en arabe ferait traduire le
@@ -460,7 +532,7 @@ def redo_loops(engine: Engine, segs: list[dict], *, log=print, max_segments: int
             log(_("  retry impossible at {seconds:.1f}s: {error}", seconds=seg["start"], error=e))
             continue
         text = pieces_text(pieces)
-        if not text or is_loop(text):
+        if not text or is_loop(text) or pieces_echo_prompt(pieces, prompt):
             continue
         seg.update(text=text, avg_logprob=round(pieces_logprob(pieces), 3), recovered="loop")
         words = pieces_words(pieces, float(seg["start"]))
@@ -481,6 +553,7 @@ def recover_arabic(
     margin: float = RETRY_MARGIN,
     language: str = "",
     strict: bool = False,
+    prompt: str = "",
 ) -> int:
     """Retranscrit en arabe forcé les passages que le moteur a rendus autrement.
 
@@ -497,7 +570,10 @@ def recover_arabic(
     segments examinés et les plages, dans la même unité que les remplacements.
 
     `strict`: the engine already writes Arabic in Arabic letters (context prompt), so only
-    passages in Latin letters are retried (see `_candidate`).
+    passages in Latin letters are retried (see `_candidate`). `prompt` is the one sent to the engine:
+    a piece that recites it is refused. An engine with `arabic_probe = False` is not asked to detect
+    the language here (a provider that only hears the first seconds of a French-dominated range
+    would answer "fr" and cancel the retry); the likelihood margin decides.
     """
     arabic_sermon = language == "ar"
     if language != "ar":
@@ -519,7 +595,7 @@ def recover_arabic(
         if chunk is None:
             continue
         sent += 1
-        if not any(_sure(seg) for seg in members):
+        if not any(_sure(seg) for seg in members) and getattr(engine, "arabic_probe", True):
             probe = engine.detect_language(chunk)
             if probe is not None and (probe[0] != "ar" or probe[1] < min_prob):
                 continue
@@ -531,7 +607,7 @@ def recover_arabic(
         examined += len(members)
         for seg, own in _split(pieces, members, start):
             text = pieces_text(own)
-            if arabic_ratio(text) < 0.5:
+            if arabic_ratio(text) < 0.5 or pieces_echo_prompt(own, prompt):
                 continue
             if any(invented(piece) for piece in own):
                 log(
@@ -567,6 +643,73 @@ def recover_arabic(
     return replaced
 
 
+def _french_share(text: str) -> float:
+    """Share of common French words: a signal independent of the engine's own likelihood."""
+    words = [w.strip(_FR_STRIP).lower().replace("’", "'") for w in text.split()]
+    words = [w for w in words if w]
+    return sum(w in _FR_COMMON for w in words) / len(words) if words else 0.0
+
+
+def _french_nearby(segs: list[dict], seg: dict) -> bool:
+    """French speech (Latin letters, not transliterated Arabic) within `FRENCH_CONTEXT_S` of the segment."""
+    for other in segs:
+        text = (other.get("text") or "").strip()
+        if (
+            other is seg
+            or len(text.split()) < 3
+            or arabic_ratio(text) > 0.3
+            or translit_ratio(text) >= TRANSLIT_SUSPECT
+        ):
+            continue
+        if abs(float(other["start"]) - float(seg["start"])) <= FRENCH_CONTEXT_S and _french_share(text) >= 0.3:
+            return True
+    return False
+
+
+def _french_ranges(segs: list[dict], candidates: list[dict]) -> list[tuple[float, float, list[dict]]]:
+    """Ranges made of candidates only: a correct segment between two of them ends the range.
+
+    Language detection hears the first 30 s of a range and the French text replaces the whole of
+    it: a neighbour that is right (a real Arabic quotation) must never be inside.
+    """
+    out: list[tuple[float, float, list[dict]]] = []
+    for _start, _end, members in ranges(candidates, longest=FRENCH_RANGE_MAX_S):
+        group: list[dict] = []
+        for seg in members:
+            if group:
+                gap_a, gap_b = float(group[-1]["end"]), float(seg["start"])
+                between = [
+                    o
+                    for o in segs
+                    if o is not seg
+                    and id(o) not in {id(g) for g in group}
+                    and float(o["start"]) >= gap_a - 0.01
+                    and float(o["end"]) <= gap_b + 0.01
+                    and not invented(o)
+                ]
+                if between:
+                    out.append((float(group[0]["start"]), float(group[-1]["end"]), group))
+                    group = []
+            group.append(seg)
+        out.append((float(group[0]["start"]), max(float(g["end"]) for g in group), group))
+    return out
+
+
+def _covered(seg: dict, pieces: list[dict], offset: float) -> float:
+    """Share of the segment's duration that the pieces' time spans cover."""
+    a, b = float(seg["start"]), float(seg["end"])
+    spans = sorted(
+        (max(a, float(p.get("start", 0.0)) + offset), min(b, float(p.get("end", 0.0)) + offset)) for p in pieces
+    )
+    covered, reach = 0.0, a
+    for lo, hi in spans:
+        lo = max(lo, reach)
+        if hi > lo:
+            covered += hi - lo
+            reach = hi
+    return covered / (b - a) if b > a else 0.0
+
+
 def recover_french(
     engine: Engine,
     segs: list[dict],
@@ -574,6 +717,7 @@ def recover_french(
     log=print,
     max_ranges: int = FRENCH_RETRY_MAX,
     min_logprob: float = FRENCH_MIN_LOGPROB,
+    prompt: str = "",
 ) -> int:
     """Retranscribes with French forced the passages written in Arabic letters over French speech.
 
@@ -581,9 +725,14 @@ def recover_french(
     follows in Arabic ("كل ما كان يفعله المسلمين هو إزالة هذه الأمور" over French speech), often with
     a good likelihood: the score alone cannot tell it from a real quotation. The engine's own
     language detection can (`detect_language`, on short ranges: it listens to the first 30 s). Only
-    the ranges it hears as French are retried, and the new text is kept only if it is clearly less
-    Arabic, without Latin-letter Arabic, likelier than `min_logprob` and not invented. An engine that cannot detect the language
-    changes nothing. Returns the number of segments rewritten or removed as duplicates.
+    segments near French speech are candidates, grouped in ranges made of candidates alone, and only
+    the ranges the engine hears as French are retried. The new text replaces the old one only if
+    it is clearly less Arabic, without Latin-letter Arabic, likelier than `min_logprob`, made of
+    common French words (a real quotation heard as French comes out as phonetic nonsense, with a
+    low likelihood and few of them), not invented and not a recitation of `prompt`. An engine that
+    cannot detect the language changes nothing. A candidate that received no piece is dropped as
+    a duplicate only if the new text covers its time. Returns the number of segments rewritten or
+    removed.
     """
     candidates = [
         seg
@@ -592,12 +741,10 @@ def recover_french(
         and len((seg.get("text") or "").split()) >= 2
         and not invented(seg)
         and not _silent(engine, seg)
+        and _french_nearby(segs, seg)
     ]
-    candidate_ids = {id(seg) for seg in candidates}
     replaced = sent = 0
-    for start, end, members in [
-        (a, b, _spanning(segs, a, b, m)) for a, b, m in ranges(candidates, longest=FRENCH_RANGE_MAX_S)
-    ]:
+    for start, end, members in _french_ranges(segs, candidates):
         if sent >= max_ranges:
             break
         chunk = engine.chunk(start, end)
@@ -622,6 +769,8 @@ def recover_french(
                 or arabic_ratio(text) > arabic_ratio(old) - 0.3
                 or translit_ratio(text) >= TRANSLIT_SUSPECT  # a quotation turned into Latin letters
                 or pieces_logprob(own) <= min_logprob
+                or _french_share(text) < FRENCH_MIN_COMMON
+                or pieces_echo_prompt(own, prompt)
                 or any(invented(piece) for piece in own)
             ):
                 continue
@@ -632,10 +781,14 @@ def recover_french(
             redone += 1
             log(_("  French passage recovered at {seconds:.1f}s: {heard}", seconds=seg["start"], heard=text[:60]))
         if redone:
-            # The French now written covers the whole range: a neighbouring Arabic-letter segment that
-            # received no piece is the same French, "translated" a second time. It would be shown twice.
+            # The French now written may cover a neighbouring Arabic-letter candidate that received
+            # no piece: the same French, "translated" a second time. It is dropped only if the new
+            # text really covers its time, otherwise its words would be lost.
             given = {id(seg) for seg, _own in heard_pieces}
-            doomed = {id(seg) for seg in members if id(seg) in candidate_ids and id(seg) not in given}
+            good = [own_piece for seg, own in heard_pieces if seg.get("recovered") == "fr" for own_piece in own]
+            doomed = {
+                id(seg) for seg in members if id(seg) not in given and _covered(seg, good, start) >= FRENCH_COVERAGE
+            }
             segs[:] = [seg for seg in segs if id(seg) not in doomed]
             replaced += redone + len(doomed)
     return replaced

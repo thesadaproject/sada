@@ -37,6 +37,17 @@ arabes) et rend l'arabe en lettres latines. Trois mesures : un exemple de contex
 morceaux courts coupés dans les pauses de la parole, et une reprise en français forcé
 (`repair.recover_french`, clé `french_recovered`) des passages arabes peu vraisemblables.
 
+Quotas du fournisseur. Chaque envoi compte : un morceau de 3 min = une requête (un cours d'une heure
+en fait une vingtaine), et les reprises en ajoutent — `recover_french` écoute (une détection) puis
+retranscrit chaque plage (jusqu'à `repair.FRENCH_RETRY_MAX` plages, deux requêtes chacune), `recover_arabic`
+et `redo_loops` une requête par plage. Sur l'offre gratuite de Groq (de l'ordre de 20 requêtes par
+heure) une session longue peut donc atteindre la limite. Un 429 est réessayé en respectant
+`Retry-After` (`_post`, plafonné à `MAX_BACKOFF_S`) ; si la limite persiste pendant les reprises,
+`RemoteEngine` cesse d'envoyer (`rate_limited`) : les passes de reprise s'arrêtent, la transcription déjà
+obtenue est conservée. Pendant le découpage initial, en revanche, l'échec remonte (pas de transcription
+partielle silencieuse). `SADA_TRANSCRIPTION_CHUNK_S` plus grand = moins de requêtes ; `arabic_retry`
+désactivé = aucune reprise.
+
 Aucun repli silencieux vers le local : une erreur du fournisseur remonte telle quelle dans le
 journal du traitement, et la session repart en échec.
 """
@@ -56,7 +67,7 @@ import httpx
 
 from .. import telemetry
 from ..i18n import _
-from ..text import is_arabic_char
+from ..text import arabic_ratio, is_arabic_char
 from . import glossary, repair
 from .filesettings import FileSettings
 from .language import code_of
@@ -95,6 +106,8 @@ CONTEXT_PROMPT = (
     "Donc l'auteur dit dans le poème : قال الله تعالى. Allah subhanahu wa ta'ala, Inch'Allah."
 )
 PROMPT_MAX_TOKENS = 224
+DETECT_S = 30.0  # language detection hears this much of a range, no more (one short request)
+ARABIC_DOMINANT = 0.85  # share of Arabic letters above which a chunk is an Arabic one: no French prompt
 PROMPT_MAX = 900  # garde-fou en caractères, quelle que soit l'estimation
 
 
@@ -109,6 +122,10 @@ DEFAULT_TIMEOUT_S = 600.0
 
 class TranscriptionError(RuntimeError):
     """Échec de la transcription distante : le message est montré tel quel dans le journal."""
+
+    def __init__(self, message: str = "", *, status: int = 0):
+        super().__init__(message)
+        self.status = status  # last HTTP status when the provider answered (429: quota reached)
 
 
 @dataclass(frozen=True)
@@ -417,7 +434,8 @@ def merge(payloads: list[tuple[float, dict]]) -> list[dict]:
     prev_end = 0.0
     for offset, payload in payloads:
         top_words = payload.get("words") or []
-        for raw in payload.get("segments") or []:
+        raws = payload.get("segments") or []
+        for index, raw in enumerate(raws):
             start = offset + _num(raw.get("start"))
             end = offset + _num(raw.get("end"))
             text = _text(raw.get("text"))
@@ -458,6 +476,8 @@ def merge(payloads: list[tuple[float, dict]]) -> list[dict]:
                     seg[key] = round(_num(raw.get(key)), 3)
             if words:
                 seg["words"] = words
+            if index in (0, len(raws) - 1):
+                seg["chunk_edge"] = True  # where Whisper recites its prompt (`repair.echoes_prompt`)
             out.append(seg)
             prev_end = max(prev_end, end)
     return out
@@ -595,7 +615,8 @@ def _post(s: Settings, audio: Path, fields: dict, log) -> dict:
             provider=s.label(),
             status=status or "—",
             detail=last,
-        )
+        ),
+        status=status,
     )
 
 
@@ -683,6 +704,52 @@ def prompt_text(text: str, *, max_tokens: int = PROMPT_MAX_TOKENS) -> str:
 # --------------------------------------------------------------------------- reprise des passages arabes
 
 
+def _warn_environment(log) -> None:
+    """Warns about a language or a chunk length that will be ignored (they fall back silently)."""
+    raw = (os.environ.get("SADA_TRANSCRIPTION_LANGUAGE") or "").strip()
+    if raw and not code_of(raw):
+        log(_("Distant transcription: SADA_TRANSCRIPTION_LANGUAGE={value} is not a known language, ignored", value=raw))
+    raw = (os.environ.get("SADA_TRANSCRIPTION_CHUNK_S") or "").strip()
+    if raw:
+        try:
+            valid = float(raw) > 0
+        except ValueError:
+            valid = False
+        if not valid:
+            log(
+                _(
+                    "Distant transcription: SADA_TRANSCRIPTION_CHUNK_S={value} is not a positive number, using {default:.0f} s",
+                    value=raw,
+                    default=MAX_CHUNK_S,
+                )
+            )
+
+
+def _arabic_payload(payload: dict) -> bool:
+    """The chunk's text is Arabic through and through (a sermon in Arabic, or an Arabic recitation)."""
+    text = " ".join(_text(seg.get("text")) for seg in payload.get("segments") or []) or _text(payload.get("text"))
+    return bool(text) and arabic_ratio(text) >= ARABIC_DOMINANT
+
+
+def _transcribe_gated(s: Settings, piece: Path, sample: str, after_arabic: bool, log) -> tuple[dict, bool]:
+    """One chunk, with the French sample unless the course is speaking Arabic.
+
+    The sample goes with the chunk, except right after an Arabic one. Its answer corrects the
+    guess: an Arabic chunk sent with the sample is sent again without it, a French one sent
+    without it is sent again with it. An Arabic sermon pays one extra request, then none.
+    """
+    first = "" if after_arabic else sample
+    payload = _transcribe_file(s, piece, first, None, log)
+    if not (_text(payload.get("text")) or any(_text(seg.get("text")) for seg in payload.get("segments") or [])):
+        return payload, after_arabic  # nothing said: no evidence about the language
+    arabic = _arabic_payload(payload)
+    if arabic and first:
+        payload = _transcribe_file(s, piece, "", None, log)
+    elif not arabic and not first:
+        payload = _transcribe_file(s, piece, sample, None, log)
+    return payload, arabic
+
+
 class RemoteEngine(repair.Engine):
     """Moteur distant des passes de reprise : ffmpeg pour la plage, API pour le texte.
 
@@ -690,9 +757,14 @@ class RemoteEngine(repair.Engine):
     d'où vient le texte, seul l'envoi change.
     """
 
+    # Detection only hears a short head of a range and answers by name: `recover_arabic` keeps to
+    # the likelihood margin, which was its only criterion before detection existed here.
+    arabic_probe = False
+
     def __init__(self, s: Settings, wav: str, prompt: str, log, work: Path):
         self.settings, self.wav, self.prompt, self.log, self.work = s, wav, prompt, log, work
         self.sent = 0
+        self.rate_limited = False
         self.silences: list[tuple[float, float]] | None = None
         self.measured = False
 
@@ -707,6 +779,17 @@ class RemoteEngine(repair.Engine):
         if self.silences is None:
             return None
         return any(a - SILENCE_MARGIN_S <= start and end <= b + SILENCE_MARGIN_S for a, b in self.silences)
+
+    def _send(self, chunk, prompt: str, language: str | None, **options) -> dict:
+        """One request; after a persistent 429 nothing more is sent (the quota is gone, waiting is vain)."""
+        if self.rate_limited:
+            raise TranscriptionError(_("Distant transcription: rate limit reached, retries skipped"), status=429)
+        try:
+            return _transcribe_file(self.settings, chunk, prompt, language, self.log, **options)
+        except TranscriptionError as e:
+            if e.status == 429:
+                self.rate_limited = True
+            raise
 
     def chunk(self, start: float, end: float) -> Path | None:
         if end - start < 0.5:
@@ -730,14 +813,7 @@ class RemoteEngine(repair.Engine):
         transliteration, which is exactly what the retry fixes. It is sent with French forced
         (`recover_french`).
         """
-        payload = _transcribe_file(
-            self.settings,
-            chunk,
-            "" if language == "ar" else self.prompt,
-            language,
-            self.log,
-            temperature=max(temperatures),
-        )
+        payload = self._send(chunk, "" if language == "ar" else self.prompt, language, temperature=max(temperatures))
         top = payload.get("words") or []
         pieces = []
         for raw in payload.get("segments") or []:
@@ -758,10 +834,13 @@ class RemoteEngine(repair.Engine):
     def detect_language(self, chunk) -> tuple[str, float] | None:
         """Language the provider hears on a short chunk (`language` of the answer), no prompt.
 
-        The answer carries a name, not a probability: the confidence is fixed. Callers that need
-        certainty (`recover_arabic`) still compare the likelihoods of the two readings.
+        The answer carries a name, not a probability: the confidence is fixed. Only the first
+        `DETECT_S` seconds are sent: the provider does a real transcription of what it receives,
+        and a range can be 180 s long.
         """
-        payload = _transcribe_file(self.settings, chunk, "", None, self.log)
+        self.sent += 1
+        head = cut(str(chunk), self.work / f"detect{self.sent:03d}.mp3", 0.0, DETECT_S)
+        payload = self._send(head, "", None)
         code = code_of(payload.get("language"))
         return (code, 1.0) if code else None
 
@@ -808,15 +887,23 @@ def transcribe(
         raise TranscriptionError(_("No distant transcription model: Settings → Transcription."))
     # A forced language (argument, else environment) is sent with every chunk and skips the
     # per-chunk guess that turns French into Arabic letters after an Arabic quotation.
+    _warn_environment(log)
     language = language or code_of(os.environ.get("SADA_TRANSCRIPTION_LANGUAGE")) or None
     duration = wav_duration(wav)
     if duration <= 0:
         raise TranscriptionError(_("Unreadable audio: {name}", name=Path(wav).name))
     # Explicit `hotwords`: sent as given (bounded); otherwise the context sample (see above).
     prompt = prompt_text(hotwords) if hotwords is not None else default_prompt()
+    # The French sample is only for a course that has French: with Arabic forced, or heard on the
+    # chunks below, it is not sent (it would pull Arabic speech towards French).
+    sample = prompt if prompt and prompt == context_prompt() else ""
+    if sample and language == "ar":
+        prompt = ""
     pauses = None
     if duration > chunk_seconds():  # a single chunk has no cut to place
         pauses = silence_ranges(wav, level_db=SNAP_LEVEL_DB, min_s=SNAP_MIN_S)
+        if pauses is None:
+            log(_("Distant transcription: pauses not measured (ffmpeg), chunks cut at the nominal length"))
     plan = chunk_plan(duration, pauses=pauses)
     log(_("Distant transcription: {provider}", provider=s.label()))
     log(
@@ -829,6 +916,7 @@ def transcribe(
     )
     t0 = time.time()
     payloads: list[tuple[float, dict]] = []
+    arabic_chunk = False  # the previous chunk was Arabic: the next one is sent without the French sample
     with tempfile.TemporaryDirectory(prefix="sada-remote-") as work:
         for i, (start, length) in enumerate(plan, 1):
             piece = cut(wav, Path(work) / f"chunk{i:03d}.mp3", start, length)
@@ -844,7 +932,13 @@ def transcribe(
                 )
             # La langue n'est transmise que si l'appelant la connaît : imposer la langue détectée du
             # premier morceau rendrait inaudible une citation arabe du second.
-            payloads.append((start, _transcribe_file(s, piece, prompt, language, log)))
+            if sample and language is None:
+                payload, arabic_chunk = _transcribe_gated(s, piece, sample, arabic_chunk, log)
+            else:
+                payload = _transcribe_file(s, piece, prompt, language, log)
+            payloads.append((start, payload))
+        if sample and language is None and arabic_chunk and all(_arabic_payload(p) for _o, p in payloads):
+            prompt = ""  # a fully Arabic session: the sample was never part of what was kept
         segs = corrected(merge(payloads))
         retry = arabic_retry_enabled() if arabic_retry is None else bool(arabic_retry)
         engine = RemoteEngine(s, wav, prompt, log, Path(work))
@@ -874,17 +968,26 @@ def transcribe(
         # sont extraites par ffmpeg et renvoyées (`language=ar` pour l'arabe, température plus
         # haute pour les boucles).
         if retry:
-            res["loops_redone"] = repair.redo_loops(engine, segs, log=log, max_segments=repair.LOOP_RETRY_MAX)
+            res["loops_redone"] = repair.redo_loops(
+                engine, segs, log=log, max_segments=repair.LOOP_RETRY_MAX, prompt=prompt
+            )
             # With a context prompt Arabic already comes out in Arabic letters: only ranges in Latin
             # letters are retried (`strict`). The broad criteria (low likelihood, few words) would
             # only turn French into forced Arabic.
             res["arabic_recovered"] = repair.recover_arabic(
-                engine, segs, log=log, max_ranges=repair.RETRY_MAX, language=lang, strict=bool(prompt)
+                engine,
+                segs,
+                log=log,
+                max_ranges=repair.RETRY_MAX,
+                language=lang,
+                strict=bool(prompt) and prompt == context_prompt() and lang != "ar",
+                prompt=prompt,
             )
             # Converse: after an Arabic quotation Whisper keeps the language and "translates" the
-            # neighbouring French into Arabic letters. That French is retried with French forced.
-            if lang != "ar":
-                res["french_recovered"] = repair.recover_french(engine, segs, log=log)
+            # neighbouring French into Arabic letters. That French is retried with French forced;
+            # the candidates are chosen segment by segment (`repair.recover_french`: Arabic letters
+            # near French speech), not from the language of the whole course.
+            res["french_recovered"] = repair.recover_french(engine, segs, log=log, prompt=prompt)
     Path(out_json).write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     log(_("Transcription: {count} segments in {seconds} s", count=len(segs), seconds=res["elapsed_s"]))
     return res

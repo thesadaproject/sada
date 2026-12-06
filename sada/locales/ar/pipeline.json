@@ -87,5 +87,9 @@
   "session {index}: a recording of its range is missing, only the first one is used": "الجلسة {index}: تسجيل من نطاقها مفقود، يُستخدم الأول فقط",
   "session {index}: duration of a recording unknown, only the first one is used": "الجلسة {index}: مدة أحد التسجيلات غير معروفة، يُستخدم الأول فقط",
   "session {index}: the recordings could not be joined, only the first one is used": "الجلسة {index}: تعذّر ضمّ التسجيلات، يُستخدم الأول فقط",
-  "session {index}: {count} recordings joined": "الجلسة {index}: تم ضمّ {count} تسجيلات"
+  "session {index}: {count} recordings joined": "الجلسة {index}: تم ضمّ {count} تسجيلات",
+  "Distant transcription: rate limit reached, retries skipped": "بلغ حد الطلبات، تم تخطي الإعادات",
+  "Distant transcription: pauses not measured (ffmpeg), chunks cut at the nominal length": "لم تُقَس فترات الصمت (ffmpeg)، قُطعت المقاطع بالطول الاسمي",
+  "Distant transcription: SADA_TRANSCRIPTION_LANGUAGE={value} is not a known language, ignored": "SADA_TRANSCRIPTION_LANGUAGE={value} ليست لغة معروفة، تم تجاهلها",
+  "Distant transcription: SADA_TRANSCRIPTION_CHUNK_S={value} is not a positive number, using {default:.0f} s": "SADA_TRANSCRIPTION_CHUNK_S={value} ليس عددًا موجبًا، سيُستعمل {default:.0f} ث"
 }

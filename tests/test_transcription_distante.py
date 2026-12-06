@@ -4,9 +4,6 @@ Un faux serveur compatible OpenAI tient le rôle du fournisseur : aucun appel r�
 """
 
 import json
-import threading
-import wave
-from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
@@ -16,66 +13,9 @@ from sada.pipeline.language import measure as measure_language
 
 pytest.importorskip("fastapi")
 
-from conftest import count  # noqa: E402
+from conftest import _Handler, _reglage, _wav, count  # noqa: E402
 
 from sada.backoffice import models  # noqa: E402
-
-
-class _Handler(BaseHTTPRequestHandler):
-    """Réponses servies dans l'ordre de `plan` (la dernière se répète), corps conservé pour contrôle."""
-
-    plan: list = []
-    seen: list = []
-
-    def do_POST(self):  # noqa: N802 — nom imposé par http.server
-        length = int(self.headers.get("Content-Length") or 0)
-        body = self.rfile.read(length)
-        _Handler.seen.append(
-            {
-                "path": self.path,
-                "body": body,
-                "auth": self.headers.get("Authorization"),
-                "type": self.headers.get("Content-Type"),
-            }
-        )
-        status, payload = _Handler.plan[min(len(_Handler.seen) - 1, len(_Handler.plan) - 1)]
-        raw = json.dumps(payload).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
-
-    def log_message(self, format, *args):  # silence: ce n'est pas un serveur de production
-        pass
-
-
-@pytest.fixture()
-def serveur():
-    _Handler.plan = [(200, {"text": ""})]
-    _Handler.seen = []
-    srv = HTTPServer(("127.0.0.1", 0), _Handler)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{srv.server_port}/v1"
-    srv.shutdown()
-
-
-def _wav(path, seconds: float, rate: int = 16000):
-    with wave.open(str(path), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(rate)
-        w.writeframes(b"\x00\x00" * int(rate * seconds))
-    return path
-
-
-def _reglage(monkeypatch, url: str, *, mode: str = "distant", model: str = "whisper-test", key: str = "sk-secret"):
-    monkeypatch.setenv("SADA_TRANSCRIPTION_MODE", mode)
-    monkeypatch.setenv("SADA_TRANSCRIPTION_PROVIDER", "custom")
-    monkeypatch.setenv("SADA_TRANSCRIPTION_URL", url)
-    monkeypatch.setenv("SADA_TRANSCRIPTION_MODEL", model)
-    monkeypatch.setenv("SADA_TRANSCRIPTION_KEY", key)
-    monkeypatch.setenv("SADA_LANG", "fr")  # messages du journal en français, comme chez la mosquée
 
 
 def _mot(word, start, end):
@@ -399,7 +339,9 @@ def test_les_passes_de_reprise_tournent_aussi_en_distant(monkeypatch, serveur, t
         hotwords="tawba, taqwa",
         source={"recording": "x", "start": 0, "end": 40},
     )
-    assert len(_Handler.seen) == 3  # un envoi principal, la boucle, la plage arabe
+    assert (
+        len(_Handler.seen) == 4
+    )  # un envoi principal, la boucle, la plage arabe, la détection de langue du passage arabe
     segs = res["segments"]
     assert segs[1]["text"] == "la patience est une lumière" and segs[1]["recovered"] == "loop"
     assert segs[2]["text"].startswith("أولاها") and segs[2]["recovered"] == "ar"
