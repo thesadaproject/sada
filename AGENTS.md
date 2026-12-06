@@ -15,11 +15,11 @@ Ce fichier est court. Le détail est dans les `AGENTS.md` des sous-dossiers et d
 | `web/` | front React de la console, servi à la racine par le back-office | `web/AGENTS.md` |
 | `packages/ui/`, `packages/public/` | design system `@sada/ui` ; pages publiques d'horaires | `web/AGENTS.md` |
 | `apps/clips/` | Sadā Clips : front et application Electron | `apps/clips/AGENTS.md` |
-| `deploy/` | Terraform, Ansible, chart Helm, préproduction Docker | `deploy/AGENTS.md` |
+| `deploy/` | exemples d'auto-hébergement (Helm, Docker), préproduction locale | `deploy/AGENTS.md` |
 | `tests/` | suite pytest (une centaine de fichiers) | `tests/AGENTS.md` |
 | `docs/` | guides pour les mosquées (`fr/`, `en/`) et notes techniques Studio | `docs/README.md` |
 
-Sada Studio (application de poste qui publie en WHIP) vit dans un autre dépôt, `sada-studio`. Ici ne se trouve que son côté serveur (`sada/backoffice/studio_*.py`, `docs/studio-*.md`). La production est décrite dans le dépôt `sada-gitops` (Flux), pas ici.
+Sada Studio (application de poste qui publie en WHIP) vit dans un autre dépôt, `sada-studio`. Ici ne se trouve que son côté serveur (`sada/backoffice/studio_*.py`, `docs/studio-*.md`). L'infrastructure de la version hébergée n'est pas documentée dans ce dépôt public.
 
 ## Architecture en une minute
 
