@@ -304,6 +304,18 @@ def _replay_key(ctx, meta: dict) -> str:
         raise Invalid(str(e)) from e
 
 
+def _planned_meta(ctx, meta: dict) -> tuple[dict, str]:
+    """(metadata, session key). With a session, type / title / speaker / series / number / date come from the
+    planning and the values sent by the client are discarded; without one, the client's are used as they are."""
+    key = _replay_key(ctx, meta)
+    if not key:
+        return meta, ""
+    try:
+        return {**meta, **replays.metadata(ctx.conn, ctx.mosque["id"], key)}, key
+    except replays.ReplayRefused as e:
+        raise Invalid(str(e)) from e
+
+
 def _attach_replay(ctx, key: str, run: str) -> str | None:
     return key if key and replays.attach(ctx.conn, ctx.mosque["id"], key, run) else None
 
@@ -313,8 +325,7 @@ async def video_import(ctx: CtxDep):
     """Vidéo enregistrée hors direct, envoyée brute (pas de multipart : plusieurs Go en flux)."""
     ctx.need_csrf()
     ctx.require("assign")
-    meta = dict(ctx.request.query_params)
-    key = _replay_key(ctx, meta)
+    meta, key = _planned_meta(ctx, dict(ctx.request.query_params))
     try:
         run = await import_video.recevoir(
             ctx.mosque, meta, ctx.request.stream(), log=lambda m: print("[import]", m, flush=True)
@@ -348,8 +359,7 @@ async def video_upload_open(ctx: CtxDep):
     """Envoi par morceaux (≤ 90 Mo : limite du proxy Cloudflare) : ouvre l'envoi."""
     ctx.need_csrf()
     ctx.require("assign")
-    f = await ctx.body()
-    _replay_key(ctx, f)
+    f, _key = _planned_meta(ctx, await ctx.body())
     try:
         size = int(f.get("size") or 0)
         return _ok("", **import_video.envoi_ouvrir(ctx.mosque, ctx.user["id"], f, size))
@@ -396,7 +406,7 @@ async def video_upload_complete(uid: str, ctx: CtxDep):
         meta = import_video._envoi_meta(db.mosque_dirs(ctx.mosque), uid, ctx.user["id"])[1]["meta"]
     except import_video.EnvoiInconnu as e:
         raise NotFound() from e
-    key = _replay_key(ctx, meta)  # the session may have been imported or cancelled since the upload began
+    _planned, key = _planned_meta(ctx, meta)  # the session may have been imported or cancelled since the upload began
     try:
         run = await run_in_threadpool(
             import_video.envoi_finir, ctx.mosque, ctx.user["id"], uid, lambda m: print("[import]", m, flush=True)

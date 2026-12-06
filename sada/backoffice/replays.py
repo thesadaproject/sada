@@ -321,6 +321,23 @@ def check_attachable(conn, mosque_id: int, value: str) -> str:
     return value
 
 
+def metadata(conn, mosque_id: int, key: str) -> dict:
+    """What the import form would have asked for, taken from the planning: type, title, speaker, series, session
+    number and the day of the occurrence. A session attached to a video is described by the schedule, never by the client."""
+    uid, _sep, day = key.partition("@")
+    ev = _event_index(conn, mosque_id).get(uid)
+    if ev is None:
+        raise ReplayRefused(_("This session is not waiting for its replay."))
+    return {
+        "kind": ev.kind,
+        "title": ev.title,
+        "speaker": ev.speaker,
+        "series": ev.series,
+        "session_no": "" if ev.session is None else str(ev.session),
+        "date": day,
+    }
+
+
 def attach(conn, mosque_id: int, key: str, run_id: str) -> bool:
     """Attaches a video (its run) to the session `uid@YYYY-MM-DD` if it still waits for its replay: a session
     already imported never takes a second video."""

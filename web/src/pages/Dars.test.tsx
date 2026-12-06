@@ -47,11 +47,21 @@ describe("Dars › sessions waiting for their replay", () => {
     expect(screen.getByText("Fasting fiqh")).toBeTruthy();
     fireEvent.click(screen.getByText("dars.importReplay"));
     await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
-    const champs = screen.getAllByRole("textbox") as HTMLInputElement[];
-    expect(champs.map((c) => c.value)).toEqual(expect.arrayContaining(["Fasting fiqh", "Imam Abdallah", "Fiqh"]));
-    expect((document.querySelector('input[type="date"]') as HTMLInputElement).value).toBe("2026-12-05");
+    // a chosen session replaces the metadata form with a read-only summary taken from the planning
+    expect(screen.queryByLabelText("dars.title_")).toBeNull();
+    const summary = screen.getByLabelText("dars.planned");
+    expect(summary.textContent).toContain("Fasting fiqh");
+    expect(summary.textContent).toContain("Imam Abdallah");
+    expect(summary.textContent).toContain("Fiqh");
+    expect(summary.textContent).toContain("10:00");
+    expect(screen.queryByDisplayValue("2026-12-05")).toBeNull(); // no date field either
     const radios = screen.getAllByRole("radio") as HTMLInputElement[];
     expect(radios.map((r) => r.checked)).toEqual([false, true]); // « none », then the session itself
+    // back to « none »: the free form is back, still holding the planning's values to start from
+    fireEvent.click(radios[0]);
+    expect(screen.queryByLabelText("dars.planned")).toBeNull();
+    expect((screen.getByLabelText("dars.title_") as HTMLInputElement).value).toBe("Fasting fiqh");
+    expect((document.querySelector('input[type="date"]') as HTMLInputElement).value).toBe("2026-12-05");
   });
 
   it("marks a session as not held", async () => {
@@ -73,6 +83,7 @@ describe("Dars › sessions waiting for their replay", () => {
     // nothing planned on today's date: only « none » is offered, and it is selected
     expect((screen.getByRole("radio", { name: "dars.attachNone" }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getAllByRole("radio")).toHaveLength(1);
+    expect(screen.getByLabelText("dars.title_")).toBeTruthy(); // the free form is shown
 
     const box = screen.getByRole("combobox", { name: "dars.attachOther" });
     const list = () => within(screen.getByRole("listbox", { name: "dars.attachOther" }));
@@ -90,6 +101,9 @@ describe("Dars › sessions waiting for their replay", () => {
     let radios = screen.getAllByRole("radio") as HTMLInputElement[];
     expect(radios.filter((r) => r.checked)).toHaveLength(1); // one choice: the Wednesday
     expect(radios[1].checked).toBe(true);
+    expect(screen.queryByLabelText("dars.title_")).toBeNull(); // the form gives way to the summary
+    expect(screen.getByLabelText("dars.planned").textContent).toContain("Tafsir Al-Kahf");
+    expect((document.querySelector('input[type="date"]'))).toBeNull();
 
     // choosing another one replaces it; the first goes back to the selector
     fireEvent.focus(box);
@@ -101,12 +115,13 @@ describe("Dars › sessions waiting for their replay", () => {
     expect(radios[1].checked).toBe(true);
     expect(radios[1].closest("label")?.textContent).toContain("Older tafsir");
 
-    fireEvent.change(screen.getByLabelText("dars.title_"), { target: { value: "Free video" } });
     const file = new File(["x"], "obs.mp4", { type: "video/mp4" });
     fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
     fireEvent.click(screen.getByText("dars.importSubmit"));
     await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
-    expect(api.importerVideo.mock.calls[0][1].replay).toBe("mer@2026-11-18");
+    const sent = api.importerVideo.mock.calls[0][1];
+    expect(sent.replay).toBe("mer@2026-11-18");
+    expect(sent).toMatchObject({ title: "Older tafsir", speaker: "Imam Yusuf", date: "2026-11-18" }); // from the planning
   });
 
   it("can go back to « none » and sends no session", async () => {
@@ -122,5 +137,35 @@ describe("Dars › sessions waiting for their replay", () => {
     fireEvent.click(screen.getByText("dars.importSubmit"));
     await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
     expect(api.importerVideo.mock.calls[0][1].replay).toBe("");
+  });
+
+  it("preselects the only waiting session of the video's date, and nothing when there are several or none", async () => {
+    api.replays.mockResolvedValue({ items: [WEDNESDAY, SATURDAY], total: 2 });
+    await monter();
+    fireEvent.click(screen.getByRole("tab", { name: /dars.tabs.import/ }));
+    await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
+    const setDate = (v: string) => fireEvent.change(document.querySelector('input[type="date"]') as HTMLInputElement, { target: { value: v } });
+    const checked = () => (screen.getAllByRole("radio") as HTMLInputElement[]).filter((r) => r.checked).map((r) => r.closest("label")?.textContent);
+
+    expect(checked()).toEqual(["dars.attachNone"]); // today: no session
+    setDate("2026-12-05"); // exactly one: preselected, the form gives way to the summary
+    await act(async () => { await Promise.resolve(); });
+    expect(checked()).toHaveLength(1);
+    expect(checked()[0]).toContain("Fasting fiqh");
+    expect(screen.getByLabelText("dars.planned")).toBeTruthy();
+    expect(screen.queryByLabelText("dars.title_")).toBeNull();
+  });
+
+  it("keeps « none » when several waiting sessions share the video's date", async () => {
+    const EVENING = { ...SATURDAY, key: "eve@2026-12-05", event: "eve", time: "18:00", title: "Evening class" };
+    api.replays.mockResolvedValue({ items: [SATURDAY, EVENING], total: 2 });
+    await monter();
+    fireEvent.click(screen.getByRole("tab", { name: /dars.tabs.import/ }));
+    await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
+    fireEvent.change(document.querySelector('input[type="date"]') as HTMLInputElement, { target: { value: "2026-12-05" } });
+    const checked = (screen.getAllByRole("radio") as HTMLInputElement[]).filter((r) => r.checked);
+    expect(checked).toHaveLength(1);
+    expect(checked[0].closest("label")?.textContent).toBe("dars.attachNone");
+    expect(screen.getByLabelText("dars.title_")).toBeTruthy();
   });
 });

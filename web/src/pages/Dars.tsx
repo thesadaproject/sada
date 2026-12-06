@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { api, type AgendaEvent, type EventForm, type EventsList, type PendingReplay } from "../api";
 import { currentSession } from "../session";
 import { parseDay } from "../format";
-import { Btn, Combobox, Field, Pill, Segmented, inputClass } from "@sada/ui";
+import { Btn, Card, Combobox, Field, Pill, Segmented, inputClass } from "@sada/ui";
 import { idOnglet, idPanneau } from "@sada/ui";
 import { ListeSeances } from "./Sermons";
 
@@ -271,9 +271,10 @@ function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n
   const [erreur, setErreur] = useState("");
   const [recu, setRecu] = useState(false);
   // Every planned session still waiting for its replay, and the one the video is the replay of
-  // (radio or selector; "" = none). A video is attached to one session at most.
+  // (radio or selector; "" = none). A video is attached to one session at most. `choice` is null until the user
+  // (or « Import the replay ») decides: then the only waiting session of the video's date is the default.
   const [waiting, setWaiting] = useState<PendingReplay[]>([]);
-  const [attached, setAttached] = useState("");
+  const [choice, setChoice] = useState<string | null>(null);
   const choix = useRef<HTMLInputElement>(null);
   const requete = useRef<(() => void) | null>(null);
   const annule = useRef(false);
@@ -286,7 +287,7 @@ function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n
     setSeen(start);
     setKind(s.kind); setTitre(s.title); setIntervenant(s.speaker); setSerie(s.series);
     setSeance(s.session == null ? "" : String(s.session)); setDate(s.day);
-    setAttached(s.key); setRecu(false); setErreur("");
+    setChoice(s.key); setRecu(false); setErreur("");
   }
 
   // The video can be attached to any of them: the ones of its date are offered as radios, the others
@@ -296,20 +297,28 @@ function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n
     api.replays().then((r) => {
       if (!actuel) return;
       setWaiting(r.items);
-      setAttached((key) => (r.items.some((i) => i.key === key) ? key : ""));
+      setChoice((key) => (key !== null && !r.items.some((i) => i.key === key) ? null : key));
     }).catch(() => { if (actuel) setWaiting([]); });
     return () => { actuel = false; };
   }, [recu]);
 
   const byKey = new Map(waiting.map((w) => [w.key, w]));
-  // Radios: the sessions of the recording's date, then the one chosen from another date.
-  const other = byKey.get(attached);
-  const radios = [...waiting.filter((w) => w.day === date), ...(other && other.day !== date ? [other] : [])];
-  /** « Sat 5 Dec 2026 · 10:00 · Dars · Title · Speaker », newest first in the selector. */
-  const describe = (w: PendingReplay) => {
-    const d = new Intl.DateTimeFormat(i18n.language, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(parseDay(w.day));
-    return [d, w.time, w.kind_label, w.title, w.speaker].filter(Boolean).join(" · ");
+  const sameDay = waiting.filter((w) => w.day === date);
+  const attached = choice ?? (sameDay.length === 1 ? sameDay[0].key : "");
+  const planned = byKey.get(attached) ?? null; // the session whose planning replaces the form
+  /** A session is chosen (radio or selector): the date follows, so its siblings of that day stay offered. */
+  const choose = (key: string) => {
+    setChoice(key);
+    const s = byKey.get(key);
+    if (s) setDate(s.day);
   };
+  /** « Sat 5 Dec 2026 · 10:00 » */
+  const when = (w: PendingReplay) => {
+    const d = new Intl.DateTimeFormat(i18n.language, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(parseDay(w.day));
+    return [d, w.time].filter(Boolean).join(" · ");
+  };
+  /** « Sat 5 Dec 2026 · 10:00 · Dars · Title · Speaker », newest first in the selector. */
+  const describe = (w: PendingReplay) => [when(w), w.kind_label, w.title, w.speaker].filter(Boolean).join(" · ");
   const choices = [...waiting]
     .filter((w) => w.key !== attached)
     .sort((a, b) => (b.day + b.time).localeCompare(a.day + a.time))
@@ -342,16 +351,18 @@ function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n
     if (!fichier) { setErreur(t("dars.importNeedFile")); return; }
     setEnvoi(true); setPct(0); setErreur(""); setRecu(false);
     annule.current = false;
-    const { annuler, promesse } = api.importerVideo(fichier, {
-      filename: fichier.name, kind, title: titre.trim(), speaker: intervenant.trim(),
-      series: serie.trim(), session_no: seance, date, replay: attached,
-    }, setPct);
+    // With a planned session the server takes the metadata from the planning; they are sent for the record only.
+    const meta = planned
+      ? { kind: planned.kind, title: planned.title, speaker: planned.speaker, series: planned.series,
+          session_no: planned.session == null ? "" : String(planned.session), date: planned.day }
+      : { kind, title: titre.trim(), speaker: intervenant.trim(), series: serie.trim(), session_no: seance, date };
+    const { annuler, promesse } = api.importerVideo(fichier, { filename: fichier.name, ...meta, replay: attached }, setPct);
     requete.current = annuler;
     try {
       await promesse;
       setRecu(true);
       setFichier(null);
-      setTitre(""); setIntervenant(""); setSerie(""); setSeance(""); setAttached("");
+      setTitre(""); setIntervenant(""); setSerie(""); setSeance(""); setChoice(null);
       onAttached();
       if (choix.current) choix.current.value = "";
     } catch (e: any) {
@@ -392,6 +403,50 @@ function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n
             )}
           </div>
         </Field>
+      </div>
+
+      {waiting.length > 0 && (
+        <fieldset role="radiogroup" className="m-0 grid gap-2 rounded-lg border border-line px-3.5 py-3">
+          <legend className="px-1 text-[0.9rem] font-semibold">{t("dars.attachTitle")}</legend>
+          <p className="m-0 text-[0.88rem] text-muted">{t("dars.attachHint")}</p>
+          <label className="flex items-start gap-2 text-[0.92rem]">
+            <input type="radio" name="replay" className="mt-1 size-4 accent-[var(--color-deep)]" disabled={envoi}
+              checked={attached === ""} onChange={() => setChoice("")} />
+            <span>{t("dars.attachNone")}</span>
+          </label>
+          {sameDay.map((p) => (
+            <label key={p.key} className="flex items-start gap-2 text-[0.92rem]">
+              <input type="radio" name="replay" className="mt-1 size-4 accent-[var(--color-deep)]" disabled={envoi}
+                checked={attached === p.key} onChange={() => choose(p.key)} />
+              <span>{`${p.title}${p.time ? ` · ${p.time}` : ""}${p.speaker ? ` · ${p.speaker}` : ""}`}</span>
+            </label>
+          ))}
+          <Combobox
+            label={t("dars.attachOther")}
+            placeholder={t("dars.attachOtherPlaceholder")}
+            emptyText={t("dars.attachOtherEmpty")}
+            options={choices}
+            disabled={envoi}
+            onSelect={choose}
+          />
+        </fieldset>
+      )}
+
+      {planned ? (
+        <Card className="grid gap-1.5 bg-paper-2/60" aria-label={t("dars.planned")}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Pill statut={planned.kind === "dars" ? "valide" : "publie"} label={planned.kind_label} />
+            <span className="font-semibold leading-snug text-deep">{planned.title}</span>
+          </div>
+          <div className="text-[0.9rem] text-ink/85">
+            {[planned.speaker || t("dars.noSpeaker"), planned.series
+              ? `${planned.series}${planned.session != null ? ` · ${t("dars.session_", { n: planned.session })}` : ""}` : "",
+              when(planned)].filter(Boolean).join(" · ")}
+          </div>
+          <p className="m-0 text-[0.82rem] text-muted">{t("dars.plannedHint")}</p>
+        </Card>
+      ) : (
+        <div className="grid gap-3.5 sm:grid-cols-2">
         <Field label={t("dars.kind")}>
           <select className={inputClass} value={kind} onChange={(e) => setKind(e.target.value)} disabled={envoi}>
             {GENRES.map((k) => <option key={k} value={k}>{t(`dars.kinds.${k}`)}</option>)}
@@ -412,33 +467,7 @@ function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n
         <Field label={t("dars.importDate")}>
           <input className={inputClass} type="date" value={date} onChange={(e) => setDate(e.target.value)} required disabled={envoi} />
         </Field>
-      </div>
-
-      {waiting.length > 0 && (
-        <fieldset role="radiogroup" className="m-0 grid gap-2 rounded-lg border border-line px-3.5 py-3">
-          <legend className="px-1 text-[0.9rem] font-semibold">{t("dars.attachTitle")}</legend>
-          <p className="m-0 text-[0.88rem] text-muted">{t("dars.attachHint")}</p>
-          <label className="flex items-start gap-2 text-[0.92rem]">
-            <input type="radio" name="replay" className="mt-1 size-4 accent-[var(--color-deep)]" disabled={envoi}
-              checked={attached === ""} onChange={() => setAttached("")} />
-            <span>{t("dars.attachNone")}</span>
-          </label>
-          {radios.map((p) => (
-            <label key={p.key} className="flex items-start gap-2 text-[0.92rem]">
-              <input type="radio" name="replay" className="mt-1 size-4 accent-[var(--color-deep)]" disabled={envoi}
-                checked={attached === p.key} onChange={() => setAttached(p.key)} />
-              <span>{p.day !== date ? describe(p) : `${p.title}${p.time ? ` · ${p.time}` : ""}${p.speaker ? ` · ${p.speaker}` : ""}`}</span>
-            </label>
-          ))}
-          <Combobox
-            label={t("dars.attachOther")}
-            placeholder={t("dars.attachOtherPlaceholder")}
-            emptyText={t("dars.attachOtherEmpty")}
-            options={choices}
-            disabled={envoi}
-            onSelect={setAttached}
-          />
-        </fieldset>
+        </div>
       )}
 
       {envoi && (

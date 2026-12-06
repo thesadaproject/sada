@@ -362,3 +362,48 @@ def test_list_without_day_returns_every_waiting_session(env):
     _sweep(env)
     days = [i["day"] for i in client(env, "admin").get("/api/v1/replays").json()["items"]]
     assert days == sorted(days) and len(days) == 10
+
+
+def test_session_metadata_comes_from_the_planning_not_from_the_client(env, tmp_path):
+    from sada import runs
+
+    _plan(env, SATURDAY_DARS)
+    _sweep(env)
+    r = _import(
+        client(env, "admin"), tmp_path, replay="sam@2026-12-05",
+        kind="conference", title="Client title", speaker="Someone else", series="Other", session_no="99", date="2026-11-01",
+    )  # fmt: skip
+    assert r.status_code == 200, r.text
+    rid = r.json()["run"]
+    assert rid.startswith("20261205_")  # the day of the occurrence, not the client's date
+    s = runs.load(env["root"] / "state" / rid / runs.SESSIONS)["sessions"][0]
+    assert (s["kind"], s["title"], s["speaker"], s["series"], s["session_no"]) == (
+        "dars", "Fasting fiqh", "Imam Abdallah", "Fiqh", 4,
+    )  # fmt: skip
+
+
+def test_without_a_session_the_client_metadata_is_used(env, tmp_path):
+    from sada import runs
+
+    r = _import(client(env, "admin"), tmp_path, title="Free title", speaker="Free speaker")
+    assert r.status_code == 200, r.text
+    s = runs.load(env["root"] / "state" / r.json()["run"] / runs.SESSIONS)["sessions"][0]
+    assert (s["title"], s["speaker"]) == ("Free title", "Free speaker")
+
+
+def test_chunked_upload_keeps_the_planning_metadata(env):
+    import json
+
+    _plan(env, SATURDAY_DARS)
+    _sweep(env)
+    c = client(env, "admin")
+    body = {"filename": "obs.mp4", "kind": "conference", "title": "Client title", "date": "2026-11-01", "size": "10"}
+    r = c.post("/api/v1/imports/video/uploads", json={**body, "replay": "sam@2026-12-05"}, headers={"X-CSRF": c.csrf})
+    assert r.status_code == 200, r.text
+    meta = json.loads((env["root"] / "output" / ".envois" / r.json()["id"] / "meta.json").read_text("utf-8"))["meta"]
+    assert (meta["kind"], meta["title"], meta["date"], meta["session_no"]) == (
+        "dars",
+        "Fasting fiqh",
+        "2026-12-05",
+        "4",
+    )
