@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.42](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.41...sada-v0.1.0-alpha.42) (2026-12-06)
+
+
+### Bug Fixes
+
+* **planning:** count the missing replays marked from the returned rows, not rowcount ([#167](https://github.com/thesadaproject/sada/issues/167)) ([5c1c96f](https://github.com/thesadaproject/sada/commit/5c1c96f71282efb6ecd7a05fe8d0cd155bb6dcf2))
+
 ## [0.1.0-alpha.41](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.40...sada-v0.1.0-alpha.41) (2026-12-06)
 
 
