@@ -832,3 +832,11 @@ def test_an_entry_taken_over_from_the_former_programme_file_is_stamped_now(env, 
     assert abs((created - now_local).total_seconds()) < 120
     res = replays.sweep(env["conn"], _mosque(env), created + dt.timedelta(hours=1), full=True)
     assert res["marked"] == 0 and _missing(env) == []
+
+
+def test_sweep_reports_the_real_number_of_sessions_marked(env):
+    # an INSERT ... ON CONFLICT DO NOTHING may report rowcount -1: the count must stay positive and exact
+    _plan(env, SATURDAY_DARS, WEDNESDAY_DARS)
+    res = _sweep(env)
+    assert res["marked"] == len(_missing(env)) == 10
+    assert _sweep(env)["marked"] == 0  # second pass: everything is already there

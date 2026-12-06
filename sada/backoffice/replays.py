@@ -224,8 +224,10 @@ def _insert_ignore(conn, **values) -> int:
         insert(EventOccurrence)
         .values(**values)
         .on_conflict_do_nothing(index_elements=["mosque_id", "event_uid", "day"])
+        .returning(EventOccurrence.id)
     )
-    return conn.execute(stmt).rowcount or 0
+    # Not `rowcount`: PostgreSQL (psycopg) reports -1 for an ON CONFLICT insert, which made the log say « -4 ».
+    return len(conn.execute(stmt).all())
 
 
 def _delete_missing(conn, ids: list[int]) -> int:
