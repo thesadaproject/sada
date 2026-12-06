@@ -12,8 +12,8 @@ from fastapi import APIRouter
 from ... import events as events_mod
 from ...i18n import _
 from ...text import JOURS
-from .. import db, events_store
-from ..context import Ctx, CtxDep, Invalid, NotFound
+from .. import db, events_store, replays
+from ..context import Conflict, Ctx, CtxDep, Invalid, NotFound
 from .common import _ok
 
 router = APIRouter()
@@ -137,6 +137,7 @@ def _agenda_list(ctx: Ctx) -> dict:
         "weekdays": list(JOURS),
         "prayers": list(events_mod.PRAYERS),
         "today": today.isoformat(),
+        "replays_missing": replays.count_missing(ctx.conn, ctx.mosque["id"]),
     }
 
 
@@ -153,6 +154,7 @@ async def event_create(ctx: CtxDep):
     with _agenda_lock:
         items = _agenda_read(ctx)
         raw = _agenda_clean(f, secrets.token_hex(4))
+        raw["created"] = replays.stamp(ctx.mosque)  # only the sessions that start after it can be missing
         events_store.write(ctx.conn, ctx.mosque["id"], [*items, raw])
     db.audit(
         ctx.conn,
@@ -179,8 +181,14 @@ async def event_update(uid: str, ctx: CtxDep):
         if pos is None:
             raise NotFound()
         raw = _agenda_clean(f, uid)
+        old = items[pos]
+        # Changing the days restarts the clock: the sessions of the former days can no longer be missing.
+        days_changed = any(old.get(k) != raw.get(k) for k in ("recurrence", "date", "time"))
+        raw["created"] = old["created"] if old.get("created") and not days_changed else replays.stamp(ctx.mosque)
         items[pos] = raw  # the identifier (uid) is written: it no longer depends on the position
         events_store.write(ctx.conn, ctx.mosque["id"], items)
+        if days_changed:
+            replays.forget_event(ctx.conn, ctx.mosque["id"], uid, only_missing=True)
     db.audit(
         ctx.conn,
         ctx.mosque["id"],
@@ -207,6 +215,7 @@ async def event_delete(uid: str, ctx: CtxDep):
             raise NotFound()
         gone = items.pop(pos)
         events_store.write(ctx.conn, ctx.mosque["id"], items)
+        replays.forget_event(ctx.conn, ctx.mosque["id"], uid)
     db.audit(
         ctx.conn,
         ctx.mosque["id"],
@@ -220,3 +229,81 @@ async def event_delete(uid: str, ctx: CtxDep):
         titre=gone.get("title"),
     )
     return _ok(_("“{title}” removed from the schedule.", title=gone.get("title")))
+
+
+# ------------------------------------------------------------------ replays missing from the schedule
+
+
+def _day(value: str) -> str:
+    try:
+        return dt.date.fromisoformat(value).isoformat()
+    except ValueError as e:
+        raise Invalid(_("Invalid date.")) from e
+
+
+@router.get("/replays")
+def replays_list(ctx: CtxDep, day: str = ""):
+    """Planned sessions waiting for their replay (oldest first); `day` keeps those of one date."""
+    items = replays.pending(ctx.conn, ctx.mosque, dt.date.fromisoformat(_day(day)) if day else None)
+    return {"items": items, "total": len(items)}
+
+
+@router.post("/replays/sweep")
+async def replays_sweep(ctx: CtxDep):
+    """Checks the schedule now instead of waiting for the periodic pass."""
+    await ctx.body()
+    ctx.require("assign")
+    res = replays.sweep(ctx.conn, ctx.mosque, full=True)
+    if res.get("error"):
+        raise Invalid(_("The check could not run: the mosque's time zone is invalid."))
+    return _ok(
+        _("{count} session(s) waiting for their replay.", count=len(replays.pending(ctx.conn, ctx.mosque))), **res
+    )
+
+
+def _replay_change(ctx: Ctx, uid: str, day: str, frm: str, to: str, action: str) -> dict:
+    day = _day(day)
+    if not replays.transition(ctx.conn, ctx.mosque["id"], uid, day, frm, to):
+        if replays.exists(ctx.conn, ctx.mosque["id"], uid, day):
+            raise Conflict(_("This session is no longer in the state this action needs."))
+        raise NotFound()
+    db.audit(ctx.conn, ctx.mosque["id"], ctx.user["id"], action, "programme", None, ip=ctx.ip, uid=uid, day=day)
+    return _ok("")
+
+
+@router.post("/replays/{uid}/{day}/skip")
+async def replay_skip(uid: str, day: str, ctx: CtxDep):
+    """« Not held »: cancelled session (speaker absent...). It is no longer reported."""
+    await ctx.body()
+    ctx.require("assign")
+    return _replay_change(ctx, uid, day, replays.MISSING, replays.SKIPPED, "schedule.not_held")
+
+
+@router.post("/replays/{uid}/{day}/reopen")
+async def replay_reopen(uid: str, day: str, ctx: CtxDep):
+    """Undoes « not held »: the session waits for its replay again."""
+    await ctx.body()
+    ctx.require("assign")
+    return _replay_change(ctx, uid, day, replays.SKIPPED, replays.MISSING, "schedule.replay_expected")
+
+
+@router.post("/replays/{uid}/skip-all")
+async def replay_skip_all(uid: str, ctx: CtxDep):
+    """« Not held » for every session of an entry still waiting (an entry created after the fact)."""
+    f = await ctx.body()
+    ctx.require("assign")
+    until = _day(f["until"]) if (f.get("until") or "").strip() else ""
+    n = replays.skip_many(ctx.conn, ctx.mosque["id"], uid, until)
+    if n:
+        db.audit(
+            ctx.conn,
+            ctx.mosque["id"],
+            ctx.user["id"],
+            "schedule.not_held_many",
+            "programme",
+            None,
+            ip=ctx.ip,
+            uid=uid,
+            count=n,
+        )
+    return _ok(_("{count} session(s) marked as not held.", count=n), count=n)

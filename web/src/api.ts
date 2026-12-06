@@ -78,8 +78,15 @@ export type AgendaEvent = {
 };
 export type EventsList = {
   items: AgendaEvent[]; total: number; kinds: Record<string, string>;
-  weekdays: string[]; prayers: string[]; today: string;
+  weekdays: string[]; prayers: string[]; today: string; replays_missing: number;
 };
+/** A planned session whose time has passed with no live nor video: its replay is waiting. */
+export type PendingReplay = {
+  key: string; event: string; day: string; time: string; kind: string; kind_label: string;
+  title: string; speaker: string; series: string; session: number | null;
+};
+export type ReplaysList = { items: PendingReplay[]; total: number };
+
 /** Event form: flat fields, as text (the server reads them back as-is). */
 export type EventForm = Record<
   "kind" | "title" | "speaker" | "series" | "session" | "max_min" | "publish" | "mode" | "date" | "time" | "weekday" | "after" | "offset_min",
@@ -99,6 +106,8 @@ export type TraitementsList = { items: Traitement[]; actif: boolean };
 export type VideoImport = {
   filename: string; kind: string; title: string; speaker: string; series: string;
   session_no: string; date: string;
+  /** The planned session the video is the replay of (`uid@YYYY-MM-DD`): one at most. */
+  replay?: string;
 };
 
 /** Branding options of a video: what is shown, the texts, timings and the logo's place. */
@@ -299,6 +308,12 @@ export const api = {
   creerEvenement: (corps: EventForm) => ecrire<{ ok: boolean; message: string; id: string }>("POST", "/events", corps),
   majEvenement: (id: string, corps: EventForm) =>
     ecrire<{ ok: boolean; message: string; id: string }>("PUT", `/events/${encodeURIComponent(id)}`, corps),
+  replays: (day?: string) => demande<ReplaysList>(`/replays${day ? `?day=${encodeURIComponent(day)}` : ""}`),
+  checkReplays: () => ecrire<{ ok: boolean; message: string }>("POST", "/replays/sweep"),
+  markNotHeld: (event: string, day: string) =>
+    ecrire<{ ok: boolean }>("POST", `/replays/${encodeURIComponent(event)}/${day}/skip`),
+  reopenSession: (event: string, day: string) =>
+    ecrire<{ ok: boolean }>("POST", `/replays/${encodeURIComponent(event)}/${day}/reopen`),
   supprimerEvenement: (id: string) =>
     ecrire<{ ok: boolean; message: string }>("DELETE", `/events/${encodeURIComponent(id)}`),
   /** Logo: multipart upload (the browser sets the Content-Type header itself). */
@@ -344,6 +359,7 @@ export const api = {
       const ouverture = await ecrire<{ id: string; chunk: number }>("POST", "/imports/video/uploads", {
         filename: fichier.name, kind: meta.kind, title: meta.title, speaker: meta.speaker,
         series: meta.series, date: meta.date, session_no: meta.session_no || "", size: String(fichier.size),
+        replay: meta.replay || "",
       });
       id = ouverture.id;
       const pas = Math.min(ouverture.chunk || 80 * 1024 * 1024, 90 * 1024 * 1024);

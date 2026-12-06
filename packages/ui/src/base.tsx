@@ -408,6 +408,113 @@ export const toucherEnLigne = "max-md:py-[13px] pointer-coarse:py-[13px]";
 export const inputClass =
   "w-full rounded-lg border border-[#cfc6b0] bg-white px-3 py-2.5 text-ink read-only:cursor-default read-only:bg-paper-2 read-only:text-muted disabled:bg-paper-2 disabled:text-muted";
 
+export type ComboboxOption = { value: string; label: string };
+
+/** Searchable select (ARIA combobox with a listbox popup). Typing filters the options (case and accent
+ *  insensitive, every word must match); the list opens on a click, on typing or on the arrow keys (never on a
+ *  plain focus). Arrows, Home and End move, Enter picks, Escape closes and clears the field. A pick calls
+ *  `onSelect(value)` and clears the field, so it works as a picker next to the chosen item. « No result » is
+ *  announced in a polite live region outside the listbox. */
+export function Combobox({ label, placeholder = "", emptyText, options, onSelect, disabled = false, className = "" }: {
+  label: string; placeholder?: string; emptyText: string; options: ComboboxOption[];
+  onSelect: (value: string) => void; disabled?: boolean; className?: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const id = useId();
+  const plain = (v: string) => v.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  const shown = options.filter((o) => words.every((w) => plain(o.label).includes(w)));
+  const current = Math.max(0, Math.min(active, shown.length - 1));
+  const optionId = (i: number) => `${id}-o${i}`;
+  const listed = open && shown.length > 0;
+
+  // The active option stays in view when the arrows walk past the edge of the scrolled list.
+  useEffect(() => {
+    if (listed) document.getElementById(optionId(current))?.scrollIntoView?.({ block: "nearest" });
+  }, [listed, current]);
+
+  const close = () => { setOpen(false); setActive(0); };
+  const pick = (o: ComboboxOption) => {
+    onSelect(o.value);
+    setQuery("");
+    close();
+  };
+  const onKeyDown = (e: ToucheReact<HTMLInputElement>) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) { setOpen(true); return; }
+      if (shown.length) setActive((current + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length);
+    } else if ((e.key === "Home" || e.key === "End") && listed) {
+      e.preventDefault();
+      setActive(e.key === "Home" ? 0 : shown.length - 1);
+    } else if (e.key === "Enter" && listed) {
+      e.preventDefault();
+      pick(shown[current]);
+    } else if (e.key === "Escape") {
+      if (open || query) e.preventDefault();
+      setQuery("");
+      close();
+    }
+  };
+
+  return (
+    <div className={`relative ${className}`}>
+      <Field label={label}>
+        <input
+          className={inputClass}
+          role="combobox"
+          aria-expanded={listed}
+          aria-controls={listed ? `${id}-list` : undefined}
+          aria-autocomplete="list"
+          aria-activedescendant={listed ? optionId(current) : undefined}
+          autoComplete="off"
+          disabled={disabled}
+          placeholder={placeholder}
+          value={query}
+          onChange={(e) => { setQuery(e.target.value); setOpen(true); setActive(0); }}
+          onClick={() => setOpen(true)}
+          onBlur={close}
+          onKeyDown={onKeyDown}
+        />
+      </Field>
+      {listed && (
+        <ul
+          id={`${id}-list`}
+          role="listbox"
+          aria-label={label}
+          className="absolute inset-x-0 z-20 m-0 mt-1 max-h-64 list-none overflow-auto rounded-lg border border-line bg-white p-1 shadow-lg"
+        >
+          {shown.map((o, i) => (
+            <li
+              key={o.value}
+              id={optionId(i)}
+              role="option"
+              aria-selected={i === current}
+              className={`cursor-pointer rounded-md px-3 py-2 text-[0.92rem] ${i === current ? "bg-paper-2 text-deep" : "text-ink"}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => setActive(i)}
+              onClick={() => pick(o)}
+            >
+              {o.label}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div
+        role="status"
+        aria-live="polite"
+        className={open && shown.length === 0
+          ? "absolute inset-x-0 z-20 mt-1 rounded-lg border border-line bg-white px-3 py-2 text-[0.9rem] text-muted shadow-lg"
+          : "sr-only"}
+      >
+        {open && shown.length === 0 ? emptyText : ""}
+      </div>
+    </div>
+  );
+}
+
 /** Drop-down menu (ARIA « menu button »): the trigger opens a list of links or actions.
  *  Arrow keys move between items, Escape closes and gives the focus back to the trigger, a click
  *  outside or on an item closes it. Items carry `role="menuitem"` (or `menuitemradio`). */

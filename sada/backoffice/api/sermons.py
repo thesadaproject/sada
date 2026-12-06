@@ -22,12 +22,13 @@ from .. import (
     import_video,
     importer,
     orm,
+    replays,
     states,
     traduction,
     traitement,
     transcript_export,
 )
-from ..context import CtxDep, Invalid, NotFound, imam_filter, khutba_or_404
+from ..context import Conflict, CtxDep, Invalid, NotFound, imam_filter, khutba_or_404
 from ..jobs import JobStatus
 from ..models import Clip, Khutba, User
 from .common import _ok, _segments
@@ -294,18 +295,57 @@ async def traitement_relancer(ctx: CtxDep):
     return _ok(_("Processing queued again: it starts within a minute."))
 
 
+def _replay_key(ctx, meta: dict) -> str:
+    """The planned session the video is the replay of (`replay=uid@date`, optional); checked before any upload
+    starts, so a refused attachment never costs a transfer. A video is the replay of one session at most."""
+    try:
+        return replays.check_attachable(ctx.conn, ctx.mosque["id"], meta.get("replay") or "")
+    except replays.ReplayRefused as e:
+        raise Invalid(str(e)) from e
+
+
+def _planned_meta(ctx, meta: dict) -> tuple[dict, str]:
+    """(metadata, session key). With a session, type / title / speaker / series / number / date come from the
+    planning and the values sent by the client are discarded; without one, the client's are used as they are."""
+    key = _replay_key(ctx, meta)
+    if not key:
+        return meta, ""
+    try:
+        return {**meta, **replays.metadata(ctx.conn, ctx.mosque["id"], key)}, key
+    except replays.ReplayRefused as e:
+        raise Invalid(str(e)) from e
+
+
+def _reserve_replay(ctx, key: str) -> None:
+    """Takes the planned session for the video about to be received, in one conditional UPDATE: of two imports
+    racing for the same session, one gets a clear refusal instead of a second replay."""
+    if key and not replays.reserve(ctx.conn, ctx.mosque["id"], key):
+        raise Conflict(_("This session has just been attached to another video."))
+
+
+def _release_replay(ctx, key: str) -> None:
+    if key:
+        replays.release(ctx.conn, ctx.mosque["id"], key)
+
+
 @router.post("/imports/video")
 async def video_import(ctx: CtxDep):
     """Vidéo enregistrée hors direct, envoyée brute (pas de multipart : plusieurs Go en flux)."""
     ctx.need_csrf()
     ctx.require("assign")
-    meta = dict(ctx.request.query_params)
+    meta, key = _planned_meta(ctx, dict(ctx.request.query_params))
+    _reserve_replay(ctx, key)
     try:
         run = await import_video.recevoir(
             ctx.mosque, meta, ctx.request.stream(), log=lambda m: print("[import]", m, flush=True)
         )
-    except import_video.ImportRefuse as e:
-        raise Invalid(str(e)) from e
+    except BaseException as e:  # refused, cut, cancelled: the session goes back to waiting
+        _release_replay(ctx, key)
+        if isinstance(e, import_video.ImportRefuse):
+            raise Invalid(str(e)) from e
+        raise
+    if key:
+        replays.confirm(ctx.conn, ctx.mosque["id"], key, run)
     db.audit(
         ctx.conn,
         ctx.mosque["id"],
@@ -315,6 +355,7 @@ async def video_import(ctx: CtxDep):
         run=run,
         type=meta.get("kind") or "dars",
         titre=meta.get("title") or "",
+        session=key or None,
     )
     return _ok(_("Video received: processing starts, follow it on the dashboard."), run=run)
 
@@ -332,7 +373,7 @@ async def video_upload_open(ctx: CtxDep):
     """Envoi par morceaux (≤ 90 Mo : limite du proxy Cloudflare) : ouvre l'envoi."""
     ctx.need_csrf()
     ctx.require("assign")
-    f = await ctx.body()
+    f, _key = _planned_meta(ctx, await ctx.body())
     try:
         size = int(f.get("size") or 0)
         return _ok("", **import_video.envoi_ouvrir(ctx.mosque, ctx.user["id"], f, size))
@@ -377,11 +418,25 @@ async def video_upload_complete(uid: str, ctx: CtxDep):
     ctx.require("assign")
     try:
         meta = import_video._envoi_meta(db.mosque_dirs(ctx.mosque), uid, ctx.user["id"])[1]["meta"]
+    except import_video.EnvoiInconnu as e:
+        raise NotFound() from e
+    _planned, key = _planned_meta(ctx, meta)  # the session may have been imported or cancelled since the upload began
+    try:
+        _reserve_replay(ctx, key)
+    except Conflict:
+        import_video.envoi_annuler(ctx.mosque, ctx.user["id"], uid)  # another video took the session: drop this one
+        raise
+    try:
         run = await run_in_threadpool(
             import_video.envoi_finir, ctx.mosque, ctx.user["id"], uid, lambda m: print("[import]", m, flush=True)
         )
-    except (import_video.EnvoiInconnu, import_video.EnvoiDecale, import_video.ImportRefuse) as e:
-        return _envoi_erreur(e)
+    except BaseException as e:
+        _release_replay(ctx, key)
+        if isinstance(e, import_video.EnvoiInconnu | import_video.EnvoiDecale | import_video.ImportRefuse):
+            return _envoi_erreur(e)
+        raise
+    if key:
+        replays.confirm(ctx.conn, ctx.mosque["id"], key, run)
     db.audit(
         ctx.conn,
         ctx.mosque["id"],
@@ -391,6 +446,7 @@ async def video_upload_complete(uid: str, ctx: CtxDep):
         run=run,
         type=meta.get("kind") or "dars",
         titre=meta.get("title") or "",
+        session=key or None,
     )
     return _ok(_("Video received: processing starts, follow it on the dashboard."), run=run)
 

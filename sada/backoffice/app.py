@@ -33,12 +33,14 @@ from . import (
     importer,
     live,
     orm,
+    replays,
     studio_incidents,
     traitement,
 )
 from . import screens as screens_mod
 from .api import router as api_router
 from .context import (
+    Conflict,
     ConnDep,
     CtxDep,
     DeviceRefused,
@@ -151,22 +153,30 @@ def create_app(
     finally:
         conn.close()
 
-    def import_all():
+    def import_all(full_sweep: bool = False):
+        """One pass of the import loop. A mosque that fails does not stop the others (nor the next pass); the
+        missing-replay sweep looks back 90 days on the first pass only, then over the last few days."""
         conn = db.connect(db_path)
         try:
             for m in orm.rows(conn, select(Mosque).filter_by(auto_import=1)):
                 m = dict(m)
-                traitement.tour(conn, m, log=lambda msg: print("[traitement]", msg, flush=True))
-                importer.scan(conn, m, log=lambda msg: print("[import]", msg, flush=True))
+                try:
+                    traitement.tour(conn, m, log=lambda msg: print("[traitement]", msg, flush=True))
+                    importer.scan(conn, m, log=lambda msg: print("[import]", msg, flush=True))
+                    replays.sweep(conn, m, full=full_sweep, log=lambda msg: print("[import]", msg, flush=True))
+                except Exception as e:  # noqa: BLE001
+                    conn.rollback()
+                    print(_("[import] error:"), m.get("slug"), e, flush=True)
             traitement.embed_pending(conn, log=lambda msg: print("[traitement]", msg, flush=True))
         except Exception as e:  # noqa: BLE001
+            conn.rollback()
             print(_("[import] error:"), e, flush=True)
         finally:
             conn.close()
 
     def importer_loop():
         # Premier tour tout de suite, en fond : un traitement long ne retarde pas le démarrage.
-        import_all()
+        import_all(full_sweep=True)
         while not stop.wait(auto_import_s):
             import_all()
 
@@ -286,6 +296,10 @@ def create_app(
     @app.exception_handler(Invalid)
     async def _invalid(request: Request, exc: Invalid):
         return JSONResponse({"error": _("refused"), "message": exc.message}, status_code=422)
+
+    @app.exception_handler(Conflict)
+    async def _conflict(request: Request, exc: Conflict):
+        return JSONResponse({"error": _("refused"), "message": exc.message}, status_code=409)
 
     @app.exception_handler(ValueError)
     async def _value(request: Request, exc: ValueError):

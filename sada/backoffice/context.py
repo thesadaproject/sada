@@ -33,6 +33,14 @@ class NotFound(Exception):
     pass
 
 
+class Conflict(Exception):
+    """The request is valid but the resource is no longer in the state it needs (409)."""
+
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.message = message
+
+
 class MosqueRequired(Exception):
     """Signed in, but no mosque chosen yet (hosted mode): pick one first."""
 

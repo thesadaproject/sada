@@ -1,4 +1,4 @@
-import { Btn, Card, Entete, Field, Kicker, Logo, Pill, Segmented, Table, Tabs, Title, inputClass } from "./index";
+import { Btn, Card, Combobox, Entete, Field, Kicker, Logo, Pill, Segmented, Table, Tabs, Title, inputClass } from "./index";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 const meta: Meta = { title: "Base/Console" };
@@ -29,6 +29,24 @@ export const Galerie: StoryObj = {
         <Card><Table entetes={["Titre", "Durée"]}><tr><td className="px-2 py-2">Khutba</td><td className="px-2 py-2">32:10</td></tr></Table></Card>
         <div className="flex items-center gap-6 rounded-[10px] bg-night p-5"><Logo couleur="or" className="h-16 w-auto" /><span className="font-serif text-[2rem] text-white">Sadā</span></div>
       </div>
+    </div>
+  ),
+};
+
+/** Searchable select: type to filter, arrows, Home, End and Enter to pick, Escape to clear. */
+export const SearchableSelect: StoryObj = {
+  render: () => (
+    <div className="w-full max-w-[480px] p-6">
+      <Combobox
+        label="Waiting session"
+        placeholder="Search by date, title or speaker…"
+        emptyText="No session matches."
+        options={[
+          { value: "a", label: "Sat 5 Dec 2026 · 10:00 · Dars · Fasting fiqh · Imam Abdallah" },
+          { value: "b", label: "Wed 2 Dec 2026 · 20:00 · Dars · Tafsir Al-Kahf · Imam Karim" },
+        ]}
+        onSelect={() => {}}
+      />
     </div>
   ),
 };

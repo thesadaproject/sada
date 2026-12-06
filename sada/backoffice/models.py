@@ -288,6 +288,29 @@ events = sa.Table(
     sa.UniqueConstraint("mosque_id", "uid"),
 )
 
+# One occurrence of a programme entry (a recurring dars is not stored day by day): only the ones that left the
+# ordinary course get a row. `missing` = time passed with no live nor video (a replay to import); `skipped` = marked
+# as not held; `imported` = a video was attached (`run_id`). No row = nothing to say about that day.
+event_occurrences = sa.Table(
+    "event_occurrences",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("mosque_id", sa.Integer, sa.ForeignKey("mosques.id"), nullable=False),
+    sa.Column("event_uid", sa.Text, nullable=False),
+    sa.Column("day", sa.Text, nullable=False),
+    sa.Column(
+        "status",
+        sa.Text,
+        sa.CheckConstraint("status IN ('missing', 'skipped', 'imported')"),
+        nullable=False,
+        server_default=_d("'missing'"),
+    ),
+    sa.Column("run_id", sa.Text, nullable=False, server_default=_d("''")),
+    sa.Column("created_at", sa.Text, nullable=False),
+    sa.Column("updated_at", sa.Text, nullable=False),
+    sa.UniqueConstraint("mosque_id", "event_uid", "day"),
+)
+
 live_input = sa.Table(
     "live_input",
     metadata,
@@ -814,6 +837,10 @@ class LiveTarget(Base):
 
 class Event(Base):
     __table__ = events
+
+
+class EventOccurrence(Base):
+    __table__ = event_occurrences
 
 
 class LiveInput(Base):
