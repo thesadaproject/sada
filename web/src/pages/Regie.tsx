@@ -36,7 +36,7 @@ function hms(s: number): string {
 }
 
 const panneau = "rounded-[10px] bg-night p-4 text-night-ink";
-const titreSection = "m-0 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-leaf";
+const titreSection = "m-0 text-[0.95rem] font-semibold text-leaf";
 const petit = "min-h-9 px-3 py-1.5 text-[0.9rem]";
 const champ = "min-w-0 rounded-md border border-white/25 bg-white/10 px-2.5 py-1.5 text-[0.9rem] text-white placeholder:text-night-muted max-md:min-h-11";
 

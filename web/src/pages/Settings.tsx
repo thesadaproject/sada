@@ -305,11 +305,11 @@ export default function Settings() {
           {cibles.length === 0 ? (
             <p className="m-0 mb-3 text-[0.9rem] text-muted">{t("settings.destNone")}</p>
           ) : (
-            <ul className="m-0 mb-3 grid list-none gap-2 p-0">
+            <ul className="m-0 mb-3 grid list-none gap-2.5 p-0">
               {cibles.map((c, i) => (
                 /* One line per destination: name, address, active, remove. Nothing stacked. */
                 <li key={c.id ?? `n${i}`}
-                  className="grid gap-2 rounded-lg border border-line bg-white p-2 sm:grid-cols-[minmax(6.5rem,9rem)_1fr_auto_auto] sm:items-center">
+                  className="grid gap-2 border-b border-line pb-2.5 last:border-b-0 last:pb-0 sm:grid-cols-[minmax(6.5rem,9rem)_1fr_auto_auto] sm:items-center">
                   <input className={`${inputClass} min-h-9 text-[0.9rem]`} value={c.label}
                     aria-label={t("settings.destLabel")} placeholder={t("settings.destLabelPlaceholder")}
                     maxLength={60} onChange={(e) => majCible(i, "label", e.target.value)} />
@@ -509,7 +509,7 @@ export default function Settings() {
                 <input ref={gabaritFichier} type="file" accept=".html,text/html" className="hidden" onChange={importerGabarit} />
               </div>
               {/* Le guide pour un assistant est un fichier servi par cette instance : on donne son adresse. */}
-              <div className="flex max-w-[68ch] flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] border border-line bg-paper px-3 py-2">
+              <div className="flex max-w-[68ch] flex-wrap items-center gap-x-2 gap-y-1 border-b border-line pb-2.5">
                 <p className="m-0 text-[0.82rem] text-muted">{t("settings.screensGuide")}</p>
                 {lienAgent && (
                   <a href={lienAgent} target="_blank" rel="noreferrer"
@@ -527,7 +527,7 @@ export default function Settings() {
             <div className="grid gap-3"
               role="tabpanel" id={idPanneau("reglages-ecrans", ecranVue)} aria-labelledby={idOnglet("reglages-ecrans", ecranVue)}>
               {EST_BANDEAU(ecranVue) ? (
-                <p className="m-0 max-w-[58ch] rounded-[8px] border border-line bg-paper px-3 py-2 text-[0.84rem] leading-[1.5] text-muted">
+                <p className="m-0 max-w-[58ch] text-[0.86rem] leading-[1.5] text-muted">
                   {t("settings.screensBannerHint")}
                 </p>
               ) : (

@@ -344,7 +344,7 @@ function Decision({ c, d, enCours: attente, agir, versPublication }: {
       {/* Context: an excerpt is not judged outside its khutba. Theme, verse carried, and the sentence
           that precedes the excerpt — it is what gives the cue the clip starts from. */}
       {contexteActif && (
-        <div className="rounded-[8px] border border-line bg-paper-2/40 px-3 py-2.5">
+        <div className="border-t border-line pt-3">
           <Kicker>{t("clips.detail.context")}</Kicker>
           {contexte.theme && <p className="m-0 text-[0.88rem] text-deep">{contexte.theme}</p>}
           {contexte.versets.map((v: any, i: number) => (
@@ -355,7 +355,7 @@ function Decision({ c, d, enCours: attente, agir, versPublication }: {
           ))}
           {contexte.avant.length > 0 && (
             <>
-              <p className="mt-2 mb-1 text-[0.72rem] font-semibold uppercase tracking-[0.08em] text-muted">
+              <p className="mt-2 mb-1 text-[0.82rem] font-semibold text-muted">
                 {t("clips.detail.before")}
               </p>
               {contexte.avant.map((a: any) => (
@@ -550,7 +550,7 @@ function AjoutSousTitre({ d, enCours, agir }: { d: any; enCours: EnCours; agir: 
   );
 
   return (
-    <div className="grid gap-1.5 rounded-[10px] border border-line bg-paper-2/60 p-2.5">
+    <div className="grid gap-1.5 border-t border-line pt-3">
       <p className="m-0 text-[0.8rem] font-semibold text-deep">{t("clips.detail.addTitle")}</p>
       <div className="grid grid-cols-2 gap-1.5">
         {instant(debut, setDebut, t("clips.detail.start"))}

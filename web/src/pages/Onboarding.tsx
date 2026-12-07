@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../api";
 import { liste } from "../format";
-import { Btn, Card, Field, Kicker, Title, inputClass } from "@sada/ui";
+import { Btn, Card, Field, Title, inputClass } from "@sada/ui";
 import { Apercu, CalcFields } from "../PrayerFields";
 import { calcDepuis, calcVersServeur, type Calc } from "../prayerForm";
 import { EtapeStudio, type Appareil } from "./OnboardingStudio";
@@ -99,7 +99,6 @@ export default function Onboarding() {
 
   const entree = (
     <Card>
-      <Kicker>{t("onboarding.inputKicker")}</Kicker>
       <Title>{t("onboarding.inputTitle")}</Title>
       {modes.length > 1 && <div className="mb-4 grid gap-2.5 sm:grid-cols-2">
         {modes.map((m) => (
@@ -134,7 +133,6 @@ export default function Onboarding() {
 
   const destinations = (
     <Card>
-      <Kicker>{t("onboarding.destKicker")}</Kicker>
       <Title>{t("onboarding.destTitle")}</Title>
       <p className="mt-0 mb-3 max-w-[80ch] text-[0.9rem] text-muted">{t("onboarding.destHint")}</p>
       {cibles.length === 0 && <p className="m-0 mb-3 text-[0.9rem] text-muted">{t("onboarding.destNone")}</p>}
@@ -166,7 +164,6 @@ export default function Onboarding() {
   const choixHoraires: ChoixHoraires[] = ["mawaqit", "compute", "later"];
   const prayer = (
     <Card>
-      <Kicker>{t("prayer.onb.kicker")}</Kicker>
       <Title>{t("prayer.onb.title")}</Title>
       <p className="mt-0 mb-3 max-w-[80ch] text-[0.9rem] text-muted">{t("prayer.onb.hint")}</p>
       <div role="radiogroup" aria-label={t("prayer.onb.title")} className="mb-4 grid gap-2.5 sm:grid-cols-3">
@@ -203,7 +200,6 @@ export default function Onboarding() {
 
   const fin = (
     <Card>
-      <Kicker>{t("onboarding.doneKicker")}</Kicker>
       <Title>{t("onboarding.doneTitle")}</Title>
       <p className="mt-0 mb-3 max-w-[80ch] text-[0.92rem]">{t("onboarding.doneBody")}</p>
       <p className="m-0 mb-4 font-mono text-[0.85rem] text-muted">

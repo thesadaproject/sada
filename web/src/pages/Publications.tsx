@@ -148,9 +148,9 @@ export default function Publications() {
         {!d ? <p className="text-muted">{t("common.loading")}</p> : d.connectors.length === 0 ? (
           <p className="text-muted">{t("common.empty")}</p>
         ) : (
-          <div className="grid gap-3">
+          <div className="divide-y divide-line">
             {d.connectors.map((c: any) => (
-              <div key={c.key} className="rounded-lg border border-line p-3">
+              <div key={c.key} className="py-3 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <span className="font-semibold">{c.label}</span>{" "}

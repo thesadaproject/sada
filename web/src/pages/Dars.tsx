@@ -406,8 +406,8 @@ function ImportVideo({ start, onAttached }: { start: { session: PendingReplay; n
       </div>
 
       {waiting.length > 0 && (
-        <fieldset role="radiogroup" className="m-0 grid gap-2 rounded-lg border border-line px-3.5 py-3">
-          <legend className="px-1 text-[0.9rem] font-semibold">{t("dars.attachTitle")}</legend>
+        <fieldset role="radiogroup" className="m-0 grid gap-2 border-0 border-t border-line p-0 pt-3.5">
+          <legend className="p-0 pb-1 text-[0.9rem] font-semibold">{t("dars.attachTitle")}</legend>
           <p className="m-0 text-[0.88rem] text-muted">{t("dars.attachHint")}</p>
           <label className="flex items-start gap-2 text-[0.92rem]">
             <input type="radio" name="replay" className="mt-1 size-4 accent-[var(--color-deep)]" disabled={envoi}

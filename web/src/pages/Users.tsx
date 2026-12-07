@@ -99,7 +99,7 @@ export default function Users() {
               <td className={`${tdClass} text-muted`}>{u.username}</td>
               <td className={tdClass}>{d.roles[u.role] ?? u.role}</td>
               <td className={`${tdClass} text-muted`}>{u.custom ? t("users.customCount", { count: u.permissions.length }) : t("users.fromRole")}</td>
-              <td className={tdClass}>{u.active ? "✓" : "—"}</td>
+              <td className={`${tdClass} text-muted`}>{u.active ? "" : t("users.disabled")}</td>
               <td className={`${tdClass} text-muted`}>{u.last_login_at ?? "—"}</td>
             </tr>
           ))}
