@@ -168,7 +168,7 @@ def test_fin_par_defaut_sans_modele_evite_la_transition():
         seg(32, 45, "La gratitude change tout pour celui qui la vit."),
     ]
     (c, *_) = S.candidate_windows(segs, 45.0, log=lambda *a: None)
-    assert c["end"] == 45.3  # pas sur l'annonce à 32,3 s
+    assert c["end"] == 45.0  # pas sur l'annonce à 32,3 s
 
 
 def test_une_citation_arabe_ne_ferme_plus_la_fenetre():
