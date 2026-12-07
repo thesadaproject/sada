@@ -204,6 +204,7 @@
   "semantic index: {n} segment(s) embedded in {s} s": "index sémantique : {n} segment(s) vectorisé(s) en {s} s",
   "sermon {id}: {n} segment(s) indexed": "sermon {id} : {n} segment(s) indexé(s)",
   "{run} {session}: search index failed: {error}": "{run} {session} : échec de l'index de recherche : {error}",
+  "{run} {session}: folder shared with another mosque, not imported": "{run} {session} : dossier partagé avec une autre mosquée, non importé",
   "{n} sermon(s) indexed, {up} already up to date, {pending} segment(s) without semantic vector": "{n} sermon(s) indexé(s), {up} déjà à jour, {pending} segment(s) sans vecteur sémantique",
   "Delay after isha: from {min} to {max} minutes.": "Début après l'isha : de {min} à {max} minutes.",
   "Filming the prayer needs an explicit confirmation: tick the box, the mosque is responsible for it.": "Filmer la prière demande une confirmation explicite : cochez la case, la mosquée en porte la responsabilité.",

@@ -98,7 +98,14 @@ def mosque_dirs(m: dict) -> dict:
         root = roots.get(key)
         if root:
             return Path(root) / slug if slug else Path(root)
-        return Path(m[column]) if m.get(column) else default
+        if m.get(column):
+            return Path(m[column])
+        # Pipeline outputs are named <run>/session<n>: two mosques on the program's folder would write
+        # the same dars into the same place. Only the original mosque (id 1, single-mosque mode) keeps
+        # the shared folder; every other one gets its own sub-folder.
+        if key == "output" and slug and (auth.hosted() or m.get("id") != 1):
+            return default / slug
+        return default
 
     return {
         "state": pick("state", "state_dir", paths.STATE),
