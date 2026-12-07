@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.0-alpha.48](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.47...sada-v0.1.0-alpha.48) (2026-12-07)
+
+
+### Bug Fixes
+
+* **ci:** approve the held CI run of the release PR ([#183](https://github.com/thesadaproject/sada/issues/183)) ([22a8251](https://github.com/thesadaproject/sada/commit/22a82513b124407a116261b4156ba355adfca400))
+* **ci:** drop the manual CI dispatch on release PRs ([#181](https://github.com/thesadaproject/sada/issues/181)) ([5e09e63](https://github.com/thesadaproject/sada/commit/5e09e63c1f6d5f8ca50c67e1711cb61dcf705752))
+
 ## [0.1.0-alpha.47](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.46...sada-v0.1.0-alpha.47) (2026-12-07)
 
 
