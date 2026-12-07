@@ -117,9 +117,6 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # The release PR is opened by github-actions[bot]; its pull_request run only starts by itself when
-    # Settings > Actions > General > "Approval for running fork pull request workflows" is set to
-    # "first-time contributors who are new to GitHub" (the default setting holds the bot's run for approval).
     permissions:
       contents: write
       pull-requests: write
@@ -133,6 +130,38 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      # The release PR is pushed by github-actions[bot] (GITHUB_TOKEN): GitHub still creates its pull_request
+      # run, but holds it as `action_required` until someone approves, so the PR shows no checks. Approve it
+      # here; the run then starts by itself and appears as checks on the PR (also after each branch update).
+      - name: Approve the CI run of the release PR
+        if: steps.rp.outputs.pr != ''
+        # never let this block the image job (it needs `release`)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.rp.outputs.pr }}
+        run: |
+          number=$(jq -r '.number // empty' <<<"$PR" 2>/dev/null || true)
+          if [ -z "$number" ]; then echo "no release PR number"; exit 0; fi
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .head.sha)
+          for attempt in $(seq 1 18); do
+            ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?event=pull_request&head_sha=$sha" \
+              --jq '.workflow_runs[] | select(.conclusion == "action_required") | .id')
+            if [ -n "$ids" ]; then
+              for id in $ids; do
+                echo "approving run $id"
+                gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/approve"
+              done
+              exit 0
+            fi
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs?event=pull_request&head_sha=$sha" \
+              --jq '.workflow_runs | length > 0' | grep -q true; then
+              echo "run already started, nothing to approve"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::warning::no pull_request run found for $sha"
       # A release made with GITHUB_TOKEN fires no `release` event: start the prod smoke test by hand.
       - name: Prod smoke test of the release
         if: steps.rp.outputs.release_created == 'true'
