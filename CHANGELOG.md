@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.0-alpha.46](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.45...sada-v0.1.0-alpha.46) (2026-12-07)
+
+
+### Bug Fixes
+
+* **clips:** plusieurs fins candidates par extrait, le modèle choisit la fin du point ([#176](https://github.com/thesadaproject/sada/issues/176)) ([9e577f3](https://github.com/thesadaproject/sada/commit/9e577f3ac81b2cfc9b6e87a621361fd53d8c43ef))
+* **import:** un dossier de sortie par mosquée, plus d'écrasement entre mosquées ([#177](https://github.com/thesadaproject/sada/issues/177)) ([c395c70](https://github.com/thesadaproject/sada/commit/c395c70287b636739d938edd8a330771b73cc70e))
+
 ## [0.1.0-alpha.45](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.44...sada-v0.1.0-alpha.45) (2026-12-06)
 
 
