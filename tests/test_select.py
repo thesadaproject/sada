@@ -15,9 +15,10 @@ def _khutba_propre(n=12):
 def test_candidats_fenetres_propres_non_chevauchantes():
     segs = _khutba_propre(12)
     wins = S.candidate_windows(segs, 96.0, log=lambda *a: None)
-    assert [w["start"] for w in wins] == [0.0, 32.0, 64.0], wins
+    assert [w["start"] for w in wins] == [0.0, 48.0], wins
     for w in wins:
         assert 30.0 <= w["end"] - w["start"] <= 75.0, w
+        assert len(w["ends"]) >= 2, w  # plusieurs fins candidates
         assert S.clean_window_text(segs, w["start"], w["end"]).rstrip().endswith(".")
     # pas de chevauchement, ordre chronologique
     for a, b in zip(wins, wins[1:], strict=False):
@@ -57,11 +58,12 @@ def test_nettoyage_phonetique_et_mot_isole():
 
 def test_parsing_des_notes_robuste():
     d = {"extraits": [{"note": "7", "titre": "ok"}, {"note": 9, "titre": "autre"}, {"titre": "sans note"}]}
-    assert S._parse_scores(d) == [(7.0, "ok"), (9.0, "autre"), None]
+    assert S._parse_scores(d) == [(7.0, "ok", None), (9.0, "autre", None), None]
+    assert S._parse_scores({"extraits": [{"note": 6, "titre": "t", "fin": "3"}]}) == [(6.0, "t", 3)]
     assert S._parse_scores({"extraits": "pas une liste"}) is None
     assert S._parse_scores({"autre": []}) is None
     # bornes 0..10
-    assert S._parse_scores({"extraits": [{"note": 15}, {"note": -3}]}) == [(10.0, ""), (0.0, "")]
+    assert S._parse_scores({"extraits": [{"note": 15}, {"note": -3}]}) == [(10.0, "", None), (0.0, "", None)]
 
 
 def test_selection_espacee_sans_chevauchement():
@@ -96,3 +98,91 @@ def test_repli_sans_modele(monkeypatch):
         S.candidate_windows(segs, 160.0, log=lambda *a: None), segs, use_llm=True, log=lambda *a: None
     )
     assert scored2 and all(w["method"] == "heuristique" for w in scored2)
+
+
+# --- fin du point : plusieurs fins, suite montrée au modèle, transitions, citations arabes ---
+
+
+def _clip65():
+    """Reproduit le clip 65 : le point de l'imam court sur 32 s puis s'achève ; l'ancienne règle fermait
+    à la première fin de phrase après 30 s, au milieu du développement."""
+    return [
+        seg(0, 12, "Le Prophète nous apprend que la patience est une lumière."),
+        seg(12, 22, "Elle éclaire le croyant dans l'épreuve."),
+        seg(22, 32, "Quand tout s'effondre, elle le tient debout."),
+        seg(32, 42, "C'est pourquoi celui qui patiente ne perd jamais."),
+        seg(42, 50, "Voilà le point : la patience est une récompense."),
+        seg(50, 60, "Le deuxième point est la gratitude."),
+        seg(60, 70, "La gratitude ouvre les portes de la baraka."),
+    ]
+
+
+def test_clip65_la_fin_n_est_plus_coupee_a_32_s():
+    segs = _clip65()
+    (c, *_) = S.candidate_windows(segs, 70.0, log=lambda *a: None)
+    assert c["start"] == 0.0
+    assert c["end"] == 50.3  # sans modèle non plus : plus de coupe à 32 s, en plein développement
+    ends = [e["end"] for e in c["ends"]]
+    assert 32.3 in ends and 50.3 in ends  # plusieurs fins candidates
+    assert c["ends"][ends.index(60.3)]["transition"] is True  # « Le deuxième point est… »
+    # le modèle voit la suite et choisit la fin du point (50,3 s), pas la première phrase après 30 s
+    text = S.prompt_text(c, segs)
+    assert "[FIN 4]" in text and "[FIN 5 — annonce" in text
+    assert "La gratitude ouvre" in text  # texte qui suit la dernière fin possible
+
+
+def test_le_modele_choisit_la_fin_du_point(monkeypatch):
+    segs = _clip65()
+    (c, *_) = S.candidate_windows(segs, 70.0, log=lambda *a: None)
+    ends = [e["end"] for e in c["ends"]]
+    vus = []
+
+    def faux(prompt, timeout, log):
+        vus.append(prompt)
+        return {"extraits": [{"note": 8, "titre": "La patience", "fin": ends.index(50.3) + 1}]}
+
+    monkeypatch.setattr(S.llm, "ask_json", faux)
+    (r,) = S.score_candidates([c], segs, use_llm=True, log=lambda *a: None)
+    assert r["end"] == 50.3 and r["note"] == 8.0
+    assert "[FIN" in vus[0] and "fin" in vus[0]
+
+
+def test_fin_sur_transition_remplacee_ou_penalisee():
+    segs = _clip65()
+    (c, *_) = S.candidate_windows(segs, 70.0, log=lambda *a: None)
+    ends = [e["end"] for e in c["ends"]]
+    c["note"] = 8.0
+    S.apply_end(c, ends.index(60.3) + 1)  # fin sur l'annonce : repli sur la fin propre la plus proche
+    assert c["end"] != 60.3 and c["note"] == 8.0
+    toutes = {"start": 0.0, "end": 40.0, "note": 8.0, "ends": [{"end": 40.0, "transition": True}]}
+    S.apply_end(toutes, 1)
+    assert toutes["note"] == 8.0 - S.TRANSITION_PENALTY
+    S.apply_end(toutes, 99)  # numéro invalide : la fin par défaut reste
+    assert toutes["end"] == 40.0
+
+
+def test_fin_par_defaut_sans_modele_evite_la_transition():
+    segs = [
+        seg(0, 20, "Voici une idée claire qui se développe longuement."),
+        seg(20, 32, "Le deuxième point est la gratitude."),
+        seg(32, 45, "La gratitude change tout pour celui qui la vit."),
+    ]
+    (c, *_) = S.candidate_windows(segs, 45.0, log=lambda *a: None)
+    assert c["end"] == 45.3  # pas sur l'annonce à 32,3 s
+
+
+def test_une_citation_arabe_ne_ferme_plus_la_fenetre():
+    segs = [
+        seg(0, 14, "Allah dit dans son livre, et voici ce qu'il nous enseigne:"),
+        seg(14, 24, "Il nous rappelle l'essentiel de ce verset."),
+        seg(24, 34, "Écoutez bien cette parole."),
+        seg(34, 42, "إِنَّ مَعَ الْعُسْرِ يُسْرًا"),
+        seg(42, 56, "Avec la difficulté vient la facilité, c'est la promesse d'Allah."),
+    ]
+    (c, *_) = S.candidate_windows(segs, 56.0, log=lambda *a: None)
+    # avant : fermeture à 34,3 s juste avant l'arabe ; maintenant la fin est après la traduction
+    assert c["end"] == 56.0
+    avant = next(e for e in c["ends"] if e["end"] == 34.3)
+    assert avant["before_arabic"] is True  # fin possible mais signalée, jamais retenue par défaut
+    text = S.prompt_text(c, segs)
+    assert S.ARABIC_MARK in text and "Avec la difficulté" in text
