@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.47](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.46...sada-v0.1.0-alpha.47) (2026-12-07)
+
+
+### Bug Fixes
+
+* **web:** remove UI smells ([#179](https://github.com/thesadaproject/sada/issues/179)) ([8137939](https://github.com/thesadaproject/sada/commit/813793926bfa30b81cca4baeb317ccdf66450a66))
+
 ## [0.1.0-alpha.46](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.45...sada-v0.1.0-alpha.46) (2026-12-07)
 
 
