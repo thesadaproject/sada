@@ -166,7 +166,7 @@ export default function PrayerSettings({ d, onSaved }: { d: any; onSaved: () => 
     <div className="grid gap-3.5">
       <CalcFields calc={calc} setCalc={(c) => { setCalc(c); setMsg(null); }} />
       <Apercu calc={calc} jours={2} />
-      <div className="grid gap-2 rounded-[9px] border border-line bg-paper-2 p-3">
+      <div className="grid gap-2 border-t border-line pt-3.5">
         <p className="m-0 text-[0.9rem] font-semibold">{t("prayer.deduceTitle")}</p>
         <p className="m-0 text-[0.82rem] text-muted">{t("prayer.deduceHelp")}</p>
         <div className="grid grid-cols-[1fr_auto] gap-2">

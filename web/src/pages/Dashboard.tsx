@@ -279,10 +279,8 @@ function Aujourdhui({ live: v, peutRegie }: { live: Live; peutRegie: boolean }) 
       <Etoile />
       <div className="relative grid gap-6 p-6 min-[900px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] min-[900px]:p-7">
         <div className="flex min-w-0 flex-col">
-          <p className="m-0 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-leaf">
-            {t("dashboard.today")} · <span className="normal-case tracking-normal">{aujourdhui}</span>
-          </p>
-          <h1 className="m-0 mt-3 flex items-center gap-3 font-serif text-[2.35rem] font-normal leading-[1.05] text-white">
+          <p className="m-0 text-[0.88rem] font-medium capitalize text-leaf">{aujourdhui}</p>
+          <h1 className="m-0 mt-2.5 flex items-center gap-3 font-serif text-[2.35rem] font-normal leading-[1.05] text-white">
             <span className="relative inline-flex size-3 shrink-0">
               {antenne && <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#e0594f] opacity-60" />}
               <span className={`relative inline-flex size-3 rounded-full ${pastille}`} />
@@ -335,10 +333,10 @@ function Programme({ jour, horloge, prochaine }: { jour: Seance[]; horloge?: str
   const suivante = jour.find((s) => s.status === "pending");
   return (
     <div className="rounded-xl bg-white/[0.04] p-4 ring-1 ring-white/10 min-[900px]:p-5">
-      <p className="m-0 mb-3 flex items-baseline justify-between gap-3 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-night-muted">
+      <h2 className="m-0 mb-3 flex items-baseline justify-between gap-3 text-[0.92rem] font-semibold text-night-ink">
         {t("dashboard.programme")}
-        {horloge && <span className="normal-case tracking-normal tabular-nums" title={t("regie.clock")}>{hm(horloge)}</span>}
-      </p>
+        {horloge && <span className="text-[0.85rem] font-normal text-night-muted tabular-nums" title={t("regie.clock")}>{hm(horloge)}</span>}
+      </h2>
       {jour.length === 0 ? (
         <p className="m-0 text-[0.95rem] text-night-muted">{t("dashboard.noSessionToday")}</p>
       ) : (

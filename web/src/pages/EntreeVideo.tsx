@@ -45,11 +45,10 @@ export function EntreeVideo({ entree, setEntree, onEdit, onKeyRevoked }: {
 
   return (
     <div className="border-t border-line pt-3.5">
-      <p className="m-0 mb-2 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-green">{t("settings.inputKicker")}</p>
       {/* A hosted platform offers the Sada Studio alone: no tabs when there is nothing to choose. */}
       {(entree.modes ?? ["push"]).length > 1 && <Tabs items={[{ cle: "push", label: t("settings.studioTab") },
                     { cle: "camera", label: t("onboarding.cameraTitle") }]}
-        base="reglages-entree" label={t("settings.inputKicker")}
+        base="reglages-entree" label={t("onboarding.step_entree")}
         valeur={entree.mode}
         onChange={(m) => { setEntree((e) => ({ ...e, mode: m === "push" ? "push" : "camera" })); setEssai(null); onEdit?.(); }} />}
       <div className="mt-3 grid gap-1.5"
