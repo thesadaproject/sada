@@ -13,7 +13,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from .. import runs, session_media
 from ..events import kind_label
@@ -103,6 +103,14 @@ def import_run(conn, mosque: dict, run_id: str, extract_video: bool = True, log=
             continue
         s = recs.get(idx, {})
         if not runs.produces_content(s):
+            res["skipped"].append(sdir.name)
+            continue
+        # Same output folder already held by another mosque: importing would let the two overwrite each
+        # other (files, search index). Leave it alone and say so.
+        if conn.scalar(
+            select(Khutba.id).where(Khutba.output_dir == str(sdir), Khutba.mosque_id != mosque["id"]).limit(1)
+        ):
+            log(_("{run} {session}: folder shared with another mosque, not imported", run=run_id, session=sdir.name))
             res["skipped"].append(sdir.name)
             continue
         # the recording(s) as the pipeline read them: one assembled file when the session spans several

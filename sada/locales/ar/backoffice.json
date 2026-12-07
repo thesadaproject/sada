@@ -204,6 +204,7 @@
   "semantic index: {n} segment(s) embedded in {s} s": "الفهرس الدلالي: {n} مقطع(ًا) تمت معالجته في {s} ث",
   "sermon {id}: {n} segment(s) indexed": "الخطبة {id}: {n} مقطع(ًا) مفهرس",
   "{run} {session}: search index failed: {error}": "{run} {session}: فشلت فهرسة البحث: {error}",
+  "{run} {session}: folder shared with another mosque, not imported": "{run} {session}: المجلد مشترك مع مسجد آخر، لم يُستورد",
   "{n} sermon(s) indexed, {up} already up to date, {pending} segment(s) without semantic vector": "{n} خطبة مفهرسة، {up} محدّثة مسبقًا، {pending} مقطع(ًا) بلا متجه دلالي",
   "Delay after isha: from {min} to {max} minutes.": "بداية بعد العشاء: من {min} إلى {max} دقيقة.",
   "Filming the prayer needs an explicit confirmation: tick the box, the mosque is responsible for it.": "تصوير الصلاة يتطلب تأكيدا صريحا: ضع علامة في الخانة، والمسجد يتحمل المسؤولية.",
