@@ -3,13 +3,16 @@ le code retient les N meilleurs.
 
 Conception (décision 11/2026, remplace « un appel modèle pour tout le transcript qui rend des bornes ») :
 
-1. Candidats générés par le code : fenêtres de 30 à 75 s glissant sur toute la séance, ouvertes sur
-   un début de phrase propre (jamais « et / donc / parce que / mais », jamais en pleine phrase) et
-   fermées sur une ponctuation forte, sans se terminer dans une récitation arabe. Filtres : français
+1. Candidats générés par le code : fenêtres glissant sur toute la séance, ouvertes sur un début de
+   phrase propre (jamais « et / donc / parce que / mais », jamais en pleine phrase). Chaque candidat
+   porte PLUSIEURS fins possibles (toute ponctuation forte entre 15 et 120 s), dont celles qui
+   annoncent seulement le point suivant sont repérées comme transitions. Une citation arabe ne
+   ferme plus la fenêtre : le propos continue après elle. Filtres : français
    lisible (l'arabe phonétique est pénalisé via drop_translit_runs, les boucles via is_loop, les
    segments vides ou trop courts écartés). Dédoublonnage des chevauchements. Visée : 20 à 40 candidats.
 2. Notation par le modèle : UN petit prompt par lot de 5 candidats au maximum, texte nettoyé du
-   candidat seul (lignes arabes et suites phonétiques retirées), grille simple (autonome, idée forte
+   candidat (lignes arabes remplacées par un repère, suites phonétiques retirées) suivi du texte qui
+   vient APRÈS lui ; le modèle choisit aussi la fin du point parmi les fins repérées, grille simple (autonome, idée forte
    ou récit avec une chute, émotion ou utilité, propreté), réponse JSON minuscule. Sortie malformée :
    repli sur la note heuristique.
 3. Sélection finale par le code : les N meilleures notes, espacement minimal sur la durée, sans
@@ -31,8 +34,12 @@ from . import clips as clipmod
 from . import llm
 from .repair import is_loop
 
-CAND_MIN, CAND_MAX = 30.0, 75.0
-CAND_MAX_HARD = 90.0  # tolérance pour finir la phrase en cours (on ne coupe jamais un mot)
+CAND_MIN, CAND_MAX = 30.0, 75.0  # durée visée pour la fin par défaut (sans modèle)
+END_MIN, END_MAX = 15.0, 120.0  # bornes des fins candidates d'un extrait
+TRANSITION_PENALTY = 3.0  # retrait de note si toutes les fins possibles sont des annonces
+TARGET = 50.0  # durée cible d'un extrait
+MAX_ENDS = 12  # fins proposées au modèle par candidat
+FOLLOW_WORDS = 60  # mots de la suite montrés au modèle après la dernière fin possible
 MAX_CANDIDATES = 40
 BATCH = 5
 MIN_SEP = 45.0  # espacement minimal entre deux extraits retenus (secondes)
@@ -46,6 +53,17 @@ END_PUNCT = (".", "!", "?", "؟", "»", "…")
 CONNECTORS = frozenset(
     "et donc parce mais puis car or alors ensuite enfin bref voilà puisque lorsque quand comme sinon "
     "soit sauf cependant pourtant néanmoins aussi ou".split()
+)
+
+# Phrase qui annonce seulement le point suivant : un extrait ne doit pas finir dessus.
+TRANSITION = re.compile(
+    r"\b(?:premi[èe]re?|deuxi[èe]me|second[e]?|troisi[èe]me|quatri[èe]me|cinqui[èe]me|dernier|derni[èe]re|"
+    r"prochain[e]?|suivant[e]?|autre)\s+(?:point|chose|conseil|rappel|raison|[ée]l[ée]ment|principe|partie|"
+    r"leçon|le[çc]on|aspect|th[èe]me|sujet)\b"
+    r"|\b(?:passons|venons|abordons|arrivons|j'en viens|nous en venons|en viens)\b"
+    r"|\b(?:premi[èe]rement|deuxi[èe]mement|troisi[èe]mement|en second lieu|en deuxi[èe]me lieu|"
+    r"pour commencer|pour finir|ensuite)\b",
+    re.IGNORECASE,
 )
 
 _WORD = re.compile(r"[a-zàâçéèêëîïôûùüœ'’-]+")
@@ -136,29 +154,69 @@ def _anchor_indexes(segments: list[dict]) -> list[int]:
     return idxs
 
 
-def _window_from(segments: list[dict], i: int, speech_end: float) -> tuple[float, float] | None:
-    """Fenêtre [a, b] ouverte sur le segment i, fermée sur la première phrase française terminée
-    à 30 s ou plus. On coupe aussi juste avant une récitation arabe (jamais en pleine récitation,
-    même si la phrase française se termine par une virgule)."""
+def is_transition(text: str) -> bool:
+    """La phrase annonce le point suivant (« le deuxième point est… », « passons à… ») au lieu de le traiter."""
+    sents = re.split(r"(?<=[.!?…»])\s+", (text or "").strip())
+    last = sents[-1] if sents else ""
+    return bool(TRANSITION.search(last))
+
+
+def _is_ar(seg: dict) -> bool:
+    return is_arabic((seg.get("text") or "").strip())
+
+
+def _end_options(segments: list[dict], i: int, speech_end: float) -> list[dict]:
+    """Fins possibles d'un extrait ouvert sur le segment i : chaque segment français terminé par une
+    ponctuation forte entre END_MIN et END_MAX secondes. Une citation arabe ne ferme PAS la fenêtre
+    (le propos se poursuit après elle) ; une fin juste avant une citation est signalée, pas retenue seule."""
     a = segments[i]["start"]
+    out = []
     for j in range(i, len(segments)):
         s = segments[j]
         if s["start"] > speech_end:
             break
         t = (s.get("text") or "").strip()
-        if is_arabic(t):
+        if _is_ar(s):
             continue
         dur = s["end"] - a
-        if dur < CAND_MIN:
+        if dur > END_MAX:
+            break
+        if dur < END_MIN or not _ends_strong(t):
             continue
-        if dur > CAND_MAX_HARD:
-            return None
-        if _ends_strong(t):
-            return a, min(s["end"] + 0.3, speech_end)
         nxt = segments[j + 1] if j + 1 < len(segments) else None
-        if nxt is not None and is_arabic((nxt.get("text") or "").strip()):
-            return a, min(s["end"] + 0.3, speech_end)
-    return None
+        out.append(
+            {
+                "end": round(min(s["end"] + 0.3, speech_end), 2),
+                "transition": is_transition(t),
+                "before_arabic": nxt is not None and _is_ar(nxt),
+            }
+        )
+    return out
+
+
+def _default_end(ends: list[dict], a: float) -> dict | None:
+    """Fin sans modèle : parmi les fins propres (ni transition, ni juste avant une citation) d'au moins
+    CAND_MIN s, celle dont la durée est la plus proche de la cible (50 s) ; à défaut la plus longue fin
+    propre, puis la moins mauvaise. On ne s'arrête plus à la première fin de phrase après 30 s."""
+    if not ends:
+        return None
+    clean = [e for e in ends if not e["transition"] and not e["before_arabic"]]
+    pool = clean or [e for e in ends if not e["transition"]] or ends
+    long_enough = [e for e in pool if e["end"] - a >= CAND_MIN]
+    if long_enough:
+        return min(long_enough, key=lambda e: abs(e["end"] - a - TARGET))
+    return pool[-1]
+
+
+def _window_from(segments: list[dict], i: int, speech_end: float) -> dict | None:
+    """Candidat ouvert sur le segment i avec toutes ses fins possibles, ou None s'il n'en a aucune."""
+    a = segments[i]["start"]
+    ends = _end_options(segments, i, speech_end)
+    if not ends:
+        return None
+    ends = ends[:MAX_ENDS]
+    d = _default_end(ends, a)
+    return {"start": a, "end": d["end"], "ends": ends}
 
 
 def _french_words(segments: list[dict], a: float, b: float) -> list[str]:
@@ -216,7 +274,7 @@ def heuristic_note(cand: dict, segments: list[dict]) -> float:
 
 
 def candidate_windows(segments: list[dict], duration: float, log=print) -> list[dict]:
-    """Fenêtres candidates (30-75 s), dédoublonnées, 20 à 40, note heuristique calculée."""
+    """Fenêtres candidates (fins de 15 à 120 s, fin par défaut ≥ 30 s), dédoublonnées, 20 à 40, note heuristique."""
     if not segments:
         return []
     speech_end = min(duration, segments[-1]["end"] + 0.8)
@@ -228,8 +286,9 @@ def candidate_windows(segments: list[dict], duration: float, log=print) -> list[
             wins.append(
                 {
                     "kind": "extrait",
-                    "start": round(w[0], 2),
-                    "end": round(w[1], 2),
+                    "start": round(w["start"], 2),
+                    "end": round(w["end"], 2),
+                    "ends": w["ends"],
                     "note": 0.0,
                     "titre": "",
                     "method": "",
@@ -258,6 +317,41 @@ def candidate_windows(segments: list[dict], duration: float, log=print) -> list[
     return dedup
 
 
+ARABIC_MARK = "[citation en arabe]"
+
+
+def prompt_text(cand: dict, segments: list[dict]) -> str:
+    """Texte vu par le modèle : le français du candidat jusqu'à sa dernière fin possible, repères
+    « [FIN n] » après chaque fin candidate (« annonce » pour une transition), puis la SUITE hors extrait."""
+    ends = cand.get("ends") or [{"end": cand["end"], "transition": False}]
+    a, last = cand["start"], max(e["end"] for e in ends)
+    marks = {}
+    for n, e in enumerate(ends, 1):
+        marks[e["end"]] = f"[FIN {n}{' — annonce du point suivant' if e.get('transition') else ''}]"
+    parts: list[str] = []
+    after: list[str] = []
+    pending = sorted(marks)
+    for s in segments:
+        if s["end"] <= a:
+            continue
+        if s["start"] >= last:
+            if len(after) < FOLLOW_WORDS:
+                t = ARABIC_MARK if _is_ar(s) else clean_fr_text(s.get("text") or "")
+                if t:
+                    after.extend(t.split() if t != ARABIC_MARK else [t])
+            else:
+                break
+            continue
+        t = ARABIC_MARK if _is_ar(s) else clean_fr_text(s.get("text") or "")
+        if t and not (parts and parts[-1] == ARABIC_MARK and t == ARABIC_MARK):
+            parts.append(t)
+        while pending and s["end"] + 0.3 >= pending[0] - 0.01:
+            parts.append(marks[pending.pop(0)])
+    text = " ".join(parts)
+    follow = " ".join(after[:FOLLOW_WORDS])
+    return text + (f"\nSUITE (hors extrait) : {follow}" if follow else "")
+
+
 def _score_prompt(texts: list[str]) -> str:
     blocks = "\n\n".join(f"EXTRAIT {k} :\n{t}" for k, t in enumerate(texts, 1))
     return (
@@ -267,21 +361,27 @@ def _score_prompt(texts: list[str]) -> str:
         " - idée forte, ou récit qui va au bout avec une chute ;\n"
         " - émotion ou utilité pratique pour l'auditeur ;\n"
         " - propreté : pas de charabia, pas de suite de mots sans sens.\n"
+        "Le texte de chaque extrait porte des repères [FIN n] : ce sont les fins possibles. Choisis la fin où le point\n"
+        "de l'imam est abouti (idée terminée, conclusion ou chute donnée), jamais au milieu d'un développement, jamais\n"
+        "sur une phrase qui annonce seulement le point suivant, et jamais juste avant une citation arabe qui le\n"
+        "complète. Le passage SUITE montre ce qui vient après : aide-toi-en pour savoir si le point continue.\n"
+        "Note l'extrait tel qu'il s'arrête à la fin choisie.\n"
         "Note de 0 à 10 en étalant tes notes (la moyenne de la fournée doit être autour de 5) :\n"
         "  8-10 : récit mémorable ou idée forte avec une chute, émotion, utile ;\n"
         "  5-7 : correct et propre mais sans relief ;\n"
         "  <5 : confus, générique, répétitif ou charabia.\n"
         "Donne aussi un titre court (5 mots au plus) pour chaque extrait.\n"
-        'Réponds UNIQUEMENT un objet JSON : {"extraits": [{"note": 7, "titre": "..."}, ...]}, '
+        'Réponds UNIQUEMENT un objet JSON : {"extraits": [{"note": 7, "titre": "...", "fin": 2}, ...]}, '
         "un objet par extrait, dans le même ordre.\n\n" + blocks
     )
 
 
-def _parse_scores(d: dict) -> list[tuple[float, str] | None] | None:
+def _parse_scores(d: dict) -> list[tuple[float, str, int | None] | None] | None:
+    """(note, titre, numéro de la fin choisie ou None) par extrait ; None si la note manque."""
     items = d.get("extraits") if isinstance(d, dict) else None
     if not isinstance(items, list):
         return None
-    out: list[tuple[float, str] | None] = []
+    out: list[tuple[float, str, int | None] | None] = []
     for e in items:
         if not isinstance(e, dict):
             out.append(None)
@@ -295,11 +395,31 @@ def _parse_scores(d: dict) -> list[tuple[float, str] | None] | None:
         except (TypeError, ValueError):
             out.append(None)
             continue
-        out.append((max(0.0, min(10.0, note)), str(e.get("titre") or "").strip()[:80]))
+        try:
+            fin = int(e.get("fin"))
+        except (TypeError, ValueError):
+            fin = None
+        out.append((max(0.0, min(10.0, note)), str(e.get("titre") or "").strip()[:80], fin))
     return out
 
 
-def _score_batch(texts: list[str], log) -> list[tuple[float, str] | None] | None:
+def apply_end(cand: dict, fin: int | None) -> None:
+    """Fixe la fin du candidat sur la fin choisie par le modèle. Une fin invalide garde la fin par défaut ;
+    une fin sur transition est remplacée par la fin propre la plus proche, sinon la note est pénalisée."""
+    ends = cand.get("ends") or []
+    if not (isinstance(fin, int) and 1 <= fin <= len(ends)):
+        return
+    e = ends[fin - 1]
+    if e.get("transition"):
+        clean = [x for x in ends if not x.get("transition")]
+        if clean:
+            e = min(clean, key=lambda x: abs(x["end"] - e["end"]))
+        else:
+            cand["note"] = max(0.0, cand["note"] - TRANSITION_PENALTY)
+    cand["end"] = e["end"]
+
+
+def _score_batch(texts: list[str], log) -> list[tuple[float, str, int | None] | None] | None:
     d = llm.ask_json(_score_prompt(texts), SCORE_TIMEOUT, log)
     return _parse_scores(d) if d else None
 
@@ -315,7 +435,7 @@ def score_candidates(cands: list[dict], segments: list[dict], use_llm: bool = Tr
             c["method"] = "heuristique"
         return cands
     batches = [cands[i : i + BATCH] for i in range(0, len(cands), BATCH)]
-    texts = [[clean_window_text(segments, c["start"], c["end"]) for c in b] for b in batches]
+    texts = [[prompt_text(c, segments) for c in b] for b in batches]
 
     def run(batch_texts):
         try:
@@ -336,7 +456,8 @@ def score_candidates(cands: list[dict], segments: list[dict], use_llm: bool = Tr
         parsed = res if isinstance(res, list) else [None] * len(batch_cands)
         for c, _t, pr in zip(batch_cands, batch_texts, parsed, strict=False):
             if pr is not None:
-                c["note"], c["titre"] = pr
+                c["note"], c["titre"] = pr[0], pr[1]
+                apply_end(c, pr[2])
                 c["method"] = llm.settings().label()
                 scored += 1
             else:
@@ -366,6 +487,7 @@ def pick_clips(scored: list[dict], n: int, min_sep: float = MIN_SEP) -> list[dic
         chosen.append(c)
     chosen.sort(key=lambda c: c["start"])
     for c in chosen:
+        c.pop("ends", None)
         c["why"] = c.get("titre") or f"extrait noté {c['note']:.0f}/10"
     return chosen
 
