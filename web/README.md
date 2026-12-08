@@ -29,4 +29,4 @@ Le back-office se lance en parallèle : `python -m sada.backoffice --db <base> s
 
 Les gabarits Jinja ont été retirés : ce front est la seule interface du back-office, servi à la racine.
 Le serveur ne produit plus que du JSON (`/api/v1`), les médias et le logo ; les écrans sont décrits ici,
-une seule fois. `web/dist` est versionné pour que le back-office serve le front sans étape de build.
+une seule fois. `web/dist` est ignoré par git : lancer `npm run build` avant de servir le front depuis le back-office ou d'exécuter `pytest`.

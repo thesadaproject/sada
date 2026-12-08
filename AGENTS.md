@@ -70,7 +70,7 @@ Avant un push sur `main`, lancer la suite complète, jamais un `-k` filtré. Tes
 
 ## Pièges connus
 
-- Pytest exige `web/dist` construit (`test_routes`) ; `npm run build` en parallèle vide `web/dist` et fait échouer les tests SPA (« index.html does not exist »). `web/dist` est ignoré par git (le `web/README.md` le dit encore versionné : c'est périmé).
+- Pytest exige `web/dist` construit (`test_routes`) ; `npm run build` en parallèle vide `web/dist` et fait échouer les tests SPA (« index.html does not exist »). `web/dist` est ignoré par git.
 - Un nouveau champ ou une nouvelle table dans `models.py` exige sa migration Alembic (`sada/backoffice/AGENTS.md`) ; un test compare modèles et migrations.
 - `Invalid` renvoie 422, pas 400.
 - Un serveur lancé avant l'ajout d'une route répond 404 : le relancer. Tuer l'ancien processus par PID, pas par `pkill -f` (le motif peut viser le shell lui-même).
