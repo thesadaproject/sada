@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.49](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.48...sada-v0.1.0-alpha.49) (2026-12-09)
+
+
+### Features
+
+* **screen:** Sada Screen receivers for the mosque's TVs ([#185](https://github.com/thesadaproject/sada/issues/185)) ([ca9f1c5](https://github.com/thesadaproject/sada/commit/ca9f1c5eb8e8a08ce9e543a6a024b2c761cc46e9))
+
 ## [0.1.0-alpha.48](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.47...sada-v0.1.0-alpha.48) (2026-12-07)
 
 
