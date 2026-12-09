@@ -110,6 +110,14 @@ async def whep_offer(path: str, sdp: bytes) -> tuple[int, bytes, str | None]:
     return r.status_code, r.content, session
 
 
+async def whep_patch(path: str, session: str, body: bytes, ctype: str) -> int:
+    """Forwards a trickle-ICE fragment of a WHEP session (RFC 9725 PATCH): the relay's status."""
+    r = await _send(
+        "PATCH", _url(RELAY_WEBRTC_PORT, f"{path}/whep/{session}"), content=body, headers={"Content-Type": ctype}
+    )
+    return r.status_code
+
+
 async def whep_close(path: str, session: str) -> int:
     r = await _send("DELETE", _url(RELAY_WEBRTC_PORT, f"{path}/whep/{session}"))
     return r.status_code

@@ -34,6 +34,8 @@ Deux jetons distincts : jeton de commande (en-tête `X-Token`, back-office vers 
 
 Jetons courts WHIP, appairage et horaires des postes, incidents : `studio_*.py`, décrits dans `docs/studio-whip.md` et `docs/studio-devices.md`. L'application Sada Studio est dans le dépôt `sada-studio`.
 
+Écrans récepteurs (Sada Screen, lecture seule, identifiant `sscr_`) : `screen_devices.py` et `api/screen.py`, décrits dans `docs/screen-receiver.md`. L'appairage réutilise la machine d'états de `studio_devices` (`PairingKind`).
+
 ## Pipeline : pièges
 
 - `traitement.py` traite les directs de moins de 48 h, un sous-processus à la fois ; un échec n'est relancé qu'à la main (`POST /api/v1/traitements/relancer`).

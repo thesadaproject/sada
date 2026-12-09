@@ -1,0 +1,280 @@
+"""Sada Screen: read-only receivers that show the mosque's live on a TV inside the mosque.
+
+A screen is paired once with a short code typed in the console, exactly like a Sada Studio (the pairing machine is
+`studio_devices`, with `studio_devices.SCREEN` for tables and prefix), then runs unattended. Its credential is
+`sscr_<id>.<secret>` (only the hash is stored). It opens the screen routes of its own mosque and nothing else: the
+studio, publish, control room and back office routes only know `sdev_` credentials or a session, and the screen
+routes only know `sscr_` (see docs/screen-receiver.md).
+
+What a screen does with it: poll `/screen/state` (also its heartbeat), read the programme of its mosque over
+WHEP (HLS as a fallback) through the back office, and fall back to the public prayer-time page outside a live.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hmac
+import json
+import re
+import threading
+import time
+
+from sqlalchemy import update
+
+from ..i18n import _
+from . import db, live, live_watch, orm, setup_session, studio_devices
+from .context import DeviceRefused
+from .models import Mosque, ScreenDevice
+
+PREFIX = studio_devices.SCREEN.prefix
+POLL_S = 5
+ONLINE_S = 30  # seen within this delay: online in the console
+WATCHING_S = 30  # a programme read within this delay: watching
+IDLE_MODES = ("prayer_times", "black")
+MAX_SESSIONS = 8  # WHEP sessions remembered per screen (it only ever holds one; retries leave a few behind)
+_WATCH_WRITE_S = 5.0  # `watched_at` is written at most this often (HLS asks for a file every second or two)
+_BEARER = re.compile(r"^Bearer\s+(sscr_(\d{1,9})\.([A-Za-z0-9_-]{20,100}))\s*$")
+
+
+def _h(value: str) -> str:
+    return studio_devices._h(value)
+
+
+def _iso(ts: float | None) -> str | None:
+    if ts is None:
+        return None
+    return dt.datetime.fromtimestamp(ts, dt.UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+# ------------------------------------------------------------------ credential
+
+
+def is_screen_bearer(header: str | None) -> bool:
+    return (header or "").lower().startswith("bearer sscr_")
+
+
+def authenticate(
+    conn, header: str | None, ip: str | None = None, user_agent: str | None = None, heartbeat: bool = False
+) -> tuple[dict, dict]:
+    """(screen, mosque) named by an `Authorization: Bearer sscr_…` header. Raises `DeviceRefused` otherwise.
+
+    A studio credential (`sdev_`) is not a screen credential: refused as malformed. A revoked screen is refused on
+    its very next call. `heartbeat` (the state poll) records when the screen was last seen, from where and with
+    which browser."""
+    m = _BEARER.match(header or "")
+    if not m:
+        raise DeviceRefused("invalid", _("screen credential missing or malformed"))
+    scr = orm.first(conn, ScreenDevice, id=int(m.group(2)))
+    if scr is None or not scr["secret_hash"] or not hmac.compare_digest(scr["secret_hash"], _h(m.group(3))):
+        raise DeviceRefused("invalid", _("screen credential unknown"))
+    if scr["revoked_at"]:
+        raise DeviceRefused("revoked", _("this screen has been removed by the mosque"))
+    mosque = orm.first(conn, Mosque, id=scr["mosque_id"])
+    if mosque is None:
+        raise DeviceRefused("invalid", _("screen credential unknown"))
+    if heartbeat:
+        values = {"last_seen_at": time.time(), "last_ip": ip, "user_agent": (user_agent or "")[:300] or None}
+        conn.execute(update(ScreenDevice).where(ScreenDevice.id == scr["id"]).values(**values))
+        orm.done(conn)
+        scr.update(values)
+    return scr, mosque
+
+
+# ------------------------------------------------------------------ the programme: live or not
+
+
+_HEALTH_TTL = 2.0  # several screens poll every few seconds: the relay is asked at most this often per path
+_health_cache: dict[str, tuple[float, dict | None]] = {}
+_live_since: dict[int, float] = {}
+_lock = threading.Lock()
+
+
+def _health(path: str) -> dict | None:
+    now = time.monotonic()
+    with _lock:
+        hit = _health_cache.get(path)
+        if hit and now - hit[0] < _HEALTH_TTL:
+            return hit[1]
+    h = live_watch.health(path)
+    with _lock:
+        _health_cache[path] = (now, h)
+    return h
+
+
+def programme(conn, mosque: dict) -> tuple[bool, float | None]:
+    """(live, since): is the mosque's programme on the relay, and since when (epoch s, as seen by this server).
+
+    Same notion as the control room's programme monitor: the orchestrator's monitoring copy is received. Two
+    refinements for a screen in a prayer hall: a rehearsal (setup mode, which feeds the same path) is never
+    shown, and when the relay's API does not answer the engine's own word (on the air or not) decides."""
+    if setup_session.current(conn, mosque["id"]) is not None:
+        on = False
+    else:
+        path = live_watch.path_of(conn, mosque, "program") or ""
+        h = _health(path) if path else {"online": False}
+        on = bool(h.get("online")) if h is not None else live.on_air(live.status_cached(mosque))
+    with _lock:
+        if on:
+            since = _live_since.setdefault(mosque["id"], time.time())
+        else:
+            _live_since.pop(mosque["id"], None)
+            since = None
+    return on, since
+
+
+def reset() -> None:
+    """For tests: forget the caches."""
+    with _lock:
+        _health_cache.clear()
+        _live_since.clear()
+
+
+# ------------------------------------------------------------------ views
+
+
+def state(scr: dict, mosque: dict, on: bool, since: float | None) -> dict:
+    """What `/screen/state` answers to the screen itself."""
+    return {
+        "name": scr["name"],
+        "mosque": {"name": mosque["name"], "slug": mosque["slug"]},
+        "live": on,
+        "since": _iso(since),
+        "audio": bool(scr["audio"]),
+        "idle": scr["idle"] if scr["idle"] in IDLE_MODES else "prayer_times",
+        "poll_s": POLL_S,
+        "rev": scr["rev"],
+    }
+
+
+def is_online(scr: dict, now: float) -> bool:
+    return not scr["revoked_at"] and scr["last_seen_at"] is not None and now - scr["last_seen_at"] < ONLINE_S
+
+
+def is_watching(scr: dict, now: float, on: bool) -> bool:
+    """A programme read in the last 30 s (WHEP offer, ICE, HLS file), or a WHEP session still open while the
+    programme is on and the screen keeps polling (a WebRTC session sends nothing more through the back office)."""
+    if not is_online(scr, now):
+        return False
+    if scr["watched_at"] is not None and now - scr["watched_at"] < WATCHING_S:
+        return True
+    return on and bool(sessions(scr))
+
+
+def public(scr: dict, now: float, on: bool = False) -> dict:
+    """A screen as the console shows it (never a secret)."""
+    return {
+        "id": scr["id"],
+        "name": scr["name"],
+        "online": is_online(scr, now),
+        "last_seen": _iso(scr["last_seen_at"]),
+        "user_agent": scr["user_agent"] or None,
+        "audio": bool(scr["audio"]),
+        "idle": scr["idle"] if scr["idle"] in IDLE_MODES else "prayer_times",
+        "created_at": scr["created_at"],
+        "watching": is_watching(scr, now, on),
+    }
+
+
+# ------------------------------------------------------------------ console changes
+
+
+class Refused(Exception):
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+
+
+def change(conn, scr: dict, body: dict) -> tuple[dict, dict]:
+    """Applies `{name?, audio?, idle?}` from the console: (new values, previous values of what changed).
+
+    Bumps `rev` when anything changed, so the screen picks it up at its next poll."""
+    values: dict = {}
+    if "name" in body:
+        name = " ".join(str(body.get("name") or "").split())[:60]
+        if not name:
+            raise Refused(422, "name_required", _("Give the screen a name (for example “Women's room”)."))
+        if studio_devices.device_name_taken(conn, scr["mosque_id"], name, except_id=scr["id"], model=ScreenDevice):
+            raise Refused(409, "name_taken", _("A screen of this mosque already has this name."))
+        values["name"] = name
+    if "audio" in body:
+        if not isinstance(body["audio"], bool):
+            raise Refused(422, "bad_audio", _("The sound is on (true) or off (false)."))
+        values["audio"] = int(body["audio"])
+    if "idle" in body:
+        if body["idle"] not in IDLE_MODES:
+            raise Refused(422, "bad_idle", _("Outside a live the screen shows the prayer times or stays black."))
+        values["idle"] = body["idle"]
+    changed = {k: v for k, v in values.items() if scr[k] != v}
+    if changed:
+        conn.execute(
+            update(ScreenDevice).where(ScreenDevice.id == scr["id"]).values(**changed, rev=ScreenDevice.rev + 1)
+        )
+        orm.done(conn)
+    before = {k: scr[k] for k in changed}
+    return changed, before
+
+
+def revoke(conn, scr: dict, user_id: int | None) -> None:
+    conn.execute(
+        update(ScreenDevice)
+        .where(ScreenDevice.id == scr["id"])
+        .values(revoked_at=db.now_iso(), revoked_by=user_id, whep_sessions="[]")
+    )
+    orm.done(conn)
+
+
+# ------------------------------------------------------------------ programme reads (WHEP sessions, HLS)
+
+
+def _items(scr: dict) -> list[list]:
+    try:
+        raw = json.loads(scr.get("whep_sessions") or "[]")
+    except ValueError:
+        return []
+    return [[s[0], s[1] if len(s) > 1 else 0] for s in raw if isinstance(s, list) and s and isinstance(s[0], str)]
+
+
+def sessions(scr: dict) -> list[str]:
+    return [s for s, _at in _items(scr)]
+
+
+def _save_sessions(conn, scr: dict, items: list[list]) -> None:
+    text = json.dumps(items[-MAX_SESSIONS:])
+    conn.execute(update(ScreenDevice).where(ScreenDevice.id == scr["id"]).values(whep_sessions=text))
+    orm.done(conn)
+    scr["whep_sessions"] = text
+
+
+def add_session(conn, scr: dict, session: str, now: float | None = None) -> None:
+    now = time.time() if now is None else now
+    items = [i for i in _items(scr) if i[0] != session] + [[session, now]]
+    _save_sessions(conn, scr, items)
+    watched(conn, scr, now, force=True)
+
+
+def drop_session(conn, scr: dict, session: str) -> None:
+    items = _items(scr)
+    if any(i[0] == session for i in items):
+        _save_sessions(conn, scr, [i for i in items if i[0] != session])
+
+
+_FRESH_SESSION_S = 15.0
+
+
+def forget_sessions(conn, scr: dict, now: float | None = None) -> None:
+    """The programme is off: the relay closed every reader, nothing left to close. A session opened a few seconds
+    ago is kept (the relay's state is read through a short cache: the live may have started meanwhile)."""
+    now = time.time() if now is None else now
+    items = _items(scr)
+    kept = [i for i in items if now - i[1] < _FRESH_SESSION_S]
+    if len(kept) != len(items):
+        _save_sessions(conn, scr, kept)
+
+
+def watched(conn, scr: dict, now: float | None = None, force: bool = False) -> None:
+    now = time.time() if now is None else now
+    if not force and scr["watched_at"] is not None and now - scr["watched_at"] < _WATCH_WRITE_S:
+        return
+    conn.execute(update(ScreenDevice).where(ScreenDevice.id == scr["id"]).values(watched_at=now))
+    orm.done(conn)
+    scr["watched_at"] = now

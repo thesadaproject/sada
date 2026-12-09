@@ -59,6 +59,8 @@ from .models import Mosque
 HERE = Path(__file__).resolve().parent
 FRONT = HERE.parent.parent / "web" / "dist"
 DOCS = HERE.parent.parent / "docs"
+# The mosque's public prayer-time screen: a Sada Screen receiver (/ecran) frames it outside a live.
+_PRAYER_PAGE = re.compile(r"^/api/v1/public/mosques/[^/]+/prayer-times/page$")
 
 # La table des matières servie sous /docs : un seul endroit à tenir à jour. Le titre et le résumé
 # existent en français et en anglais. Les fichiers vivent dans ``docs/fr/<slug>.md`` et
@@ -247,8 +249,9 @@ def create_app(
             "script-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; "
             "form-action 'self'; base-uri 'none'"
         )
-        if request.url.path.startswith("/screens/"):
-            # The imported gabarit is shown in an iframe of the settings page: same origin only.
+        if request.url.path.startswith("/screens/") or _PRAYER_PAGE.match(request.url.path):
+            # The imported gabarit is shown in an iframe of the settings page; the public prayer-time screen in
+            # the iframe of a Sada Screen receiver (/ecran) outside a live: same origin only.
             # Everywhere else stays unframeable (frame-ancestors 'none' / X-Frame-Options DENY).
             csp = csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
             resp.headers["X-Frame-Options"] = "SAMEORIGIN"
