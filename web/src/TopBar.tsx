@@ -203,6 +203,9 @@ export default function TopBar({ session, onLogout, onSwitchMosque }: {
           {gereAppareils && (
             <NavLink to="/appareils" className={({ isActive }) => rubrique(isActive)}>{t("nav.devices")}</NavLink>
           )}
+          {gereAppareils && (
+            <NavLink to="/ecrans" className={({ isActive }) => rubrique(isActive)}>{t("nav.screens")}</NavLink>
+          )}
           <Deroulant
             classeBouton={`${rubrique(actifContenus)} border-0 bg-transparent ${actifContenus ? "!bg-leaf/15" : ""}`}
             bouton={
@@ -354,6 +357,7 @@ export default function TopBar({ session, onLogout, onSwitchMosque }: {
             {groupe(t("nav.direct"), [
               ...(peut("live") ? [lienMobile("/regie", t("nav.regie"))] : []),
               ...(gereAppareils ? [lienMobile("/appareils", t("nav.devices"))] : []),
+              ...(gereAppareils ? [lienMobile("/ecrans", t("nav.screens"))] : []),
             ])}
             {groupe(t("nav.contents"), contenus.map((c) =>
               lienMobile(c.to, <>{t(`nav.${c.cle}`)}{c.badge && <span className="flex gap-1">{badges()}</span>}</>)))}

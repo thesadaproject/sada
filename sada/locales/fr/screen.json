@@ -1,0 +1,16 @@
+{
+  "A screen of this mosque already has this name.": "Un écran de cette mosquée porte déjà ce nom.",
+  "Give the screen a name (for example “Women's room”).": "Donnez un nom à l'écran (par exemple « Salle des sœurs »).",
+  "No live right now.": "Aucun direct en ce moment.",
+  "No screen is waiting with this number on this network.": "Aucun écran n'attend avec ce numéro sur ce réseau.",
+  "Outside a live the screen shows the prayer times or stays black.": "Hors direct, l'écran affiche les horaires de prière ou reste noir.",
+  "The relay refused the reading.": "Le relais a refusé la lecture.",
+  "The sound is on (true) or off (false).": "Le son est activé (true) ou coupé (false).",
+  "This pairing was refused.": "Cet appairage a été refusé.",
+  "This screen does not exist (or was removed).": "Cet écran n'existe pas (ou a été retiré).",
+  "bad request": "requête invalide",
+  "screen credential missing or malformed": "identifiant d'écran absent ou mal formé",
+  "screen credential unknown": "identifiant d'écran inconnu",
+  "this screen has been removed by the mosque": "cet écran a été retiré par la mosquée",
+  "unsupported content type": "type de contenu non pris en charge"
+}

@@ -618,6 +618,70 @@ device_pairings = sa.Table(
     sa.Column("suggested_name", sa.Text, nullable=False, server_default=_d("''")),
 )
 
+# Sada Screen: read-only receivers (a TV in the women's room, the overflow hall). Kept apart from `devices`, so a
+# screen can never be mistaken for a studio anywhere a device is looked up (credential `sscr_` vs `sdev_`).
+screen_devices = sa.Table(
+    "screen_devices",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("mosque_id", sa.Integer, sa.ForeignKey("mosques.id"), nullable=False),
+    sa.Column("name", sa.Text, nullable=False),
+    sa.Column("secret_hash", sa.Text, nullable=False, server_default=_d("''")),
+    sa.Column("created_by", sa.Integer, sa.ForeignKey("users.id")),
+    sa.Column("created_at", sa.Text, nullable=False),
+    sa.Column("last_seen_at", sa.Float),
+    sa.Column("last_ip", sa.Text),
+    sa.Column("user_agent", sa.Text),
+    # sound off by default: a screen in a room that already has the mosque's loudspeakers would echo
+    sa.Column("audio", sa.Integer, nullable=False, server_default=_d("0")),
+    sa.Column(
+        "idle",
+        sa.Text,
+        sa.CheckConstraint("idle IN ('prayer_times', 'black')"),
+        nullable=False,
+        server_default=_d("'prayer_times'"),
+    ),
+    # grows at every change made from the console: the screen sees it at its next poll
+    sa.Column("rev", sa.Integer, nullable=False, server_default=_d("1")),
+    # WHEP sessions the screen opened on the relay (JSON list of [session, opened_at]), closed on revocation
+    sa.Column("whep_sessions", sa.Text, nullable=False, server_default=_d("'[]'")),
+    # last read of the programme (WHEP offer or HLS file): the console's "watching"
+    sa.Column("watched_at", sa.Float),
+    sa.Column("revoked_at", sa.Text),
+    sa.Column("revoked_by", sa.Integer, sa.ForeignKey("users.id")),
+)
+
+# Pairing of a screen: same state machine as `device_pairings` (pending -> approved -> claimed, or expired), plus
+# `rejected` (refused from a Sada Studio of the mosque, see `studio/screens/pending`).
+screen_pairings = sa.Table(
+    "screen_pairings",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("device_code_hash", sa.Text, nullable=False, unique=True),
+    sa.Column("user_code_hash", sa.Text, nullable=False),
+    sa.Column(
+        "status",
+        sa.Text,
+        sa.CheckConstraint("status IN ('pending', 'approved', 'claimed', 'rejected')"),
+        nullable=False,
+        server_default=_d("'pending'"),
+    ),
+    sa.Column("created_at", sa.Float, nullable=False),
+    sa.Column("expires_at", sa.Float, nullable=False),
+    sa.Column("ip", sa.Text),
+    sa.Column("mosque_id", sa.Integer, sa.ForeignKey("mosques.id")),
+    sa.Column("device_id", sa.Integer, sa.ForeignKey("screen_devices.id")),
+    sa.Column("approved_by", sa.Integer, sa.ForeignKey("users.id")),
+    sa.Column("approved_at", sa.Float),
+    sa.Column("claimed_at", sa.Float),
+    sa.Column("suggested_name", sa.Text, nullable=False, server_default=_d("''")),
+    # slug the receiver was told about (found the mosque's Sada Studio on its network): the studio of that mosque,
+    # calling from the same public address, may approve it in one click
+    sa.Column("mosque_hint", sa.Text, nullable=False, server_default=_d("''")),
+    # the short code in clear while pending, for that studio to show it (the operator checks it matches the TV)
+    sa.Column("user_code", sa.Text, nullable=False, server_default=_d("''")),
+)
+
 # Studio settings of a mosque (defaults apply while no row exists).
 studio_settings = sa.Table(
     "studio_settings",
@@ -769,6 +833,8 @@ TABLES = (
     verse_citations,
     devices,
     device_pairings,
+    screen_devices,
+    screen_pairings,
     studio_settings,
     stream_quality,
     studio_runs,
@@ -889,6 +955,14 @@ class Device(Base):
 
 class DevicePairing(Base):
     __table__ = device_pairings
+
+
+class ScreenDevice(Base):
+    __table__ = screen_devices
+
+
+class ScreenPairing(Base):
+    __table__ = screen_pairings
 
 
 class StudioSettings(Base):

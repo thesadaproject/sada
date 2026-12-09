@@ -27,6 +27,7 @@ from . import (
     public,
     publications,
     regie,
+    screen,
     search,
     sermons,
     session,
@@ -57,6 +58,7 @@ for _module in (
     users,
     agenda,
     studio,
+    screen,
     internal,
 ):
     router.include_router(_module.router)

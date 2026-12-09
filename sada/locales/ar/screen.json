@@ -1,0 +1,16 @@
+{
+  "A screen of this mosque already has this name.": "توجد شاشة في هذا المسجد تحمل هذا الاسم.",
+  "Give the screen a name (for example “Women's room”).": "أعطِ الشاشة اسمًا (مثلًا «مصلى النساء»).",
+  "No live right now.": "لا يوجد بث مباشر الآن.",
+  "No screen is waiting with this number on this network.": "لا توجد شاشة تنتظر بهذا الرقم على هذه الشبكة.",
+  "Outside a live the screen shows the prayer times or stays black.": "خارج البث تعرض الشاشة مواقيت الصلاة أو تبقى سوداء.",
+  "The relay refused the reading.": "رفض خادم البث القراءة.",
+  "The sound is on (true) or off (false).": "الصوت مفعّل (true) أو مكتوم (false).",
+  "This pairing was refused.": "تم رفض هذا الاقتران.",
+  "This screen does not exist (or was removed).": "هذه الشاشة غير موجودة (أو تمت إزالتها).",
+  "bad request": "طلب غير صالح",
+  "screen credential missing or malformed": "معرّف الشاشة مفقود أو غير صالح",
+  "screen credential unknown": "معرّف الشاشة غير معروف",
+  "this screen has been removed by the mosque": "أزال المسجد هذه الشاشة",
+  "unsupported content type": "نوع محتوى غير مدعوم"
+}

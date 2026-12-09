@@ -32,7 +32,7 @@ NAVIGATION = {"accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*
 def test_les_adresses_du_front_retombent_sur_l_index(env):
     """The front-end router handles its own addresses: the server no longer renders any page."""
     c = client(env)
-    for url in ("/khutbas", "/clips", "/settings", "/khutbas/12", "/clips/8"):
+    for url in ("/khutbas", "/clips", "/settings", "/khutbas/12", "/clips/8", "/ecran", "/ecran/pair"):
         r = c.get(url, headers=NAVIGATION)
         assert r.status_code == 200 and 'id="root"' in r.text, url
 
