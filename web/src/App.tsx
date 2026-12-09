@@ -15,6 +15,7 @@ import { liveReset } from "./store/liveSlice";
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Regie = lazy(() => import("./pages/Regie"));
 const Devices = lazy(() => import("./pages/Devices"));
+const Screens = lazy(() => import("./pages/Screens"));
 const Sermons = lazy(() => import("./pages/Sermons"));
 const SermonDetail = lazy(() => import("./pages/SermonDetail"));
 const Search = lazy(() => import("./pages/Search"));
@@ -127,6 +128,7 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/regie" element={<Regie />} />
           <Route path="/appareils" element={<Devices />} />
+          <Route path="/ecrans" element={<Screens />} />
           <Route path="/khutbas" element={<Sermons />} />
           <Route path="/dars" element={<Dars />} />
           <Route path="/tarawih" element={<Tarawih />} />
