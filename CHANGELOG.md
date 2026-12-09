@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.50](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.49...sada-v0.1.0-alpha.50) (2026-12-09)
+
+
+### Bug Fixes
+
+* **backoffice:** BEFORE preview shows the class about to start ([#187](https://github.com/thesadaproject/sada/issues/187)) ([4deae2f](https://github.com/thesadaproject/sada/commit/4deae2f80aebe3bae6104533f3b9386d72653a60))
+
 ## [0.1.0-alpha.49](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.48...sada-v0.1.0-alpha.49) (2026-12-09)
 
 
