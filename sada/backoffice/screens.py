@@ -166,9 +166,14 @@ def moment_reel(mosque: dict, conn=None) -> scenes.Moment:
         None,
     )
     nxt = events_mod.next_instances(programme, now, count=1, times_for=lambda _d: times)
+    planned = _prevue(mosque, now, times, today)
+    # Before a class starts, the engine already carries it on the BEFORE screen (the armed session):
+    # the preview shows it too, instead of falling back to the khutba title.
+    if en_cours is None and planned is not None:
+        en_cours = next((e for e in today if e.starts == planned), None)
     return scenes.Moment(
         now=now,
-        planned=_prevue(mosque, now, times, today),
+        planned=planned,
         event=en_cours.as_event() if en_cours else None,
         next_event=nxt[0] if nxt else None,
     )
