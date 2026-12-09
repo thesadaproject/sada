@@ -1,0 +1,110 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { playStream } from "./streamPlayer";
+
+describe("playStream", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("sends Bearer header on WHEP POST and DELETEs the WHEP session on stop", async () => {
+    const close = vi.fn();
+    const setRemoteDescription = vi.fn().mockResolvedValue(undefined);
+    class FakePeerConnection {
+      iceGatheringState = "complete";
+      connectionState = "new";
+      localDescription: { sdp: string } | null = null;
+      ontrack: ((e: { track: MediaStreamTrack }) => void) | null = null;
+      onconnectionstatechange: (() => void) | null = null;
+      onicegatheringstatechange: (() => void) | null = null;
+      addTransceiver = vi.fn();
+      createOffer = vi.fn().mockResolvedValue({ type: "offer", sdp: "v=0-offer" });
+      setLocalDescription = vi.fn(async (d: { sdp: string }) => { this.localDescription = d; });
+      setRemoteDescription = setRemoteDescription;
+      close = close;
+    }
+
+    vi.stubGlobal("RTCPeerConnection", FakePeerConnection);
+    vi.stubGlobal("MediaStream", class { addTrack = vi.fn(); });
+
+    fetchMock.mockResolvedValueOnce(
+      new Response("v=0-answer", { status: 201, headers: { Location: "/api/v1/screen/whep/sess-9" } }),
+    );
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    const video = document.createElement("video");
+    const states: string[] = [];
+    const stop = playStream(video, {
+      whepUrl: "/api/v1/screen/whep",
+      hlsUrl: "/api/v1/screen/hls/index.m3u8",
+      headers: () => ({ Authorization: "Bearer sscr_1.secret" }),
+      credentials: "omit",
+      onState: (s) => states.push(s),
+    });
+
+    await vi.waitFor(() => expect(setRemoteDescription).toHaveBeenCalledTimes(1));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/screen/whep",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "omit",
+        headers: { "Content-Type": "application/sdp", Authorization: "Bearer sscr_1.secret" },
+        body: "v=0-offer",
+      }),
+    );
+    expect(states).toEqual(["connecting"]);
+
+    stop();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/screen/whep/sess-9",
+      expect.objectContaining({
+        method: "DELETE",
+        credentials: "omit",
+        headers: { Authorization: "Bearer sscr_1.secret" },
+        keepalive: true,
+      }),
+    );
+  });
+
+  it("stops and calls onUnauthorized when WHEP returns 401", async () => {
+    const close = vi.fn();
+    class FakePeerConnection {
+      iceGatheringState = "complete";
+      localDescription: { sdp: string } | null = null;
+      addTransceiver = vi.fn();
+      createOffer = vi.fn().mockResolvedValue({ type: "offer", sdp: "v=0" });
+      setLocalDescription = vi.fn(async (d: { sdp: string }) => { this.localDescription = d; });
+      setRemoteDescription = vi.fn();
+      close = close;
+    }
+
+    vi.stubGlobal("RTCPeerConnection", FakePeerConnection);
+    vi.stubGlobal("MediaStream", class { addTrack = vi.fn(); });
+    fetchMock.mockResolvedValueOnce(new Response("unauthorized", { status: 401 }));
+
+    const onUnauthorized = vi.fn();
+    const video = document.createElement("video");
+    const stop = playStream(video, {
+      whepUrl: "/api/v1/screen/whep",
+      hlsUrl: "/api/v1/screen/hls/index.m3u8",
+      headers: () => ({ Authorization: "Bearer sscr_1.revoked" }),
+      credentials: "omit",
+      onState: () => undefined,
+      onUnauthorized,
+    });
+
+    await vi.waitFor(() => expect(onUnauthorized).toHaveBeenCalledTimes(1));
+    expect(close).toHaveBeenCalledTimes(1);
+    stop();
+  });
+});
