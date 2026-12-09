@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { playStream } from "../streamPlayer";
+
+/** 1×1 transparent GIF: no default poster on Android WebView (see the <video> below). */
+const BLANK_POSTER = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 import { fetchScreenState, pollPairing, prayerTimesPageUrl, probePrayerPage, startPairing } from "../screen/api";
 import {
   bootstrapCredentialFromHash,
@@ -663,6 +666,8 @@ export default function Screen() {
             autoPlay
             muted
             playsInline
+            // Android WebView draws a grey "play" icon on a <video> without a poster until the first frame.
+            poster={BLANK_POSTER}
             className="size-full bg-black object-contain"
           />
         </div>

@@ -27,6 +27,9 @@ export type PairingChallenge = {
   intervalMs: number;
 };
 
+/** Failed polls in a row before the "Reconnexion…" badge shows. */
+export const OFFLINE_AFTER_FAILURES = 2;
+
 export type ScreenPhase = "boot" | "pairing" | "idle" | "live";
 
 export type ScreenState = {
@@ -36,6 +39,8 @@ export type ScreenState = {
   pairingError: boolean;
   server: ScreenServerState | null;
   offline: boolean;
+  /** Consecutive failed polls: the badge waits for OFFLINE_AFTER_FAILURES, a single slow poll is not an outage. */
+  pollFailures: number;
   lastPollAt: number | null;
   transport: MonitorState;
   audioBlocked: boolean;
@@ -94,6 +99,7 @@ export function initialScreenState(credential: string | null): ScreenState {
     pairingError: false,
     server: null,
     offline: false,
+    pollFailures: 0,
     lastPollAt: null,
     transport: "offline",
     audioBlocked: false,
@@ -114,6 +120,7 @@ export function screenReducer(state: ScreenState, event: ScreenEvent): ScreenSta
         },
         pairingError: false,
         offline: false,
+    pollFailures: 0,
       };
     }
 
@@ -128,6 +135,7 @@ export function screenReducer(state: ScreenState, event: ScreenEvent): ScreenSta
         },
         pairingError: false,
         offline: false,
+    pollFailures: 0,
       };
     }
 
@@ -158,6 +166,7 @@ export function screenReducer(state: ScreenState, event: ScreenEvent): ScreenSta
         pairingError: false,
         server: null,
         offline: false,
+    pollFailures: 0,
         transport: "offline",
         audioBlocked: false,
       };
@@ -167,7 +176,7 @@ export function screenReducer(state: ScreenState, event: ScreenEvent): ScreenSta
       if (state.phase === "pairing") return state;
       if (state.server && event.data.rev < state.server.rev) {
         // Older revision arrived out of order: keep newer state, still clear offline flag.
-        return { ...state, offline: false, lastPollAt: event.now };
+        return { ...state, offline: false, pollFailures: 0, lastPollAt: event.now };
       }
       const nextPhase: ScreenPhase = event.data.live ? "live" : "idle";
       return {
@@ -175,6 +184,7 @@ export function screenReducer(state: ScreenState, event: ScreenEvent): ScreenSta
         phase: nextPhase,
         server: event.data,
         offline: false,
+    pollFailures: 0,
         lastPollAt: event.now,
         transport: nextPhase === "live" ? state.transport : "offline",
         audioBlocked: nextPhase === "live" && event.data.audio ? state.audioBlocked : false,
@@ -183,10 +193,13 @@ export function screenReducer(state: ScreenState, event: ScreenEvent): ScreenSta
 
     case "POLL_FAILED": {
       if (state.phase === "pairing") return state;
-      // Keep showing whatever was on screen; only raise the discreet offline badge.
+      // Keep showing whatever was on screen; only raise the discreet offline badge, and only once the
+      // server has been unreachable for two polls in a row (a TV must not blink at every slow answer).
+      const pollFailures = state.pollFailures + 1;
       return {
         ...state,
-        offline: true,
+        pollFailures,
+        offline: pollFailures >= OFFLINE_AFTER_FAILURES,
       };
     }
 
@@ -198,6 +211,7 @@ export function screenReducer(state: ScreenState, event: ScreenEvent): ScreenSta
         pairingError: false,
         server: null,
         offline: false,
+    pollFailures: 0,
         lastPollAt: null,
         transport: "offline",
         audioBlocked: false,

@@ -188,7 +188,7 @@ describe("Screen receiver page (/ecran)", () => {
     expect(document.querySelector("iframe")).toBeNull();
   });
 
-  it("shows discreet offline badge while keeping the idle screen when a subsequent poll fails", async () => {
+  it("shows the discreet offline badge, keeping the idle screen, after two failed polls in a row", async () => {
     localStorage.setItem(CREDENTIAL_KEY, "sscr_5.valid");
     let stateCalls = 0;
 
@@ -224,12 +224,19 @@ describe("Screen receiver page (/ecran)", () => {
     expect(screen.getByText("Mosquée Al-Nour")).toBeTruthy();
     expect(screen.queryByTestId("offline-badge")).toBeNull();
 
-    await act(async () => {
-      vi.advanceTimersByTime(1100);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    const nextPoll = async () => {
+      await act(async () => {
+        vi.advanceTimersByTime(1100);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+    };
 
+    // One failed poll is not an outage: nothing shows yet.
+    await nextPoll();
+    expect(screen.queryByTestId("offline-badge")).toBeNull();
+
+    await nextPoll();
     expect(screen.getByText("Mosquée Al-Nour")).toBeTruthy();
     expect(screen.getByTestId("offline-badge").textContent).toContain("Reconnexion");
   });

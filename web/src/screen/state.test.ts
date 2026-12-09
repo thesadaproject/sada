@@ -189,6 +189,7 @@ describe("screenReducer", () => {
     let s = initialScreenState("sscr_12.secret");
     s = screenReducer(s, { type: "STATE_RECEIVED", data: { ...baseServer, rev: 5, live: true }, now: 1000 });
     s = screenReducer(s, { type: "POLL_FAILED" });
+    s = screenReducer(s, { type: "POLL_FAILED" });
     expect(s.offline).toBe(true);
 
     s = screenReducer(s, { type: "STATE_RECEIVED", data: { ...baseServer, rev: 3, live: false }, now: 2000 });
@@ -201,6 +202,8 @@ describe("screenReducer", () => {
     let s = initialScreenState("sscr_12.secret");
     s = screenReducer(s, { type: "STATE_RECEIVED", data: { ...baseServer, live: true }, now: 1000 });
     s = screenReducer(s, { type: "TRANSPORT_CHANGED", transport: "hls" });
+    s = screenReducer(s, { type: "POLL_FAILED" });
+    expect(s.offline).toBe(false); // one slow poll is not an outage
     s = screenReducer(s, { type: "POLL_FAILED" });
 
     expect(s.phase).toBe("live");
