@@ -107,4 +107,21 @@ describe("playStream", () => {
     expect(close).toHaveBeenCalledTimes(1);
     stop();
   });
+
+  it("goes straight to HLS without touching WebRTC when preferHls is set", async () => {
+    const created = vi.fn();
+    vi.stubGlobal("RTCPeerConnection", class { constructor() { created(); } });
+    fetchMock.mockResolvedValue(new Response("", { status: 404 }));
+    const states: string[] = [];
+    const stop = playStream(document.createElement("video"), {
+      whepUrl: "/api/v1/screen/whep",
+      hlsUrl: "/api/v1/screen/hls/index.m3u8",
+      preferHls: true,
+      onState: (st) => states.push(st),
+    });
+    await vi.waitFor(() => expect(states.length).toBeGreaterThan(0));
+    stop();
+    expect(created).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalledWith("/api/v1/screen/whep", expect.anything());
+  });
 });

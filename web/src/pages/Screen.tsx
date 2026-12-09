@@ -571,8 +571,10 @@ export default function Screen() {
       onState: (transport) => dispatch({ type: "TRANSPORT_CHANGED", transport }),
       onUnauthorized: handleUnauthorized,
       onPlay: (v) => applyAudioAndPlay(v, audioDesiredRef.current),
+      // WebRTC carries no AAC (the programme's audio): a screen that must be heard plays HLS.
+      preferHls: desiredAudio,
     });
-  }, [isLive, state.credential, handleUnauthorized, applyAudioAndPlay]);
+  }, [isLive, state.credential, handleUnauthorized, applyAudioAndPlay, desiredAudio]);
 
   // 6. Audio setting changes during a live apply in-place without rebuilding the player.
   useEffect(() => {

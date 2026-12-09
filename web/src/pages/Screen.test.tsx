@@ -68,7 +68,7 @@ describe("Screen receiver page (/ecran)", () => {
     expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/session"))).toBe(false);
   });
 
-  it("bootstraps #cred= into localStorage, clears fragment, and plays live stream without rebuilding on audio toggle", async () => {
+  it("bootstraps #cred= into localStorage, clears fragment, and plays live stream, switching to HLS when audio is turned on", async () => {
     const onState = vi.fn();
     window.SadaHost = { onState };
     window.history.replaceState(null, "", "/ecran?debug=1#cred=sscr_42.tok123");
@@ -109,7 +109,9 @@ describe("Screen receiver page (/ecran)", () => {
     expect(playStreamMock).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("debug-overlay").textContent).toContain("live");
 
-    // Next poll toggles audio: true and bumps rev — player must NOT rebuild
+    expect(playStreamMock.mock.calls[0][1]).toMatchObject({ preferHls: false });
+
+    // Next poll turns audio on: WebRTC carries no AAC, so the player is rebuilt once, on HLS.
     await act(async () => {
       vi.advanceTimersByTime(1100);
       await Promise.resolve();
@@ -117,7 +119,8 @@ describe("Screen receiver page (/ecran)", () => {
     });
 
     expect(pollCount).toBe(2);
-    expect(playStreamMock).toHaveBeenCalledTimes(1);
+    expect(playStreamMock).toHaveBeenCalledTimes(2);
+    expect(playStreamMock.mock.calls[1][1]).toMatchObject({ preferHls: true });
   });
 
   it("forgets credential, notifies SadaHost, and returns to pairing on 401", async () => {

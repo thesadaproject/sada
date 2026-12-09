@@ -18,6 +18,9 @@ export type StreamOptions = {
   onUnauthorized?: () => void;
   /** Custom playback starter (e.g. to handle unmuted autoplay fallback). Defaults to muted/silent play(). */
   onPlay?: (video: HTMLVideoElement) => void;
+  /** Skip WebRTC and play HLS directly. The relay drops AAC on WebRTC, so a player that must be heard
+   *  (a screen with audio on) reads HLS, which keeps the programme's AAC track. */
+  preferHls?: boolean;
 };
 
 const RETRY_MS = 5000;
@@ -132,7 +135,7 @@ export function playStream(video: HTMLVideoElement, opts: StreamOptions): () => 
   async function start() {
     if (stopped) return;
     opts.onState("connecting");
-    if (typeof RTCPeerConnection === "undefined") return void startHls();
+    if (opts.preferHls || typeof RTCPeerConnection === "undefined") return void startHls();
     const conn = new RTCPeerConnection();
     pc = conn;
     conn.addTransceiver("video", { direction: "recvonly" });
