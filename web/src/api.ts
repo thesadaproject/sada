@@ -20,13 +20,27 @@ export type PlatformMosque = { id: number; slug: string; name: string; orchestra
                                orchestrator_token: string; has_token: boolean };
 export type MosqueChoice = { id: number; slug: string; name: string; access: "member" | "support" };
 
+export type ScreenReceiver = {
+  id: number | string;
+  name: string;
+  online: boolean;
+  last_seen: string | null;
+  user_agent: string | null;
+  audio: boolean;
+  idle: "prayer_times" | "black";
+  created_at: string;
+  watching: boolean;
+};
+
 /** Error carrying the HTTP status and the server message, to display it as-is. */
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  code?: string;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -55,7 +69,7 @@ async function demande<T>(chemin: string, init: RequestInit = {}): Promise<T> {
   const json = (r.headers.get("content-type") || "").includes("json") ? await r.json().catch(() => null) : null;
   if (!r.ok) {
     const message = (json && (json.message || json.error)) || `${r.status} ${r.statusText}`;
-    throw new ApiError(r.status, message);
+    throw new ApiError(r.status, message, json?.code);
   }
   return json as T;
 }
@@ -177,6 +191,15 @@ export const api = {
   regieOverlay: (kind: string, patch: Record<string, unknown>) => ecrire<any>("PATCH", `/live/regie/overlays/${kind}`, patch),
   /** Studio devices (pairing, list, incidents, schedule) — see docs/studio-devices.md. */
   studioDevices: () => demande<any>("/studio/devices"),
+  /** Read-only Sada Screen receivers managed by the current mosque. */
+  screenDevices: () => demande<{ screens: ScreenReceiver[] }>("/screen/devices"),
+  screenPair: (user_code: string, name?: string) =>
+    ecrire<{ screen: ScreenReceiver }>("POST", "/screen/devices/pair",
+      { user_code, ...(name?.trim() ? { name: name.trim() } : {}) }),
+  screenUpdate: (id: number | string, changes: { name?: string; audio?: boolean; idle?: ScreenReceiver["idle"] }) =>
+    ecrire<{ screen: ScreenReceiver }>("PATCH", `/screen/devices/${encodeURIComponent(id)}`, changes),
+  screenRevoke: (id: number | string) =>
+    ecrire<{ revoked: boolean }>("POST", `/screen/devices/${encodeURIComponent(id)}/revoke`),
   /** The Sada Studio's installers (latest release), per system; `page` when GitHub could not be read. */
   studioDownload: () => demande<{ version: string | null; page: string; assets: Record<"windows" | "mac_arm64" | "mac_x64" | "linux", string | null> }>("/studio/download"),
   studioPair: (user_code: string, name: string) =>
