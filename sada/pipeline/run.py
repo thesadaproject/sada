@@ -26,7 +26,7 @@ from . import settings as reglages
 from . import transcribe as tr
 from . import translate as trmod
 from .output import SessionOutput, clip_entry
-from .quran import load_verses
+from .quran import load_uthmani_text, load_verses
 from .verses import VerseIndex, detect, review_ai, to_dicts
 
 
@@ -126,6 +126,13 @@ def process(
     if recitation.available():
         rec_runs = recitation.scan(wav, log)
         if rec_runs is not None:
+            if rec_runs and nclips:
+                try:
+                    uthmani = load_uthmani_text()
+                    for verse in quran_verses:
+                        verse["text"] = uthmani.get((int(verse["surah"]), int(verse["ayah"])), verse["text"])
+                except Exception as exc:  # noqa: BLE001 — clean Quran text remains a safe fallback
+                    log(_("recitation: Uthmani text unavailable ({error})", error=exc))
             recited = recitation.to_matches(rec_runs, quran_verses, segs)
             before = len(ms)
             ms = recitation.merge(ms, recited)
@@ -157,7 +164,12 @@ def process(
     step("translate")
     wins = []
     if nclips:
-        wins = selmod.select_clips(segs, res["duration"], nclips, use_llm=use_llm, log=log)
+        recitation_wins = selmod.recitation_clips(ms, res["duration"], log=log)
+        wins = (
+            recitation_wins
+            if recitation_wins is not None
+            else selmod.select_clips(segs, res["duration"], nclips, use_llm=use_llm, log=log)
+        )
     if nclips and not wins:
         log(_("no publishable clip: nothing is edited"))
     # Traduction des deux sens : la piste `fr` couvre tout le sermon en français (paroles

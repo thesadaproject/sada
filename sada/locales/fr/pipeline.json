@@ -92,5 +92,7 @@
   "Distant transcription: pauses not measured (ffmpeg), chunks cut at the nominal length": "pauses non mesurées (ffmpeg), morceaux coupés à la longueur nominale",
   "Distant transcription: SADA_TRANSCRIPTION_LANGUAGE={value} is not a known language, ignored": "SADA_TRANSCRIPTION_LANGUAGE={value} n'est pas une langue connue, ignorée",
   "Distant transcription: SADA_TRANSCRIPTION_CHUNK_S={value} is not a positive number, using {default:.0f} s": "SADA_TRANSCRIPTION_CHUNK_S={value} n'est pas un nombre positif, {default:.0f} s utilisées",
-  "recitation: {recited} verse(s) tracked, merged with {whisper} Whisper match(es) -> {total}": "récitation : {recited} verset(s) suivis, fusionnés avec {whisper} correspondance(s) Whisper -> {total}"
+  "recitation: {recited} verse(s) tracked, merged with {whisper} Whisper match(es) -> {total}": "récitation : {recited} verset(s) suivis, fusionnés avec {whisper} correspondance(s) Whisper -> {total}",
+  "clips: recitation mode, {share:.0f}% of the session; {count} surah passage candidate(s)": "clips : mode récitation, {share:.0f}% de la séance ; {count} passage(s) de sourate candidat(s)",
+  "recitation: Uthmani text unavailable ({error})": "récitation : texte uthmani indisponible ({error})"
 }

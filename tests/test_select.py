@@ -78,6 +78,43 @@ def test_selection_espacee_sans_chevauchement():
     assert wins[1]["why"] == "d"  # le titre sert de « pourquoi »
 
 
+def test_recitation_majoritaire_propose_des_clips_par_passage_et_decoupe_aux_versets():
+    recited = [
+        {"via": "recitation", "surah": 1, "ayah": 1, "surah_name": "Al-Faatiha", "start": 0.0, "end": 8.0},
+        *[
+            {
+                "via": "recitation",
+                "surah": 53,
+                "ayah": ayah,
+                "surah_name": "An-Najm",
+                "start": 10.0 + (ayah - 1) * 18.0,
+                "end": 26.0 + (ayah - 1) * 18.0,
+            }
+            for ayah in range(1, 9)
+        ],
+    ]
+    wins = S.recitation_clips(recited, 160.0, log=lambda *_: None)
+    assert wins is not None
+    assert len(wins) == 2  # Fatiha is skipped; the eight-ayah passage is split at an ayah boundary
+    assert wins[0]["why"] == "Sourate An-Najm, versets 1–6"
+    assert wins[1]["why"] == "Sourate An-Najm, versets 7–8"
+    assert all(w["kind"] == "verset" and w["end"] - w["start"] <= 120 for w in wins)
+
+
+def test_recitation_mode_only_replaces_speech_selection_when_it_is_most_of_session():
+    matches = [{"via": "recitation", "surah": 53, "ayah": 1, "surah_name": "An-Najm", "start": 0.0, "end": 10.0}]
+    assert S.recitation_clips(matches, 60.0, log=lambda *_: None) is None
+
+
+def test_recitation_mode_keeps_al_fatiha_when_it_is_the_only_surah():
+    matches = [
+        {"via": "recitation", "surah": 1, "ayah": 1, "surah_name": "Al-Faatiha", "start": 0.0, "end": 20.0},
+        {"via": "recitation", "surah": 1, "ayah": 2, "surah_name": "Al-Faatiha", "start": 21.0, "end": 40.0},
+    ]
+    (candidate,) = S.recitation_clips(matches, 40.0, log=lambda *_: None)
+    assert candidate["why"] == "Sourate Al-Faatiha, versets 1–2"
+
+
 def test_repli_sans_modele(monkeypatch):
     segs = _khutba_propre(20)
     # sans LLM : note heuristique seule

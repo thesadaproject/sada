@@ -209,6 +209,7 @@ def import_run(conn, mosque: dict, run_id: str, extract_video: bool = True, log=
                 idx=ci,
                 kind=c["kind"],
                 why=c["why"],
+                title=c.get("title") or "",
                 start=c["start"],
                 end=c["end"],
                 file_path=str(o.clips / c["file"]),

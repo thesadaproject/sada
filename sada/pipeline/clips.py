@@ -478,7 +478,9 @@ def build_ass(
     `brand`: mosque colours ({green, gold}, hex); `logo`: the header leaves room for a logo."""
     tr = tr or {}
     gold, panel = brand_colours(brand)
-    vms = shown(matches, ambiguous=True)
+    all_vms = shown(matches, ambiguous=True)
+    recitation_vms = [m for m in all_vms if m.get("via") == "recitation"]
+    vms = [m for m in all_vms if m.get("via") != "recitation"]
     dur = t1 - t0
     ev: list[str] = []
     cards: list[tuple[float, float]] = []
@@ -486,6 +488,18 @@ def build_ass(
     words: list[dict] = []
     seen = set()
     segs = [s for s in segments if s["end"] > t0 and s["start"] < t1]
+    for m in recitation_vms:
+        if float(m["end"]) <= t0 or float(m["start"]) >= t1:
+            continue
+        key = (m["ref"], m["start"])
+        if key in seen:
+            continue
+        seen.add(key)
+        ca = max(0.0, float(m["start"]) - t0)
+        cb = min(dur, max(float(m["end"]) - t0 + 0.35, ca + 1.5))
+        fr = verse_fr(tr, m) or str(m.get("verse_fr") or "")
+        cards.append((ca, cb))
+        specs.append((m, fr, ca, cb))
     for k, s in enumerate(segs):
         a, b = max(s["start"], t0) - t0, min(s["end"], t1) - t0
         nxt = (segs[k + 1]["start"] - t0) if k + 1 < len(segs) else dur

@@ -132,3 +132,27 @@ def test_deux_versets_rapproches_ne_superposent_pas_leurs_cartes(tmp_path):
     )
     assert len(spans) == 2, spans
     assert spans[0][1] <= spans[1][0], f"cartes superposees : {spans}"
+
+
+def test_un_segment_long_affiche_une_carte_par_verset_recite(tmp_path):
+    first = {**VERSE, "via": "recitation"}
+    second = {
+        **VERSE,
+        "ref": "65:4",
+        "via": "recitation",
+        "start": 12.0,
+        "end": 28.0,
+        "verse_text": "وَمَن يَتَّقِ اللَّهَ يَجْعَل لَّهُ مَخْرَجًا",
+        "verse_fr": "Et quiconque craint Allah, Il lui donnera une issue favorable.",
+    }
+    one_segment = [{"start": 0.0, "end": 30.0, "text": "نص عربي طويل يغطي عدة آيات"}]
+    path = tmp_path / "recitation.ass"
+    C.build_ass(one_segment, [first, second], 0.0, 30.0, str(path), tr={})
+    events = _events(path)
+    labels = [line for line in events if ",CardLabel," in line]
+    french = [line for line in events if ",CardFr," in line]
+    assert len(labels) == 2
+    assert any("65:3" in line for line in labels) and any("65:4" in line for line in labels)
+    assert len(french) >= 2
+    assert any("Allah atteint" in line for line in french)
+    assert any("issue favorable" in line for line in french)
