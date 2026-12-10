@@ -3,7 +3,10 @@ screen credential and everything else."""
 
 from __future__ import annotations
 
+import hashlib
+import json
 import time
+from pathlib import Path
 
 import pytest
 from conftest import PW, audit_rows, client, one, update
@@ -24,6 +27,7 @@ from sada.backoffice import (
 from sada.backoffice.api import screen as screen_api
 from sada.backoffice.api import studio as studio_api
 from sada.backoffice.throttle import SlidingWindow
+from sada.surahs import SURAHS
 
 
 @pytest.fixture(autouse=True)
@@ -665,3 +669,16 @@ def test_quran_text_is_kept_by_browsers(env, monkeypatch, tmp_path):
     # Without the hash, or for a file that is not there (index.html answers): never cached.
     for url in ("/quran/1.json", "/quran/2.json?v=abc", "/ecran"):
         assert web.get(url).headers["Cache-Control"] == "no-store", url
+
+
+def test_quran_text_matches_its_version_and_the_surah_list():
+    """The text is generated (scripts/build-quran-asset.mjs): a hand edit, or a changed file that browsers would
+    keep under the old address, fails here."""
+    web = Path(__file__).resolve().parents[1] / "web"
+    digest = hashlib.sha256()
+    for number, _ar, _latin, _en, _fr, count in SURAHS:
+        body = (web / "public" / "quran" / f"{number}.json").read_bytes()
+        digest.update(f"{number}.json\n".encode() + body)
+        assert len(json.loads(body)["ayahs"]) == count, number
+    digest.update(b"index.json\n" + (web / "public" / "quran" / "index.json").read_bytes())
+    assert f'"{digest.hexdigest()[:12]}"' in (web / "src" / "screen" / "quranVersion.ts").read_text()
