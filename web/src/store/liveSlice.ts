@@ -41,6 +41,7 @@ export type Overlays = {
   qr: { visible: boolean; url: string; label: string; corner: "tl" | "tr" | "bl" | "br" };
   banner: { visible: boolean; title: string; subtitle: string };
   logo: { visible: boolean };
+  verse: { visible: boolean };
 };
 export type OverlayKind = keyof Overlays;
 export type OverlaysPatch = { [K in OverlayKind]?: Partial<Overlays[K]> };

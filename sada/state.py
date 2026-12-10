@@ -76,8 +76,9 @@ WAITING = (State.IDLE, State.ARMED, State.BEFORE, State.INTERMISSION)
 # back-office choices all read this one tuple.
 EXTEND_MINUTES = ("5", "15")
 
-# Live overlays (independent of the active scene): QR code, lower-third banner, mosque logo.
-OVERLAY_KINDS = ("qr", "banner", "logo")
+# Live overlays (independent of the active scene): QR code, lower-third banner, mosque logo,
+# and live recitation verse banner (state owned here; tracked and drawn by Sada Studio only).
+OVERLAY_KINDS = ("qr", "banner", "logo", "verse")
 OVERLAY_CORNERS = ("tl", "tr", "bl", "br")
 OVERLAY_URL_MAX = 512
 OVERLAY_LABEL_MAX = 60
@@ -113,6 +114,7 @@ def default_overlays() -> dict[str, dict]:
         "qr": {"visible": False, "url": "", "label": "", "corner": "tr"},
         "banner": {"visible": False, "title": "", "subtitle": ""},
         "logo": {"visible": False},
+        "verse": {"visible": False},
     }
 
 
@@ -124,7 +126,7 @@ def normalize_overlay(kind: str, patch: dict, current: dict | None = None) -> di
         raise ValueError(_("an overlay object is expected"))
     base = dict(default_overlays()[kind])
     if isinstance(current, dict):
-        base.update(current)
+        base.update({k: current[k] for k in base if k in current})
     if "visible" in patch:
         base["visible"] = bool(patch["visible"])
     if kind == "qr":

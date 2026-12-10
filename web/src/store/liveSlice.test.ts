@@ -34,13 +34,20 @@ describe("live slice", () => {
   });
 
   it("merges an overlay patch kind by kind, then falls back on failure", () => {
-    const overlays = { qr: { visible: true, url: "https://a.example", label: "Don", corner: "tr" as const }, banner: { visible: false, title: "", subtitle: "" } };
+    const overlays = {
+      qr: { visible: true, url: "https://a.example", label: "Don", corner: "tr" as const },
+      banner: { visible: false, title: "", subtitle: "" },
+      verse: { visible: false },
+    };
     let s = loaded({ overlays });
     s = liveReducer(s, commandStarted({ id: "overlay:banner", patch: { overlays: { banner: { visible: true, title: "Collecte" } } } }));
     expect(view(s)?.live.overlays?.banner).toEqual({ visible: true, title: "Collecte", subtitle: "" });
     expect(view(s)?.live.overlays?.qr).toEqual(overlays.qr);
+    s = liveReducer(s, commandStarted({ id: "overlay:verse", patch: { overlays: { verse: { visible: true } } } }));
+    expect(view(s)?.live.overlays?.verse).toEqual({ visible: true });
     s = liveReducer(s, commandFailed({ id: "overlay:banner", retour: { ok: false } }));
     expect(view(s)?.live.overlays?.banner?.visible).toBe(false);
+    expect(view(s)?.live.overlays?.verse?.visible).toBe(true);
   });
 
   it("keeps the studios and the preview request of a stale poll (telemetry)", () => {

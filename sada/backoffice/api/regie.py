@@ -256,7 +256,7 @@ async def apply_transition(mosque: dict, mode, setup: bool = False) -> dict | JS
 
 
 async def apply_overlay(a: Actor, kind, patch: dict) -> dict | JSONResponse:
-    """Updates one overlay layer (qr, banner, logo): the patch is merged onto the state the caller sees.
+    """Updates one overlay layer (qr, banner, logo, verse): the patch is merged onto the state the caller sees.
 
     Shared by the studio application and the web control room, so both validate and audit the same way."""
     kind = str(kind or "").strip().lower()

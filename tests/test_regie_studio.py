@@ -92,13 +92,19 @@ def test_device_relays_a_plain_command(env, engine):
 
 
 def test_device_updates_an_overlay(env, engine):
-    r = dev(env).patch("/api/v1/studio/live/overlays/qr", json={"visible": True, "url": "https://sada.example/qr"})
+    c = dev(env)
+    r = c.patch("/api/v1/studio/live/overlays/qr", json={"visible": True, "url": "https://sada.example/qr"})
     assert r.status_code == 200, r.text
     assert r.json()["ok"] is True and r.json()["overlays"]["qr"]["visible"] is True
     sent = [s for s in engine if s[0] == "overlay"]
     assert sent[-1][1] == "qr"
     # an engine that answers without its status: the state after the command is a forced read
     assert engine[-1] == ("status", True) and "status" in r.json()
+
+    rv = c.patch("/api/v1/studio/live/overlays/verse", json={"visible": True, "extra": "ignored"})
+    assert rv.status_code == 200, rv.text
+    assert rv.json()["ok"] is True and rv.json()["overlays"]["verse"] == {"visible": True}
+    assert [s for s in engine if s[0] == "overlay"][-1][1:] == ("verse", {"visible": True})
 
 
 def test_device_overlay_kind_and_payload_are_validated(env, engine):
@@ -141,6 +147,10 @@ def test_web_control_room_updates_an_overlay(env, engine):
     )
     assert c.ecrire("/live/regie/overlays/qr", {"url": "http://x"}, "PATCH").status_code == 400
     assert c.ecrire("/live/regie/overlays/nope", {"visible": True}, "PATCH").status_code == 422
+    rv = c.ecrire("/live/regie/overlays/verse", {"visible": True}, "PATCH")
+    assert rv.status_code == 200, rv.text
+    assert rv.json()["overlays"]["verse"] == {"visible": True}
+    assert [s for s in engine if s[0] == "overlay"][-1][1:] == ("verse", {"visible": True})
 
 
 def test_web_overlay_needs_a_session_and_csrf(env, engine):

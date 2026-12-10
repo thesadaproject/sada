@@ -161,6 +161,18 @@ describe("Régie (remote control of the Sada Studio)", () => {
     expect(api.regieOverlay).toHaveBeenCalledWith("banner", { visible: true, title: "Collecte", subtitle: "" });
   });
 
+  it("toggles the verse overlay and notes it is Studio-only when server composes", async () => {
+    await monter({ ...offAir, live: { ...offAir.live, compositing: "server" } });
+    expect(screen.getByText("regie.verseStudioOnly")).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "regie.show — regie.verse" })); });
+    expect(api.regieOverlay).toHaveBeenCalledWith("verse", { visible: true });
+  });
+
+  it("hides the Studio-only note for verse when Studio composes", async () => {
+    await monter({ ...offAir, live: { ...offAir.live, compositing: "studio" } });
+    expect(screen.queryByText("regie.verseStudioOnly")).toBeNull();
+  });
+
   it("shows what the studio gives next to what goes on air", async () => {
     await monter({ ...offAir, live: { ...offAir.live, state: "KHUTBA", stream_on: true },
                    studios: [{ ...offAir.studios[0], publishing: true }] });

@@ -694,14 +694,18 @@ class SceneRenderer:
         return img
 
     def render_overlays(self, overlays: dict[str, dict] | None) -> Image.Image:
-        """Composite all visible independent overlays onto one transparent 1280x720 RGBA layer."""
+        """Composite all visible independent overlays onto one transparent 1280x720 RGBA layer.
+
+        `verse` is intentionally ignored here (the server has no live recitation tracker; only Sada
+        Studio renders it when `compositing == "studio"`), and any unknown overlay key is ignored.
+        """
         px = self.px
         img = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
-        if not overlays:
+        if not isinstance(overlays, dict) or not overlays:
             return img
-        qr = overlays.get("qr") or {}
-        banner = overlays.get("banner") or {}
-        logo = overlays.get("logo") or {}
+        qr = overlays.get("qr") if isinstance(overlays.get("qr"), dict) else {}
+        banner = overlays.get("banner") if isinstance(overlays.get("banner"), dict) else {}
+        logo = overlays.get("logo") if isinstance(overlays.get("logo"), dict) else {}
         qr_visible = bool(qr.get("visible")) and bool(qr.get("url"))
         qr_corner = str(qr.get("corner") or "tr")
         qr_card = self._qr_card(qr["url"], str(qr.get("label") or "")) if qr_visible else None

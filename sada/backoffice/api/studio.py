@@ -305,7 +305,7 @@ async def live_screen_doc(screen: str, request: Request, a: DeviceDep, setup: in
 
 @router.patch("/studio/live/overlays/{kind}")
 async def live_overlay(kind: str, request: Request, a: DeviceDep):
-    """Updates one overlay layer (qr, banner, logo); the patch is merged onto the current state."""
+    """Updates one overlay layer (qr, banner, logo, verse); the patch is merged onto the current state."""
     from .regie import apply_overlay
 
     return await apply_overlay(a, kind, await _json(request))

@@ -131,6 +131,20 @@ credential as a bearer **in addition to** the session cookie. For a device, the 
 `409 {code:"not_ordered"}` unless it is ordered `live`, and with `409 {code:"live_active"}` when another source
 holds the stream. The WHIP start/end are journaled (`studio.whip.debut|fin`, with the device name).
 
+### Overlays (`PATCH /api/v1/studio/live/overlays/{kind}`, `PATCH /api/v1/live/regie/overlays/{kind}`)
+
+Live overlays are independent of the active scene and live in the server's state (`overlays` in the status
+payload, `rev` incremented on every mutation). Supported `kind` values:
+
+| `kind` | Fields | Rendered by |
+|---|---|---|
+| `qr` | `{visible: bool, url: "https://…", label, corner: "tl"\|"tr"\|"bl"\|"br"}` | Sada Studio (when `compositing: "studio"`) or server |
+| `banner` | `{visible: bool, title, subtitle}` | Sada Studio or server |
+| `logo` | `{visible: bool}` | Sada Studio or server |
+| `verse` | `{visible: bool}` | **Sada Studio only** (live Qur'an recitation tracker; the server holds only the on/off state and draws nothing for it) |
+
+Older studios that do not know `verse` ignore it safely. Unknown `kind` values are rejected with `422`.
+
 ### The control room drives the studio
 
 The web control room is the studio's remote control. With a push input, a command that puts the mosque on air
