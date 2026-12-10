@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from sada.backoffice import live
-from tests.tear.host_proto import check_assert, serve_tests
+from tests.tear.screens_proto import check_assert, serve_tests
 
 MOSQUES: dict[str, dict[str, Any]] = {
     "m1": {"id": 1, "orchestrator_url": "http://orch1.local:8088"},

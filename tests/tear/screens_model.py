@@ -33,7 +33,7 @@ from sada.backoffice import (
     studio_devices,
 )
 from sada.backoffice.api import screen as screen_api
-from tests.tear.host_proto import check_assert, serve_tests
+from tests.tear.screens_proto import check_assert, serve_tests
 
 
 class FakeRelay:
