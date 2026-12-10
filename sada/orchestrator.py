@@ -525,6 +525,8 @@ class Orchestrator:
             self._notified_state = m.state
             if notify.should_send(m.state, m, self.clock.now()):
                 self.notifier.notify_state(m.state, m)
+        if m.stream_on:
+            self.offair_scene = None  # a live took over: the scene on air is the machine's
         if m.stream_on and not enc.wanted:
             enc.clean_wanted = not (m.playing is not None and m.playing.kind == "tarawih")
             self._stop_rehearsal()  # the live takes the monitoring copy: the setup steps aside first
@@ -841,7 +843,8 @@ class Orchestrator:
     def _fresh(self, st: setup_mode.Stage) -> dict:
         """What a command answers besides its own fields: the stage's revision and the whole status after it, so
         the caller shows the consequence without asking again (and can order it against its polls by `rev`)."""
-        return {"rev": st.machine.rev, "compositing": st.compositing, "status": self.status()}
+        status = self.status()
+        return {"rev": st.machine.observe(), "compositing": st.compositing, "status": status}
 
     def set_transition(self, mode: str, setup: bool = False) -> dict:
         with self.lock:
