@@ -5,6 +5,7 @@ vendor/chromium/
 __pycache__/
 *.pyc
 tools/bin/
+tools/tilawa/node_modules/
 .pytest_cache/
 promo/node_modules/
 web/node_modules/

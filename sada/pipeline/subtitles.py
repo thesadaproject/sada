@@ -283,7 +283,7 @@ def units(segments: list[dict], matches: list[dict], translations: dict, transla
         for i in picked:
             taken[i] = True
         heard = str(m.get("heard") or "")
-        exact = recited_arabic(m) if (m.get("verse_text") and heard) else ""
+        exact = recited_arabic(m) if (m.get("verse_text") and (heard or m.get("via") == "recitation")) else ""
         if not exact:  # older verses.json without the Quranic text: the transcription is all we have
             exact = " ".join(str(segments[i].get("text") or "").strip() for i in picked).strip()
         out.append(

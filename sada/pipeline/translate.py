@@ -226,7 +226,9 @@ def translate_session(
     vms = shown(matches, ambiguous=True)
     ar = [(i, s) for i, s in enumerate(segments) if needs_fr(s["text"])]
     todo = [(i, s) for i, s in ar if _seg_key(s["text"]) not in cache["seg"]]
-    vtodo = [m for m in vms if verse_key(m) not in cache["verse_fr"]]
+    vtodo = [
+        m for m in vms if verse_key(m) not in cache["verse_fr"] and m.get("heard") and m.get("via") != "recitation"
+    ]
     if (todo or vtodo) and use_llm:
         log(
             _(

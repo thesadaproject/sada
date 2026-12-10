@@ -47,7 +47,7 @@ class Match:
     ref: str = ""
     confidence: str = "sûr"  # sûr | court | ambigu (formula in several verses) | faible (fragment) | trad (via French)
     candidates: list = field(default_factory=list)
-    via: str = "arabe"  # arabe | francais (detection via the translation)
+    via: str = "arabe"  # arabe | francais | recitation
 
     def __post_init__(self):
         self.ref = f"{self.surah}:{self.ayah}"
@@ -295,7 +295,7 @@ def shown(matches: list[dict], ambiguous: bool = False) -> list[dict]:
     """
     out = []
     for m in matches:
-        if is_formula(m.get("heard", "")):
+        if m.get("via") != "recitation" and is_formula(m.get("heard", "")):
             continue
         if m.get("confidence", "sûr") in FIRM:
             out.append(m)

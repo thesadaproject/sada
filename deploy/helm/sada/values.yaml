@@ -84,6 +84,11 @@ backoffice:
   #   - name: OTEL_EXPORTER_OTLP_HEADERS   # if the collector needs it; keep it in a Secret
   #     valueFrom: {secretKeyRef: {name: otel-auth, key: headers}}
   # See deploy/README.md, "Telemetry".
+  # Post-live Qur'an recitation tracking (Tilawa, ~68 MB model downloaded on first use into TILAWA_CACHE_DIR):
+  #   - name: SADA_TILAWA
+  #     value: "0"                       # disable Tilawa recitation tracking (Whisper verse matching stays on)
+  #   - name: TILAWA_CACHE_DIR
+  #     value: /app/data/cache/tilawa    # optional: persist the model on the data volume across pod restarts
   extraEnv: []
 
 # Stream reception (MediaMTX): mosques push RTMP or SRT, orchestrators read RTSP inside
@@ -137,6 +142,11 @@ orchestrator:
   #   - name: OTEL_EXPORTER_OTLP_HEADERS   # if the collector needs it; keep it in a Secret
   #     valueFrom: {secretKeyRef: {name: otel-auth, key: headers}}
   # See deploy/README.md, "Telemetry".
+  # Post-live Qur'an recitation tracking (Tilawa, ~68 MB model downloaded on first use into TILAWA_CACHE_DIR):
+  #   - name: SADA_TILAWA
+  #     value: "0"                       # disable Tilawa recitation tracking (Whisper verse matching stays on)
+  #   - name: TILAWA_CACHE_DIR
+  #     value: /app/data/cache/tilawa    # optional: persist the model on the data volume across pod restarts
   extraEnv: []
 
 # Each mosque gets an orchestrator and an API service `orchestrator-<slug>:8088`.

@@ -105,4 +105,11 @@ content, name, address or secret is ever exported. See [`deploy/README.md`](depl
 
 [GNU AGPL-3.0](LICENSE). You may use, modify and host Sadā; if you make a modified version available,
 including as an online service, its source code must be published under the same license.
-Bundled fonts keep their own license (SIL OFL, see `assets/fonts/`).
+
+### Third-party credits
+
+- **Bundled fonts**: SIL Open Font License (see `assets/fonts/`).
+- **Qur'an recitation tracking**: [Tilawa](https://github.com/yazinsai/tilawa) (`@tilawa/core`) by
+  yazinsai — SDK code under the MIT License; acoustic/alignment model under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (trained using datasets including
+  Tarteel `tlog`), using Qur'an reference text from [Tanzil](https://tanzil.net/).

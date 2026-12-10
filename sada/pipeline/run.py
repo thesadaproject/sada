@@ -19,7 +19,7 @@ from ..i18n import _
 from ..session_media import session_media
 from ..text import duration as fmt_t
 from . import clips as clipmod
-from . import llm
+from . import llm, recitation
 from . import notes as notemod
 from . import select as selmod
 from . import settings as reglages
@@ -118,10 +118,25 @@ def process(
     )
     step("verses")
     log(_("loading the Quran + index"))
-    idx = VerseIndex(load_verses())
+    quran_verses = load_verses()
+    idx = VerseIndex(quran_verses)
     ms = to_dicts(detect(segs, idx))
     if use_llm:
         ms = review_ai(ms, log)
+    if recitation.available():
+        rec_runs = recitation.scan(wav, log)
+        if rec_runs is not None:
+            recited = recitation.to_matches(rec_runs, quran_verses, segs)
+            before = len(ms)
+            ms = recitation.merge(ms, recited)
+            log(
+                _(
+                    "recitation: {recited} verse(s) tracked, merged with {whisper} Whisper match(es) -> {total}",
+                    recited=len(recited),
+                    whisper=before,
+                    total=len(ms),
+                )
+            )
     o.write(o.verses, ms)
     log(
         _(

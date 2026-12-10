@@ -26,6 +26,8 @@ services:
     ports: ["${SADA_BO_PUBLIC_PORT:-8090}:8090"]
     environment:
       SADA_RELAY_HOST: receiver
+      # SADA_TILAWA: "0"                 # disable post-live Tilawa recitation tracking (enabled by default)
+      # TILAWA_CACHE_DIR: /app/data/cache/tilawa  # optional: persist the ~68 MB model on the data volume
     volumes: [data:/app/data]
 
   # Reception of the mosques' streams: one path (= stream key) per mosque.

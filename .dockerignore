@@ -4,6 +4,7 @@ data
 vendor
 web/node_modules
 web/src
+tools/tilawa/node_modules
 promo*
 pitch
 minbar
