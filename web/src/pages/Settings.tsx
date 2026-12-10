@@ -70,6 +70,7 @@ function depuisServeur(d: any): Record<string, string> {
   f.q_kbps = d.quality?.video_kbps ? String(d.quality.video_kbps) : "";
   f.q_fps = String(d.quality?.fps ?? 30);
   f.recitation_screens = d.recitation_screens ? "1" : "0";
+  f.recitation_translation = d.recitation_translation === "ar" ? "ar" : "ar_fr";
   return f;
 }
 
@@ -192,6 +193,9 @@ export default function Settings() {
       if (entreeModifiee) await api.saveInput(entree.mode, entree.url);
       if (f.recitation_screens !== avant.recitation_screens) {
         await api.saveRecitationScreens(f.recitation_screens === "1");
+      }
+      if (f.recitation_translation !== avant.recitation_translation) {
+        await api.saveRecitationTranslation(f.recitation_translation as "ar" | "ar_fr");
       }
       if (ecransModifies) await api.ecrans(ecrans);
       await charger();
@@ -488,6 +492,17 @@ export default function Settings() {
     ),
     screens: (
       <div className="grid gap-3">
+        <Field label={t("settings.recitationTranslation")} aide={t("settings.recitationTranslationHelp")}>
+          <select
+            className={`${inputClass} max-w-[22rem]`}
+            aria-label={t("settings.recitationTranslation")}
+            value={f.recitation_translation}
+            onChange={maj("recitation_translation")}
+          >
+            <option value="ar">{t("settings.recitationTranslationArabic")}</option>
+            <option value="ar_fr">{t("settings.recitationTranslationFrench")}</option>
+          </select>
+        </Field>
         <label className="flex items-start gap-2 text-[0.9rem]">
           <input
             type="checkbox"

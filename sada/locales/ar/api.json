@@ -174,5 +174,8 @@
   "The video bit rate must be between {lo} and {hi} kbit/s.": "يجب أن يكون معدل بث الفيديو بين {lo} و{hi} كيلوبت/ث.",
   "Broadcast quality saved. The engine applies it at its next start.": "تم حفظ جودة البث. يطبّقها المحرك عند تشغيله القادم.",
   "Choose whether the Qur'an text is shown on screens.": "اختر ما إذا كان نص القرآن سيُعرض على الشاشات.",
-  "Qur'an recitation display saved.": "تم حفظ إعداد عرض التلاوة القرآنية."
+  "Qur'an recitation display saved.": "تم حفظ إعداد عرض التلاوة القرآنية.",
+  "Choose Arabic only or Arabic with French translation.": "اختر العربية فقط أو العربية مع الترجمة الفرنسية.",
+  "Live recitation translation saved.": "تم حفظ ترجمة التلاوة المباشرة.",
+  "Unknown surah.": "سورة غير معروفة."
 }

@@ -113,3 +113,4 @@ including as an online service, its source code must be published under the same
   yazinsai — SDK code under the MIT License; acoustic/alignment model under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (trained using datasets including
   Tarteel `tlog`), using Qur'an reference text from [Tanzil](https://tanzil.net/).
+- **French Qur'an translation**: Muhammad Hamidullah, served by the [alquran.cloud API](https://alquran.cloud/).

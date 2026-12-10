@@ -123,6 +123,7 @@ def settings(ctx: CtxDep):
         "input": live_input.view(ctx.conn, ctx.mosque, _host(ctx)),
         "screens": screens_mod.view(ctx.conn, ctx.mosque),
         "recitation_screens": bool(ctx.mosque.get("recitation_screens", 0)),
+        "recitation_translation": ctx.mosque.get("recitation_translation") or "ar_fr",
         # Lignes arabes du gabarit : saisies par la mosquée, jamais fournies par le code.
         "screens_variables": variables_ecran.lire(ctx.conn, ctx.mosque["id"]),
         "gabarit": gabarit_mod.view(ctx.mosque),
@@ -326,6 +327,31 @@ async def recitation_screens_save(ctx: CtxDep):
             active=enabled,
         )
     return _ok(_("Qur'an recitation display saved."), recitation_screens=enabled)
+
+
+@router.put("/settings/recitation-translation")
+async def recitation_translation_save(ctx: CtxDep):
+    """Choose whether live recitation subtitles include Hamidullah's French translation."""
+    f = await ctx.raw_body()
+    ctx.require("admin")
+    translation = f.get("translation")
+    if translation not in ("ar", "ar_fr"):
+        raise Invalid(_("Choose Arabic only or Arabic with French translation."))
+    before = ctx.mosque.get("recitation_translation") or "ar_fr"
+    if before != translation:
+        ctx.conn.execute(update(Mosque).where(Mosque.id == ctx.mosque["id"]).values(recitation_translation=translation))
+        orm.done(ctx.conn)
+        db.audit(
+            ctx.conn,
+            ctx.mosque["id"],
+            ctx.user["id"],
+            "studio.recitation.traduction.reglages",
+            "mosque",
+            ctx.mosque["id"],
+            ip=ctx.ip,
+            translation=translation,
+        )
+    return _ok(_("Live recitation translation saved."), recitation_translation=translation)
 
 
 @router.put("/settings/screens/variables")

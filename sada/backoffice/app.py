@@ -279,6 +279,9 @@ def create_app(
             and (FRONT / path.lstrip("/")).is_file()
         ):
             resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif path.startswith("/api/v1/studio/quran/") and resp.status_code in (200, 304):
+            # Authenticated Studio clients cache the immutable per-surah response and revalidate by ETag.
+            pass
         elif not path.startswith(("/static", "/media", "/assets", "/api/v1/public/")):
             resp.headers["Cache-Control"] = "no-store"
         return resp

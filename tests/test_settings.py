@@ -23,6 +23,7 @@ def test_les_sections_sont_annoncees(env):
     ]
     assert d["mosque"]["name"] == "Mosquée Exemple" and d["mosque"]["slug"] == "ma-mosquee"
     assert d["recitation_screens"] is False
+    assert d["recitation_translation"] == "ar_fr"
     assert d["imams"]
     assert d["processing"]["clips"] >= 1 and d["processing"]["max"] >= d["processing"]["min"]
     assert not {"replays", "folders", "model", "transcription", "public_url"} & set(d)
@@ -40,6 +41,25 @@ def test_reglage_affichage_recitation_est_par_mosquee_et_audite(env):
     assert admin.ecrire("/settings/recitation-screens", {"enabled": "true"}, methode="PUT").status_code == 422
     assert (
         client(env, "responsable").ecrire("/settings/recitation-screens", {"enabled": False}, methode="PUT").status_code
+        == 403
+    )
+
+
+def test_reglage_traduction_recitation_est_par_mosquee_valide_et_audite(env):
+    admin = client(env, "admin")
+    assert admin.get("/api/v1/settings").json()["recitation_translation"] == "ar_fr"
+
+    response = admin.ecrire("/settings/recitation-translation", {"translation": "ar"}, methode="PUT")
+    assert response.status_code == 200 and response.json()["recitation_translation"] == "ar"
+    assert admin.get("/api/v1/settings").json()["recitation_translation"] == "ar"
+    assert one(env["conn"], models.Mosque, id=env["mid"])["recitation_translation"] == "ar"
+    assert audit_rows(env["conn"], "studio.recitation.traduction.reglages")
+
+    assert admin.ecrire("/settings/recitation-translation", {"translation": "fr"}, methode="PUT").status_code == 422
+    assert (
+        client(env, "responsable")
+        .ecrire("/settings/recitation-translation", {"translation": "ar_fr"}, methode="PUT")
+        .status_code
         == 403
     )
 

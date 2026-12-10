@@ -36,6 +36,7 @@ from .. import (
     studio_plan,
     studio_preview,
     studio_publisher,
+    studio_quran,
     studio_service,
 )
 from ..context import ConnDep, Ctx, CtxDep, Forbidden, Invalid, NotFound
@@ -128,6 +129,7 @@ async def heartbeat(request: Request, a: DeviceDep):
             "heartbeat_interval_s": studio_preview.FAST_HEARTBEAT_S if watched else HEARTBEAT_S,
             "start_margin_s": cfg["start_margin_s"],
             "recitation_screens": bool(a.mosque.get("recitation_screens", 0)),
+            "recitation_translation": a.mosque.get("recitation_translation") or "ar_fr",
             "token_path": "/api/v1/live/studio/token",
             "whip_path": "/api/v1/live/studio/whip",
             "stream": stream_quality.for_studio(a.conn, a.mosque["id"]),
@@ -139,6 +141,23 @@ async def heartbeat(request: Request, a: DeviceDep):
     if new_credential:
         resp["credentials"] = {"device_id": studio_devices.public_id(a.device["id"]), "device_secret": new_credential}
     return JSONResponse(resp, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/studio/quran/{surah}")
+def quran_surah(surah: str, request: Request, a: DeviceDep):
+    """Uthmani words and the optional French translation used by the live recitation subtitle."""
+    try:
+        number = int(surah)
+    except ValueError:
+        number = 0
+    result = studio_quran.get(number)
+    if result is None:
+        raise NotFound(_("Unknown surah."))
+    body, etag = result
+    headers = {"ETag": etag, "Cache-Control": "private, max-age=86400"}
+    if studio_assets.matches(request.headers.get("if-none-match"), etag):
+        return Response(status_code=304, headers=headers)
+    return Response(content=body, media_type="application/json", headers=headers)
 
 
 @router.post("/studio/unpair")

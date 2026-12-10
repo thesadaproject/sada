@@ -71,9 +71,11 @@ APRES_LA_BASE = {"preview_requests", "tarawih_options", "event_occurrences", "sc
 def _schema_de_l_ancien_systeme(conn) -> None:
     """Ce que l'ancien code créait : les tables des modèles telles qu'à la version 0001."""
     models.metadata.create_all(conn, tables=[t for t in models.metadata.sorted_tables if t.name not in APRES_LA_BASE])
-    # Migration 0007 adds this setting to an existing baseline table; recreate the pre-0007 shape here.
-    if "recitation_screens" in {column["name"] for column in sa.inspect(conn).get_columns("mosques")}:
-        conn.exec_driver_sql("ALTER TABLE mosques DROP COLUMN recitation_screens")
+    # Migrations 0007 and 0008 add these settings to an existing baseline table.
+    mosques = {column["name"] for column in sa.inspect(conn).get_columns("mosques")}
+    for column in ("recitation_screens", "recitation_translation"):
+        if column in mosques:
+            conn.exec_driver_sql(f"ALTER TABLE mosques DROP COLUMN {column}")
 
 
 def _base_de_l_ancien_systeme(path, version: int = migrations.LEGACY_LAST) -> None:

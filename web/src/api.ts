@@ -203,6 +203,11 @@ export const api = {
   /** Show the Studio's numeric Qur'an position on screens during a live. */
   saveRecitationScreens: (enabled: boolean) =>
     ecrire<{ ok: boolean; recitation_screens: boolean }>("PUT", "/settings/recitation-screens", { enabled }),
+  /** Choose Arabic-only or Arabic + French live recitation subtitles for Sada Studio. */
+  saveRecitationTranslation: (translation: "ar" | "ar_fr") =>
+    ecrire<{ ok: boolean; recitation_translation: "ar" | "ar_fr" }>(
+      "PUT", "/settings/recitation-translation", { translation },
+    ),
   /** The Sada Studio's installers (latest release), per system; `page` when GitHub could not be read. */
   studioDownload: () => demande<{ version: string | null; page: string; assets: Record<"windows" | "mac_arm64" | "mac_x64" | "linux", string | null> }>("/studio/download"),
   studioPair: (user_code: string, name: string) =>

@@ -54,6 +54,8 @@ mosques = sa.Table(
     sa.Column("habillage_defaults", sa.Text, nullable=False, server_default=_d("''")),
     # Show the live recitation position on paired Sada Screens (migration 7).
     sa.Column("recitation_screens", sa.Integer, nullable=False, server_default=_d("0")),
+    # French translation alongside Arabic recitation subtitles in Sada Studio (migration 8).
+    sa.Column("recitation_translation", sa.Text, nullable=False, server_default=_d("'ar_fr'")),
 )
 
 users = sa.Table(
