@@ -304,25 +304,48 @@ def _overlaps(a0: float, a1: float, b0: float, b1: float) -> bool:
 
 
 def merge(whisper_matches: list[dict], recited: list[dict]) -> list[dict]:
-    """Prefer recitation on the same reference or a substantial overlap (at least half the longer span)."""
+    """Recitation runs own their time range; remove Whisper references they overlap."""
     if not recited:
         return sorted(whisper_matches, key=lambda m: (float(m["start"]), float(m["end"])))
 
     def replaced(whisper: dict) -> bool:
         w0, w1 = float(whisper["start"]), float(whisper["end"])
-        wref = str(whisper.get("ref") or f"{whisper.get('surah')}:{whisper.get('ayah')}")
         for rec in recited:
             r0, r1 = float(rec["start"]), float(rec["end"])
-            rref = str(rec.get("ref") or f"{rec.get('surah')}:{rec.get('ayah')}")
-            if not _overlaps(w0, w1, r0, r1):
-                continue
-            if wref == rref:
-                return True
-            overlap = max(0.0, min(w1, r1) - max(w0, r0))
-            longer = max(w1 - w0, r1 - r0)
-            if longer > 0 and overlap / longer >= 0.5:
+            if _overlaps(w0, w1, r0, r1):
                 return True
         return False
 
-    kept = [w for w in whisper_matches if not replaced(w)]
-    return sorted(kept + list(recited), key=lambda m: (float(m["start"]), float(m["end"])))
+    def following_basmala_surah(whisper: dict) -> dict | None:
+        ref = str(whisper.get("ref") or f"{whisper.get('surah')}:{whisper.get('ayah')}")
+        if ref != "1:1":
+            return None
+        end = float(whisper["end"])
+        following = min(
+            (m for m in recited if float(m["start"]) >= end),
+            key=lambda m: float(m["start"]),
+            default=None,
+        )
+        if following and int(following.get("surah") or 0) not in (1, 9) and float(following["start"]) - end <= 20.0:
+            return following
+        return None
+
+    kept = []
+    out_recited = [dict(m) for m in recited]
+    for whisper in whisper_matches:
+        following = following_basmala_surah(whisper)
+        if following:
+            target = next(
+                (
+                    m
+                    for m in out_recited
+                    if m.get("ref") == following.get("ref") and float(m["start"]) == float(following["start"])
+                ),
+                None,
+            )
+            if target:
+                target["clip_start"] = min(float(target.get("clip_start", whisper["start"])), float(whisper["start"]))
+            continue
+        if not replaced(whisper):
+            kept.append(whisper)
+    return sorted(kept + out_recited, key=lambda m: (float(m["start"]), float(m["end"])))

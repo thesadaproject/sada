@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse, Response
 
 from ...i18n import _
+from ...pipeline import notes as notes_mod
 from ...pipeline import verses as verses_mod
 from ...pipeline.output import SessionOutput
 from .. import (
@@ -134,7 +135,7 @@ def sermons(
 @router.get("/tarawih/nights/{kid}")
 def tarawih_night(ctx: CtxDep, kid: int):
     """A tarawih night as a replay: the player and the reciters (chapters when the control room
-    switched them). Neither transcript, clips nor translation."""
+    switched them), plus the recited verses and clips produced after the live."""
     k = khutba_or_404(ctx, kid, tarawih=True)
     if k["kind"] != "tarawih":
         raise NotFound()
@@ -142,15 +143,26 @@ def tarawih_night(ctx: CtxDep, kid: int):
         chapters = json.loads(k["chapters"] or "{}")
     except ValueError:
         chapters = {}
+    data = content.load(ctx.conn, k)
+    clips = orm.rows(ctx.conn, select(Clip).where(Clip.khutba_id == kid).order_by(Clip.idx))
+    notes_file = SessionOutput(k["output_dir"]).notes
+    notes_text = notes_file.read_text(encoding="utf-8") if notes_file.exists() else ""
     return {
         "night": {
-            key: k[key] for key in ("id", "label", "date", "start_clock", "end_clock", "duration_s", "session_no")
+            key: k[key]
+            for key in ("id", "label", "title", "date", "start_clock", "end_clock", "duration_s", "session_no")
         },
         # an audio-only night is replayed over its fixed slate, never with the camera
         "mode": k["series"] or "audio",
         "reciters": chapters.get("reciters") or [n for n in (k["speaker"] or "").split(", ") if n],
         "segments": chapters.get("segments") or [],
         "has_video": bool(k["video_path"]) and Path(k["video_path"]).exists(),
+        "summary": notes_mod.theme_from_markdown(notes_text),
+        "verses": verses_mod.for_display(data["verses"]),
+        "clips": [
+            {key: clip[key] for key in ("id", "idx", "kind", "title", "why", "start", "end", "status")}
+            for clip in clips
+        ],
     }
 
 

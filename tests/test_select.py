@@ -101,6 +101,84 @@ def test_recitation_majoritaire_propose_des_clips_par_passage_et_decoupe_aux_ver
     assert all(w["kind"] == "verset" and w["end"] - w["start"] <= 120 for w in wins)
 
 
+def test_recitation_clips_bridgent_une_ayah_manquante_avec_les_matches_whisper():
+    matches = [
+        {
+            "via": "recitation",
+            "surah": 1,
+            "ayah": 1,
+            "surah_name": "Al-Faatiha",
+            "start": 0.0,
+            "end": 7.0,
+            "confidence": "sûr",
+        },
+        {
+            "via": "arabe",
+            "surah": 53,
+            "ayah": 1,
+            "surah_name": "An-Najm",
+            "start": 2.0,
+            "end": 8.0,
+            "confidence": "court",
+        },
+    ]
+    cursor = 10.0
+    for ayah in range(2, 27):
+        if ayah == 19:
+            matches.append(
+                {
+                    "via": "arabe",
+                    "surah": 53,
+                    "ayah": 19,
+                    "surah_name": "An-Najm",
+                    "start": cursor + 1.0,
+                    "end": cursor + 5.0,
+                    "confidence": "court",
+                }
+            )
+            cursor += 6.0
+        if ayah in (1, 19):
+            continue
+        length = 40.0 if ayah == 23 else 5.5
+        matches.append(
+            {
+                "via": "recitation",
+                "surah": 53,
+                "ayah": ayah,
+                "surah_name": "An-Najm",
+                "start": cursor,
+                "end": cursor + length,
+                "confidence": "sûr",
+            }
+        )
+        cursor += length + 1.5
+
+    wins = S.recitation_clips(matches, cursor + 10, log=lambda *_: None)
+    assert wins is not None
+    assert 2 <= len(wins) <= 3
+    assert "versets 1–" in wins[0]["title"]
+    assert wins[-1]["title"].endswith("26")
+    assert all(w["method"] == "recitation" and w["end"] > w["start"] for w in wins)
+    assert all(w["end"] - w["start"] <= 120 for w in wins)
+
+
+def test_recitation_clips_estiment_une_ayah_manquante_sans_match_whisper():
+    matches = [
+        {
+            "via": "recitation",
+            "surah": 53,
+            "ayah": ayah,
+            "surah_name": "An-Najm",
+            "start": (ayah - 1) * 12.0,
+            "end": (ayah - 1) * 12.0 + 8.0,
+            "confidence": "sûr",
+        }
+        for ayah in (1, 2, 4, 5)
+    ]
+    (candidate,) = S.recitation_clips(matches, 60.0, log=lambda *_: None)
+    assert candidate["title"] == "Sourate An-Najm, versets 1–5"
+
+
 def test_recitation_mode_only_replaces_speech_selection_when_it_is_most_of_session():
     matches = [{"via": "recitation", "surah": 53, "ayah": 1, "surah_name": "An-Najm", "start": 0.0, "end": 10.0}]
     assert S.recitation_clips(matches, 60.0, log=lambda *_: None) is None

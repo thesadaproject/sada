@@ -267,10 +267,9 @@ def test_merge_prefers_recited_over_overlapping_whisper():
     assert [(m["ref"], m["via"]) for m in merged] == [
         ("2:153", "arabe"),
         ("4:1", "recitation"),
-        ("8:1", "arabe"),
         ("4:2", "recitation"),
         ("65:3", "francais"),
-    ]  # the different 8:1 reference only slightly overlaps, so it remains
+    ]  # every Whisper match overlapping a recitation run is covered by the run
     assert ("8:2", "arabe") not in [(m["ref"], m["via"]) for m in merged]  # 50%+ of its span is replaced
     assert recitation.merge(whisper, []) == sorted(whisper, key=lambda m: (m["start"], m["end"]))
 
@@ -392,6 +391,99 @@ def test_recitation_matches_work_with_all_consumers(tmp_path: Path):
     # Notes render cleanly
     md, _extra = notes.build_notes("tarawih", segs, rec, {"duration": 25.0}, use_llm=False)
     assert "**1:2**" in md and "**4:1**" in md
+
+
+def test_tarawih_notes_sont_factuelles_et_ne_demandent_pas_de_resume_llm(monkeypatch):
+    seen = []
+
+    def forbidden(*args, **kwargs):
+        seen.append((args, kwargs))
+        raise AssertionError("a tarawih must not request a sermon summary")
+
+    monkeypatch.setattr(notes.llm, "ask_json", forbidden)
+    matches = [
+        {
+            "via": "recitation",
+            "surah": 53,
+            "ayah": ayah,
+            "surah_name": "An-Najm",
+            "start": float(ayah),
+            "end": float(ayah + 1),
+            "ref": f"53:{ayah}",
+            "confidence": "sûr",
+            "score": 90,
+            "heard": "",
+            "coverage": 1.0,
+            "verse_text": "نص",
+            "verse_fr": "Texte",
+        }
+        for ayah in (1, 2, 4)
+    ]
+    md, extra = notes.build_notes(
+        "nuit",
+        [{"start": 0.0, "end": 2.0, "text": "الحمد لله"}],
+        matches,
+        {"duration": 3.0},
+        use_llm=True,
+        kind="tarawih",
+    )
+    assert not seen
+    assert "Sourates récitées : An-Najm (1–2, 4)." in md
+    assert extra["summary"]["method"] == "recitation"
+    assert "# Notes de tarawih" in md
+
+
+def test_recitation_merge_retire_les_refs_whisper_couvertes_et_la_basmala_fausse():
+    whisper = [
+        {
+            "ref": "1:1",
+            "surah": 1,
+            "ayah": 1,
+            "start": 75.93,
+            "end": 79.81,
+            "confidence": "court",
+        },
+        {
+            "ref": "53:1",
+            "surah": 53,
+            "ayah": 1,
+            "start": 81.85,
+            "end": 84.73,
+            "confidence": "court",
+        },
+        {
+            "ref": "7:71",
+            "surah": 7,
+            "ayah": 71,
+            "start": 203.27,
+            "end": 217.18,
+            "confidence": "faible",
+        },
+    ]
+    recited = [
+        {"ref": "53:2", "surah": 53, "ayah": 2, "start": 84.73, "end": 88.52, "via": "recitation"},
+        {"ref": "53:23", "surah": 53, "ayah": 23, "start": 190.24, "end": 232.56, "via": "recitation"},
+    ]
+    merged = recitation.merge(whisper, recited)
+    assert [m["ref"] for m in merged] == ["53:1", "53:2", "53:23"]
+    assert merged[1]["clip_start"] == 75.93  # basmala stays in the clip but not the verse list
+
+    from sada.pipeline.select import recitation_clips
+
+    middle = [
+        {
+            "ref": f"53:{ayah}",
+            "surah": 53,
+            "ayah": ayah,
+            "surah_name": "An-Najm",
+            "start": 90.0 + (ayah - 3) * 4.5,
+            "end": 94.4 + (ayah - 3) * 4.5,
+            "via": "recitation",
+        }
+        for ayah in range(3, 23)
+    ]
+    clips = recitation_clips(merged + middle, 250.0, log=lambda *_: None)
+    assert clips and clips[0]["start"] == 75.93 and "versets 1–" in clips[0]["title"]
 
 
 def test_recitation_runs_split_a_long_transcript_segment_for_units_and_backoffice():

@@ -87,6 +87,7 @@ def process(
     arabic_retry: bool | None = None,
     logo: str | None = None,
     brand: dict | None = None,
+    kind: str = "khutba",
 ):
     """src = recording for the audio/transcription; clip_video = clean video (without overlay) for the clips.
 
@@ -153,7 +154,7 @@ def process(
         )
     )
     step("notes")
-    md, extra = notemod.build_notes(label, segs, ms, res, use_llm, log)
+    md, extra = notemod.build_notes(label, segs, ms, res, use_llm, log, kind=kind)
     o.notes.write_text(md, encoding="utf-8")
     log(_("notes -> {path} (summary: {method})", path=o.notes, method=extra["summary"].get("method")))
     manifest = []
@@ -298,6 +299,7 @@ def _main(argv=None):
         "--crop", help=_("9:16 crop: x=0.52,top=0,bottom=0.15 (fractions; bottom = burnt-in banner to exclude)")
     )
     ap.add_argument("--title", default=clipmod.DEFAULT_TITLE)
+    ap.add_argument("--kind", choices=("khutba", "dars", "conference", "tarawih"), default="khutba")
     ap.add_argument("--subtitle", default="", help=_("line under the clip title (e.g. mosque · date)"))
     ap.add_argument(
         "--arabic-retry",
@@ -347,7 +349,7 @@ def _main(argv=None):
     if forced:
         opts["align"] = mode == "auto"
     if a.input:
-        r = process(a.input, a.start, a.end, a.label, out / a.label, clip_video=forced or None, **opts)
+        r = process(a.input, a.start, a.end, a.label, out / a.label, clip_video=forced or None, kind=a.kind, **opts)
         print(json.dumps(r, ensure_ascii=False, indent=1))
         return
     sj = Path(a.sessions) if a.sessions else runs.latest()
@@ -374,7 +376,9 @@ def _main(argv=None):
         if not live:
             log(_("session {index} ({planned}) skipped: no recording", index=s["index"], planned=s["planned"]))
             continue
-        sopts = dict(opts, header=session_header(s, data, a)) if opts["header"] else opts
+        sopts = dict(opts, kind=s.get("kind") or "khutba")
+        if opts["header"]:
+            sopts["header"] = session_header(s, data, a)
         r = process(
             live,
             media.start,

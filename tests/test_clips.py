@@ -156,3 +156,76 @@ def test_un_segment_long_affiche_une_carte_par_verset_recite(tmp_path):
     assert len(french) >= 2
     assert any("Allah atteint" in line for line in french)
     assert any("issue favorable" in line for line in french)
+
+
+def test_une_longue_ayah_est_repartie_en_cartes_arabe_francais_completes_et_synchros(tmp_path):
+    long_verse = {
+        **VERSE,
+        "via": "recitation",
+        "ref": "53:23",
+        "surah": 53,
+        "surah_name": "An-Najm",
+        "start": 10.0,
+        "end": 53.0,
+        "heard": "",
+        "verse_text": " ".join(["وَمَن"] * 36),
+        "verse_fr": " ".join(f"mot{i}" for i in range(1, 121)) + ".",
+    }
+    path = tmp_path / "longue.ass"
+    C.build_ass(
+        [{"start": 10.0, "end": 53.0, "text": "تلاوة طويلة"}],
+        [long_verse],
+        0.0,
+        60.0,
+        str(path),
+        tr={},
+    )
+    events = _events(path)
+    labels = [line for line in events if ",CardLabel," in line and "53:23" in line]
+    arabic = [line for line in events if ",CardAr," in line]
+    french = [line for line in events if ",CardFr," in line]
+    assert len(labels) >= 2
+    assert len(arabic) == len(labels) and all("وَمَن" in line for line in arabic)
+    assert len(french) >= len(labels)
+    rendered = " ".join(re.sub(r"\{[^}]*\}", "", line).split(",,", 1)[-1] for line in french)
+    assert all(f"mot{i}" in rendered for i in range(1, 121))
+    spans = [
+        re.match(r"Dialogue: \d+,(\d+:\d+:\d+\.\d+),(\d+:\d+:\d+\.\d+),CardLabel,", line).groups() for line in labels
+    ]
+    assert spans[0][0] == C._ass_time(10.0)
+    assert spans[-1][1] == C._ass_time(53.35)
+    assert all(end <= next_start for (_, end), (next_start, _) in zip(spans, spans[1:], strict=False))
+
+
+def test_un_clip_de_recitation_ne_est_pas_rogne_sur_un_segment_whisper_en_retard(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(
+        C,
+        "render_clip",
+        lambda src, off, window, *args, **kwargs: seen.append(dict(window)),
+    )
+    outdir = tmp_path / "clips"
+    outdir.mkdir()
+    run = {**VERSE, "via": "recitation", "ref": "53:18", "surah": 53, "ayah": 18, "start": 161.56, "end": 167.64}
+    window = {
+        "kind": "verset",
+        "method": "recitation",
+        "start": 161.56,
+        "end": 168.64,
+        "title": "Sourate An-Najm, verset 18",
+    }
+    C.make_clip(
+        [{"start": 161.56, "end": 168.75, "text": "إن الآية كاملة"}],
+        [run],
+        {},
+        window,
+        1,
+        1,
+        "source.mp4",
+        0.0,
+        outdir,
+        None,
+        None,
+        log=lambda *_: None,
+    )
+    assert seen[0]["end"] == 168.64

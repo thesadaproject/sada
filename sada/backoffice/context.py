@@ -215,8 +215,8 @@ def count_clips(ctx: Ctx, status: str) -> int:
 
 
 def khutba_or_404(ctx: Ctx, kid: int, tarawih: bool = False) -> dict:
-    """A session of the mosque. A tarawih night is a replay only (no transcript, clips, subtitles,
-    dressing): the routes of a khutba do not see it, unless `tarawih` (player, night detail)."""
+    """A session of the mosque. A tarawih is a replay with a dedicated recitation/clip view:
+    the routes of a khutba do not see it, unless `tarawih` (player, night detail)."""
     k = orm.first(ctx.conn, Khutba, Khutba.id == kid, *imam_filter(ctx))
     if not k or (k["kind"] == "tarawih" and not tarawih):
         raise NotFound()

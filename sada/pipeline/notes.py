@@ -118,10 +118,50 @@ def llm_summary(segments: list[dict], matches: list[dict], timeout: int = 420, l
     return d
 
 
+def recitation_summary(matches: list[dict]) -> dict:
+    """A factual tarawih summary from Tilawa's verse runs; never infer a sermon theme."""
+    by_surah: dict[int, dict] = {}
+    for m in matches:
+        if m.get("via") != "recitation" or m.get("surah") is None or m.get("ayah") is None:
+            continue
+        surah = int(m["surah"])
+        entry = by_surah.setdefault(surah, {"name": str(m.get("surah_name") or f"#{surah}"), "ayahs": set()})
+        entry["ayahs"].add(int(m["ayah"]))
+
+    summaries = []
+    for _surah, item in sorted(by_surah.items()):
+        ayahs = sorted(item["ayahs"])
+        ranges = []
+        first = last = ayahs[0] if ayahs else 0
+        for ayah in ayahs[1:]:
+            if ayah == last + 1:
+                last = ayah
+                continue
+            ranges.append(str(first) if first == last else f"{first}–{last}")
+            first = last = ayah
+        if ayahs:
+            ranges.append(str(first) if first == last else f"{first}–{last}")
+        summaries.append(f"{item['name']} ({', '.join(ranges)})")
+    sourates = ", ".join(summaries) or "aucune sourate identifiée"
+    return {
+        "method": "recitation",
+        "theme": f"Sourates récitées : {sourates}.",
+        "points": [],
+        "rappels": [],
+    }
+
+
 def build_notes(
-    session_label: str, segments: list[dict], matches: list[dict], meta: dict, use_llm: bool = True, log=print
+    session_label: str,
+    segments: list[dict],
+    matches: list[dict],
+    meta: dict,
+    use_llm: bool = True,
+    log=print,
+    kind: str = "khutba",
 ) -> tuple[str, dict]:
-    summ = llm_summary(segments, matches, log=log) if use_llm else None
+    is_tarawih = kind == "tarawih"
+    summ = recitation_summary(matches) if is_tarawih else (llm_summary(segments, matches, log=log) if use_llm else None)
     fallback = False
     if not summ:
         summ, fallback = extractive_summary(segments), True
@@ -141,8 +181,9 @@ def build_notes(
             if seg:
                 quotes.append((seg["start"], p))
     quotes.sort()
+    session_type = "tarawih" if is_tarawih else "khutba"
     L = [
-        f"# Notes de khutba — {session_label}",
+        f"# Notes de {session_type} — {session_label}",
         "",
         "> ⚠️ **Brouillon généré automatiquement — À VALIDER** par l'imam ou un responsable avant toute diffusion.",
         f"> Résumé : méthode **{summ.get('method')}**{' (repli : modèle indisponible)' if fallback and use_llm else ''}. "

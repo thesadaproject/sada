@@ -87,7 +87,7 @@ def test_the_assembly_is_done_once_and_not_at_each_look(env, tmp_path, monkeypat
     real = session_media._concat
     monkeypatch.setattr(session_media, "_concat", lambda paths, dest: calls.append(dest.name) or real(paths, dest))
     assert _import(env) == 1
-    assert calls == [session_media.LIVE_ALL]  # the live recording only: a tarawih has no clips, no clean copy to join
+    assert calls == [session_media.LIVE_ALL]  # the full replay is assembled once; no clean copy is made
     k = one(env["conn"], models.Khutba, run_id=RUN)
     mtime = Path(k["video_path"]).stat().st_mtime_ns
     for _ in range(3):

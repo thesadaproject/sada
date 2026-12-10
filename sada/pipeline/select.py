@@ -47,6 +47,7 @@ SCORE_TIMEOUT = 240
 RECITATION_DOMINANT_SHARE = 0.5
 RECITATION_PASSAGE_GAP_S = 20.0
 RECITATION_CLIP_MIN_S, RECITATION_CLIP_MAX_S = 30.0, 120.0
+RECITATION_CLIP_TAIL_S = 1.0
 END_PUNCT = (".", "!", "?", "؟", "»", "…")
 
 # Mots qui ne doivent pas ouvrir un extrait : le clip doit se comprendre sans ce qui précède.
@@ -544,13 +545,13 @@ def _passage_pieces(passage: list[dict]) -> list[list[dict]]:
     current: list[dict] = []
     for match in passage:
         if current:
-            span_with_next = float(match["end"]) - float(current[0]["start"])
-            span = float(current[-1]["end"]) - float(current[0]["start"])
+            span_with_next = float(match["end"]) - float(current[0]["start"]) + RECITATION_CLIP_TAIL_S
+            span = float(current[-1]["end"]) - float(current[0]["start"]) + RECITATION_CLIP_TAIL_S
             if span >= RECITATION_CLIP_MIN_S and span_with_next > RECITATION_CLIP_MAX_S:
                 pieces.append(current)
                 current = []
         current.append(match)
-        span = float(current[-1]["end"]) - float(current[0]["start"])
+        span = float(current[-1]["end"]) - float(current[0]["start"]) + RECITATION_CLIP_TAIL_S
         if span >= RECITATION_CLIP_MAX_S and len(current) > 1:
             pieces.append(current)
             current = []
@@ -563,8 +564,8 @@ def _passage_pieces(passage: list[dict]) -> list[list[dict]]:
         prior = pieces[-2]
         combined = float(tail[-1]["end"]) - float(prior[0]["start"])
         if (
-            float(tail[-1]["end"]) - float(tail[0]["start"]) < RECITATION_CLIP_MIN_S
-            and combined <= RECITATION_CLIP_MAX_S
+            float(tail[-1]["end"]) - float(tail[0]["start"]) + RECITATION_CLIP_TAIL_S < RECITATION_CLIP_MIN_S
+            and combined + RECITATION_CLIP_TAIL_S <= RECITATION_CLIP_MAX_S
         ):
             pieces[-2:] = [prior + tail]
     return pieces
@@ -584,10 +585,41 @@ def recitation_clips(matches: list[dict], duration: float, log=print) -> list[di
     if share < RECITATION_DOMINANT_SHARE:
         return None
 
+    whisper = [
+        m
+        for m in matches
+        if m.get("via") != "recitation"
+        and m.get("confidence") in ("sûr", "court", "ia")
+        and m.get("surah") is not None
+        and m.get("ayah") is not None
+    ]
+
+    def whisper_ayah(surah: int, ayah: int, start: float, end: float) -> dict | None:
+        candidates = [
+            m
+            for m in whisper
+            if int(m["surah"]) == surah
+            and int(m["ayah"]) == ayah
+            and float(m["start"]) <= end
+            and float(m["end"]) >= start
+        ]
+        return min(candidates, key=lambda m: abs(float(m["start"]) - start), default=None)
+
+    def open_passage(match: dict) -> list[dict]:
+        prefix = whisper_ayah(
+            int(match["surah"]),
+            int(match["ayah"]) - 1,
+            float(match["start"]) - RECITATION_PASSAGE_GAP_S,
+            float(match["start"]),
+        )
+        if prefix and float(match["start"]) - float(prefix["end"]) <= RECITATION_PASSAGE_GAP_S:
+            return [prefix, match]
+        return [match]
+
     passages: list[list[dict]] = []
     for match in recited:
         if not passages:
-            passages.append([match])
+            passages.append(open_passage(match))
             continue
         previous = passages[-1][-1]
         adjacent = (
@@ -597,8 +629,34 @@ def recitation_clips(matches: list[dict], duration: float, log=print) -> list[di
         )
         if adjacent:
             passages[-1].append(match)
+            continue
+
+        one_missing = (
+            int(match["surah"]) == int(previous["surah"])
+            and int(match["ayah"]) == int(previous["ayah"]) + 2
+            and float(match["start"]) - float(previous["end"]) <= RECITATION_PASSAGE_GAP_S
+        )
+        if one_missing:
+            missing_ayah = int(previous["ayah"]) + 1
+            bridge = whisper_ayah(
+                int(previous["surah"]),
+                missing_ayah,
+                float(previous["end"]) - 1.0,
+                float(match["start"]) + 1.0,
+            )
+            if bridge is None:
+                left, right = float(previous["end"]), float(match["start"])
+                bridge = {
+                    **previous,
+                    "ayah": missing_ayah,
+                    "ref": f"{previous['surah']}:{missing_ayah}",
+                    "start": min(left, right),
+                    "end": max(left, right),
+                    "via": "bridge",
+                }
+            passages[-1].extend((bridge, match))
         else:
-            passages.append([match])
+            passages.append(open_passage(match))
 
     has_other_surah = any(int(passage[0]["surah"]) != 1 for passage in passages)
     candidates: list[dict] = []
@@ -607,7 +665,9 @@ def recitation_clips(matches: list[dict], duration: float, log=print) -> list[di
             continue
         name = str(passage[0].get("surah_name") or f"#{passage[0]['surah']}")
         for piece in _passage_pieces(passage):
-            start, end = float(piece[0]["start"]), float(piece[-1]["end"])
+            clip_starts = [float(m["clip_start"]) for m in piece if m.get("clip_start")]
+            start = min([float(piece[0]["start"]), *clip_starts])
+            end = min(duration, float(piece[-1]["end"]) + RECITATION_CLIP_TAIL_S)
             if end - start < 5.0 or end - start > 180.0:
                 continue
             first, last = int(piece[0]["ayah"]), int(piece[-1]["ayah"])

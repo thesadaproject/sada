@@ -66,9 +66,8 @@ def latest(state_dir: Path = paths.STATE) -> Path | None:
 
 
 def produces_content(s: dict) -> bool:
-    """The session feeds the pipeline (transcription, clips, import): everything but the Janaza and
-    the tarawih (prayers: recorded like any session, never cut into clips)."""
-    return s.get("status") != "janaza" and s.get("kind") != "tarawih"
+    """The session feeds the pipeline (transcription, recitation, clips, import), except a Janaza."""
+    return s.get("status") != "janaza"
 
 
 def is_done(s: dict) -> bool:

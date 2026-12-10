@@ -303,12 +303,7 @@ def _verse_card(m: dict, fr: str, a: float, b: float, gold: str = GOLD) -> list[
     inner = CARD_W - 130
     q = lambda t: f"«\u00a0{t}\u00a0»"  # noqa: E731  (non-breaking spaces: no lone quote mark at the end of a line)
     fr_lines = [x.replace("\u00a0", " ") for x in wrap_px(q(fr), FR_CARD_FONT, FR_CARD_SIZE, inner)]
-    if len(fr_lines) > 5:  # too long: keep the end (the recited passage is usually at the end)
-        fr_lines = [
-            x.replace("\u00a0", " ")
-            for x in wrap_px(q("… " + fr[-190:].split(" ", 1)[-1]), FR_CARD_FONT, FR_CARD_SIZE, inner)[:5]
-        ]
-    ar = recited_arabic(m)
+    ar = m.get("_arabic") or recited_arabic(m)
     ar_size = AR_CARD_SIZE
     while ar and text_width(ar, AR_CARD_FONT, ar_size) > inner and ar_size > 74:
         ar_size -= 2
@@ -348,6 +343,62 @@ def _verse_card(m: dict, fr: str, a: float, b: float, gold: str = GOLD) -> list[
         ev.append(f"Dialogue: 3,{ta},{tb},CardFr,,0,0,0,,{{\\an5{pos(W // 2, y)}{fad}}}{_esc(ln)}")
         y += fr_h / 2
     return ev
+
+
+def _verse_card_parts(m: dict, fr: str, a: float, b: float) -> list[tuple[dict, str, float, float]]:
+    """Split a long ayah into timed cards while keeping every Arabic and French word."""
+    arabic = re.sub(r"[\u06D6-\u06ED]", "", str(m.get("verse_text") or ""))
+    arabic = re.sub(r"\s+", " ", arabic).strip()
+    ar_words = arabic.split()
+    inner = CARD_W - 130
+    ar_chunks: list[list[str]] = []
+    current: list[str] = []
+    for word in ar_words:
+        candidate = " ".join((*current, word))
+        if current and text_width(candidate, AR_CARD_FONT, 74) > inner:
+            ar_chunks.append(current)
+            current = [word]
+        else:
+            current.append(word)
+    if current:
+        ar_chunks.append(current)
+
+    translation = clean_fr(fr).strip()
+    fr_lines = wrap_px(f"«\u00a0{translation}\u00a0»", FR_CARD_FONT, FR_CARD_SIZE, inner)
+    if b - a < 12.0 and len(fr_lines) <= 5:
+        return [(m, fr, a, b)]
+    fr_page_count = max(1, (len(fr_lines) + 4) // 5)
+    count = max(1, len(ar_chunks), fr_page_count)
+
+    # Refine Arabic groups only by splitting existing lines, so no page can grow wider than the original.
+    while len(ar_chunks) < count:
+        i = max(
+            (i for i, words in enumerate(ar_chunks) if len(words) > 1), key=lambda j: len(ar_chunks[j]), default=None
+        )
+        if i is None:
+            break
+        words = ar_chunks.pop(i)
+        middle = max(1, len(words) // 2)
+        ar_chunks[i:i] = [words[:middle], words[middle:]]
+    while len(ar_chunks) < count:
+        ar_chunks.append([])
+
+    fr_words = translation.split()
+    fr_chunks = [
+        " ".join(fr_words[round(len(fr_words) * i / count) : round(len(fr_words) * (i + 1) / count)])
+        for i in range(count)
+    ]
+    ar_total = max(1, sum(len(words) for words in ar_chunks))
+    fr_total = max(1, sum(len(chunk.split()) for chunk in fr_chunks))
+    weights = [(len(ar_chunks[i]) / ar_total + len(fr_chunks[i].split()) / fr_total) / 2 for i in range(count)]
+    specs = []
+    elapsed = 0.0
+    for i, weight in enumerate(weights):
+        start = a + (b - a) * elapsed
+        elapsed += weight
+        end = b if i == count - 1 else a + (b - a) * elapsed
+        specs.append(({**m, "_arabic": " ".join(ar_chunks[i])}, fr_chunks[i], start, end))
+    return specs
 
 
 def _header(header: dict | None, t_end: float, logo: bool = False) -> list[str]:
@@ -498,8 +549,9 @@ def build_ass(
         ca = max(0.0, float(m["start"]) - t0)
         cb = min(dur, max(float(m["end"]) - t0 + 0.35, ca + 1.5))
         fr = verse_fr(tr, m) or str(m.get("verse_fr") or "")
-        cards.append((ca, cb))
-        specs.append((m, fr, ca, cb))
+        for spec in _verse_card_parts(m, fr, ca, cb):
+            specs.append(spec)
+            cards.append((spec[2], spec[3]))
     for k, s in enumerate(segs):
         a, b = max(s["start"], t0) - t0, min(s["end"], t1) - t0
         nxt = (segs[k + 1]["start"] - t0) if k + 1 < len(segs) else dur
@@ -517,8 +569,9 @@ def build_ass(
                     # The card carries the reminder: it stays during the recitation and fades out
                     # just after, leaving the subtitles to the explanation that follows.
                     cb = min(dur, m["end"] - t0 + 6.0)
-                cards.append((ca, cb))
-                specs.append((m, fr, ca, cb))
+                for spec in _verse_card_parts(m, fr, ca, cb):
+                    specs.append(spec)
+                    cards.append((spec[2], spec[3]))
         elif sub["kind"] == "translation" and sub["fr"]:
             fr = sub["fr"]
             words += interpolate_words(fr, a, max(b, min(a + len(fr) / 17.0, nxt - 0.05, dur)))
@@ -787,7 +840,7 @@ def make_clip(
         logo=bool(logo) and Path(logo).suffix.lower() in LOGO_EXT,
     )
     last = max((s["end"] for s in segments if s["end"] <= w["end"] + 0.05), default=w["start"])
-    if trim_tail and w["end"] - last > 1.5:
+    if trim_tail and w.get("method") != "recitation" and w["end"] - last > 1.5:
         # Safety net for windows stored before the rule: never more than a breath past the last word,
         # otherwise the excerpt drags the mosque's end screen and its hiss into the clip.
         w = {**w, "end": round(last + 0.8, 2)}
