@@ -10,7 +10,7 @@ import httpx
 import pytest
 from conftest import client, one
 
-from sada.backoffice import live, live_input, live_watch, models, screen_devices, studio_devices
+from sada.backoffice import live, live_input, live_watch, models, screen_devices
 from sada.backoffice.api import screen as screen_api
 
 MOSQUE: dict[str, Any] = {"id": 1, "orchestrator_url": "http://orch-reg.local:8088"}

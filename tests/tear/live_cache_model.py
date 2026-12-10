@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from sada.backoffice import live
-from tests.tear.screens_proto import check_assert, serve_tests
+from sada.backoffice import live  # noqa: E402
+from tests.tear.screens_proto import check_assert, serve_tests  # noqa: E402
 
 MOSQUES: dict[str, dict[str, Any]] = {
     "m1": {"id": 1, "orchestrator_url": "http://orch1.local:8088"},
@@ -61,7 +61,7 @@ class LiveCacheTest:
         live._caches.clear()
         live._en_cours.clear()
 
-        setattr(live.time, "monotonic", lambda: self.clock)
+        live.time.monotonic = lambda: self.clock
         self._sync_reply: dict[str, Any] = {"ok": True, "rev": 1, "state": "IDLE"}
 
         def fake_lire(mosque: dict, timeout: float = 1.5) -> dict:
@@ -72,14 +72,14 @@ class LiveCacheTest:
                 return req.result
             return dict(self._sync_reply)
 
-        setattr(live, "_lire", fake_lire)
+        live._lire = fake_lire
 
     def close(self) -> None:
         for req in self.inflight:
             req.ready.set()
         self.inflight = []
-        setattr(live.time, "monotonic", self._orig_monotonic)
-        setattr(live, "_lire", self._orig_lire)
+        live.time.monotonic = self._orig_monotonic
+        live._lire = self._orig_lire
         live._caches.clear()
         live._en_cours.clear()
 
@@ -122,9 +122,7 @@ class LiveCacheTest:
             before = len(self.inflight)
             was_in_cache = url in live._caches
             was_stale = (
-                was_in_cache
-                and self.clock - live._caches[url][0] >= live.STATUS_TTL
-                and url not in live._en_cours
+                was_in_cache and self.clock - live._caches[url][0] >= live.STATUS_TTL and url not in live._en_cours
             )
             res = live.status_cached(m)
             if was_stale:
@@ -159,7 +157,12 @@ class LiveCacheTest:
                 raw_status["rev"] = rev
             res = live.remember(m, {"status": raw_status})
             self.last_remember_at[url] = self.clock
-            if self.check_remember_return and url in self.max_rev_seen and res is not None and isinstance(res.get("rev"), int):
+            if (
+                self.check_remember_return
+                and url in self.max_rev_seen
+                and res is not None
+                and isinstance(res.get("rev"), int)
+            ):
                 check_assert(
                     res["rev"] >= self.max_rev_seen[url],
                     "remember-returns-newest-rev",
@@ -225,6 +228,8 @@ if __name__ == "__main__":
     serve_tests(
         {
             "live-status-cache": LiveCacheTest(check_remember_return=True, test_id="live-status-cache"),
-            "live-status-cache-ttl-race": LiveCacheTest(check_remember_return=False, test_id="live-status-cache-ttl-race"),
+            "live-status-cache-ttl-race": LiveCacheTest(
+                check_remember_return=False, test_id="live-status-cache-ttl-race"
+            ),
         }
     )

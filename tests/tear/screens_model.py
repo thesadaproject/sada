@@ -18,9 +18,9 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import httpx
+import httpx  # noqa: E402
 
-from sada.backoffice import (
+from sada.backoffice import (  # noqa: E402
     auth,
     db,
     live,
@@ -32,8 +32,8 @@ from sada.backoffice import (
     setup_session,
     studio_devices,
 )
-from sada.backoffice.api import screen as screen_api
-from tests.tear.screens_proto import check_assert, serve_tests
+from sada.backoffice.api import screen as screen_api  # noqa: E402
+from tests.tear.screens_proto import check_assert, serve_tests  # noqa: E402
 
 
 class FakeRelay:
@@ -128,11 +128,11 @@ class ScreenLifecycleTest:
         screen_devices.reset()
         screen_api.reset()
 
-        setattr(screen_devices.time, "time", lambda: self.clock)
-        setattr(screen_devices.time, "monotonic", lambda: self.mono)
-        setattr(studio_devices.time, "time", lambda: self.clock)
-        setattr(live_input, "current", lambda conn, m: {"mode": "push", "url": ""})
-        setattr(live, "status_cached", lambda m, **k: {"ok": False})
+        screen_devices.time.time = lambda: self.clock
+        screen_devices.time.monotonic = lambda: self.mono
+        studio_devices.time.time = lambda: self.clock
+        live_input.current = lambda conn, m: {"mode": "push", "url": ""}
+        live.status_cached = lambda m, **k: {"ok": False}
 
         def fake_health(path: str | None, timeout: float = 1.0) -> dict | None:
             if not path:
@@ -143,17 +143,17 @@ class ScreenLifecycleTest:
         async def fake_whep_close(path: str, session: str) -> int:
             return self.relay.close_whep(path, session)
 
-        setattr(live_watch, "health", fake_health)
-        setattr(live_watch, "whep_close", fake_whep_close)
+        live_watch.health = fake_health
+        live_watch.whep_close = fake_whep_close
 
     def close(self) -> None:
-        setattr(screen_devices.time, "time", self._orig_time)
-        setattr(screen_devices.time, "monotonic", self._orig_monotonic)
-        setattr(studio_devices.time, "time", self._orig_time)
-        setattr(live_watch, "health", self._orig_health)
-        setattr(live_watch, "whep_close", self._orig_whep_close)
-        setattr(live_input, "current", self._orig_live_input)
-        setattr(live, "status_cached", self._orig_status_cached)
+        screen_devices.time.time = self._orig_time
+        screen_devices.time.monotonic = self._orig_monotonic
+        studio_devices.time.time = self._orig_time
+        live_watch.health = self._orig_health
+        live_watch.whep_close = self._orig_whep_close
+        live_input.current = self._orig_live_input
+        live.status_cached = self._orig_status_cached
         screen_devices.reset()
         if self.conn is not None:
             self.conn.close()
@@ -170,7 +170,7 @@ class ScreenLifecycleTest:
         if self.mode in ("all", "pairing", "whep"):
             if len(self.pairings) < 3:
                 chs.append({"weight": 3, "action": {"op": "pair_start", "name": f"TV-{len(self.pairings)}"}})
-            for idx, p in enumerate(self.pairings):
+            for idx, _p in enumerate(self.pairings):
                 chs.append({"weight": 2, "action": {"op": "pair_approve", "idx": idx, "m": "m1"}})
                 chs.append({"weight": 2, "action": {"op": "pair_poll", "idx": idx}})
         if self.mode in ("all", "whep", "pairing"):
@@ -246,9 +246,7 @@ class ScreenLifecycleTest:
 
         if op == "pair_poll":
             p = self.pairings[action["idx"]]
-            status, body = studio_devices.poll(
-                self.conn, p["device_code"], now=self.clock, kind=studio_devices.SCREEN
-            )
+            status, body = studio_devices.poll(self.conn, p["device_code"], now=self.clock, kind=studio_devices.SCREEN)
             if status == 200 and body.get("status") == "approved":
                 sid = p["sid"]
                 if sid in self.screens:
@@ -427,7 +425,7 @@ class LiveWatchHealthTest:
         self.host_up = {"127.0.0.1": True, "remote.local": True}
         live_watch._api_down_at = {}
         live_watch._samples.clear()
-        setattr(live_watch.time, "monotonic", lambda: self.mono)
+        live_watch.time.monotonic = lambda: self.mono
 
         def fake_get(url: str, **kw: Any) -> Any:
             host = url.split("://", 1)[1].split(":", 1)[0]
@@ -439,15 +437,20 @@ class LiveWatchHealthTest:
 
                 @staticmethod
                 def json() -> dict[str, Any]:
-                    return {"ready": True, "readers": [], "inboundBytes": 1000, "source": {"type": "rtmpConn", "id": "12345678"}}
+                    return {
+                        "ready": True,
+                        "readers": [],
+                        "inboundBytes": 1000,
+                        "source": {"type": "rtmpConn", "id": "12345678"},
+                    }
 
             return Resp()
 
-        setattr(live_watch.httpx, "get", fake_get)
+        live_watch.httpx.get = fake_get
 
     def close(self) -> None:
-        setattr(live_watch.time, "monotonic", self._orig_monotonic)
-        setattr(live_watch.httpx, "get", self._orig_get)
+        live_watch.time.monotonic = self._orig_monotonic
+        live_watch.httpx.get = self._orig_get
         live_watch._api_down_at = {}
         live_watch._samples.clear()
 

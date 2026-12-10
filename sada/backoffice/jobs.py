@@ -272,7 +272,10 @@ class Job:
             raise
         if background:
             threading.Thread(
-                target=self._guarded, args=(key, ref, target, args, mosque), daemon=True, name=f"{self.thread_name}-{key}"
+                target=self._guarded,
+                args=(key, ref, target, args, mosque),
+                daemon=True,
+                name=f"{self.thread_name}-{key}",
             ).start()
         else:
             self._guarded(key, ref, target, args, mosque)

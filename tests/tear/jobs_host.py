@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import shutil
 import sys
 import tempfile
@@ -17,10 +16,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from sada import runs, upload  # noqa: E402
-from sada.backoffice import db, import_video, importer  # noqa: E402
-from sada.backoffice.jobs import Job, JobStatus, JsonFileStore  # noqa: E402
+from sada.backoffice import import_video, importer  # noqa: E402
+from sada.backoffice.jobs import Job, JsonFileStore  # noqa: E402
 from tests.tear.host_proto import AssertFailure, TearTest, serve_tests  # noqa: E402
-
 
 # --------------------------------------------------------------------------- 1. Job lifecycle
 
@@ -53,8 +51,10 @@ class JobLifecycleTest(TearTest):
     def act(self, action: Any) -> Any:
         op = action["op"]
         if op == "start_ok":
+
             def target():
                 self.job.mark_ready(None, self.ref)
+
             try:
                 self.job.start(None, self.ref, target, background=False)
                 return {"ok": True}
@@ -62,8 +62,10 @@ class JobLifecycleTest(TearTest):
                 return {"busy": str(e)}
 
         if op == "start_fail_before_spawn":
+
             def boom():
                 raise RuntimeError("audit down")
+
             try:
                 self.job.start(None, self.ref, lambda: None, before_spawn=boom, background=False)
                 return {"ok": True}
@@ -73,8 +75,10 @@ class JobLifecycleTest(TearTest):
                 return {"busy": str(e)}
 
         if op == "start_target_crash":
+
             def crash():
                 raise RuntimeError("unhandled crash")
+
             try:
                 self.job.start(None, self.ref, crash, background=False)
                 return {"ok": True}
@@ -124,10 +128,12 @@ class JobLifecycleTest(TearTest):
 
         if op == "concurrent_store_writes":
             barrier = threading.Barrier(4)
+
             def writer(i: int):
                 barrier.wait(timeout=2)
                 for j in range(10):
                     self.job.store.write(None, self.ref, None, None, {f"k{i}": j})
+
             ts = [threading.Thread(target=writer, args=(i,)) for i in range(4)]
             for t in ts:
                 t.start()
@@ -144,7 +150,9 @@ class JobLifecycleTest(TearTest):
 
     def check(self) -> None:
         if self.max_concurrent > 1:
-            raise AssertFailure("double-run", f"job ran {self.max_concurrent} times concurrently", 1, self.max_concurrent)
+            raise AssertFailure(
+                "double-run", f"job ran {self.max_concurrent} times concurrently", 1, self.max_concurrent
+            )
         if self.job._active:
             raise AssertFailure("active-leaked", "_active not empty at rest", [], list(self.job._active))
         if self.job.is_running(None, self.ref):
@@ -226,10 +234,14 @@ class ChunkedUploadTest(TearTest):
             if rem <= 0:
                 return {"full": True}
             chunk = b"A" * min(50, rem)
+
             async def flux():
                 yield chunk
+
             try:
-                recu = asyncio.run(import_video.envoi_morceau(self.mosque, 1, self.uid, len(self.expected_bytes), flux()))
+                recu = asyncio.run(
+                    import_video.envoi_morceau(self.mosque, 1, self.uid, len(self.expected_bytes), flux())
+                )
                 self.expected_bytes += chunk
                 return {"received": recu}
             except (import_video.EnvoiInconnu, import_video.EnvoiDecale, import_video.ImportRefuse) as e:
@@ -238,8 +250,10 @@ class ChunkedUploadTest(TearTest):
                 raise AssertFailure("unhandled-oserror", f"envoi_morceau raised {type(e).__name__}: {e}") from e
 
         if op == "chunk_bad_offset":
+
             async def flux():
                 yield b"B" * 10
+
             try:
                 asyncio.run(import_video.envoi_morceau(self.mosque, 1, self.uid, len(self.expected_bytes) + 1, flux()))
                 return {"unexpected_ok": True}
@@ -249,9 +263,11 @@ class ChunkedUploadTest(TearTest):
                 raise AssertFailure("unhandled-oserror", f"envoi_morceau raised {type(e).__name__}: {e}") from e
 
         if op == "chunk_too_big":
+
             async def flux():
                 yield b"C" * 60
                 yield b"C" * 60
+
             try:
                 asyncio.run(import_video.envoi_morceau(self.mosque, 1, self.uid, len(self.expected_bytes), flux()))
                 return {"unexpected_ok": True}
@@ -266,20 +282,24 @@ class ChunkedUploadTest(TearTest):
                 return {"skip": True}
             off = len(self.expected_bytes)
             uid = self.uid
+
             async def run_pair():
                 async def flux1():
                     yield b"1" * 10
                     await asyncio.sleep(0.01)
                     yield b"1" * 10
+
                 async def flux2():
                     yield b"2" * 10
                     await asyncio.sleep(0.01)
                     yield b"2" * 10
+
                 return await asyncio.gather(
                     import_video.envoi_morceau(self.mosque, 1, uid, off, flux1()),
                     import_video.envoi_morceau(self.mosque, 1, uid, off, flux2()),
                     return_exceptions=True,
                 )
+
             r1, r2 = asyncio.run(run_pair())
             ok_count = sum(1 for r in (r1, r2) if isinstance(r, int))
             if ok_count == 2:
@@ -408,6 +428,7 @@ class UploaderConcurrencyTest(TearTest):
             def __init__(self, log_list, lock):
                 self._log = log_list
                 self._lock = lock
+
             def upload_file(self, path, bucket, key, ExtraArgs=None):
                 slow_gate.wait(0.02)
                 with self._lock:
@@ -532,11 +553,13 @@ class ImporterRunsTest(TearTest):
         if op == "extract_video_partial_on_sigkill":
             out = self._tmp / "video.mp4"
             out.unlink(missing_ok=True)
+
             # Simulate ffmpeg writing partial bytes then being killed (or raising BaseException)
             def fake_run(cmd, **kw):
                 target_path = Path(cmd[-1])
                 target_path.write_bytes(b"partial-corrupt-mp4")
                 raise KeyboardInterrupt("killed")
+
             with mock.patch.object(importer, "_ffmpeg", return_value="/usr/bin/ffmpeg"):
                 with mock.patch.object(importer.subprocess, "run", side_effect=fake_run):
                     try:
@@ -554,9 +577,11 @@ class ImporterRunsTest(TearTest):
             out = self._tmp / "slate.mp4"
             out.unlink(missing_ok=True)
             seen_cmds: list[list[str]] = []
+
             def fake_run(cmd, **kw):
                 seen_cmds.append(list(cmd))
                 Path(cmd[-1]).write_bytes(b"ok")
+
             with mock.patch.object(importer, "_ffmpeg", return_value="/usr/bin/ffmpeg"):
                 with mock.patch.object(importer.subprocess, "run", side_effect=fake_run):
                     res = importer._extract_video(str(self.rec), 10.0, 10.0, out, log=lambda _m: None)
@@ -576,9 +601,11 @@ class ImporterRunsTest(TearTest):
 
 
 if __name__ == "__main__":
-    serve_tests([
-        JobLifecycleTest(),
-        ChunkedUploadTest(),
-        UploaderConcurrencyTest(),
-        ImporterRunsTest(),
-    ])
+    serve_tests(
+        [
+            JobLifecycleTest(),
+            ChunkedUploadTest(),
+            UploaderConcurrencyTest(),
+            ImporterRunsTest(),
+        ]
+    )

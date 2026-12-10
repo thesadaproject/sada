@@ -13,7 +13,6 @@ from sada import runs, upload
 from sada.backoffice import import_video, importer
 from sada.backoffice.jobs import Job, JobStatus, JsonFileStore
 
-
 # --------------------------------------------------------------------------- jobs.py
 
 

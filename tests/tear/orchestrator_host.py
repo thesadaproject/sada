@@ -164,16 +164,24 @@ class MachineModel:
 
         # 1. rev monotonicity & change detection
         if st["rev"] < prev["rev"]:
-            raise TearAssertError("rev_monotonic", f"rev decreased: {prev['rev']} -> {st['rev']}", prev["rev"], st["rev"])
+            raise TearAssertError(
+                "rev_monotonic", f"rev decreased: {prev['rev']} -> {st['rev']}", prev["rev"], st["rev"]
+            )
         if _body(st) != _body(prev) and st["rev"] <= prev["rev"]:
-            raise TearAssertError("rev_bump_on_change", f"status changed without rev bump ({st['rev']})", prev["rev"] + 1, st["rev"])
+            raise TearAssertError(
+                "rev_bump_on_change", f"status changed without rev bump ({st['rev']})", prev["rev"] + 1, st["rev"]
+            )
         if self.expect_rev_bump and st["rev"] <= prev["rev"]:
-            raise TearAssertError("rev_bump_on_cmd", f"command did not bump rev ({st['rev']})", prev["rev"] + 1, st["rev"])
+            raise TearAssertError(
+                "rev_bump_on_cmd", f"command did not bump rev ({st['rev']})", prev["rev"] + 1, st["rev"]
+            )
         self.prev_status = st
 
         # 2. CUSTOM state must always have a custom_scene (and stream_on)
         if m.state == State.CUSTOM and (m.scene is None or not m.stream_on):
-            raise TearAssertError("custom_missing_scene", f"state=CUSTOM but scene={m.scene!r}, stream_on={m.stream_on}")
+            raise TearAssertError(
+                "custom_missing_scene", f"state=CUSTOM but scene={m.scene!r}, stream_on={m.stream_on}"
+            )
 
         # 3. Live session consistency
         open_recs = [r for r in m.records if r.status == "live" or (r.status == "janaza" and r.end_clock is None)]
@@ -185,7 +193,9 @@ class MachineModel:
                 raise TearAssertError("janaza_without_live", f"state=JANAZA but live={m.live}")
         elif m.state != State.PRAYER or m.paused_from is None:
             if m.live is not None:
-                raise TearAssertError("dangling_live", f"state={m.state.value} paused={m.paused_from} but live={m.live}")
+                raise TearAssertError(
+                    "dangling_live", f"state={m.state.value} paused={m.paused_from} but live={m.live}"
+                )
         if m.live is None and open_recs:
             raise TearAssertError("orphan_open_record", f"live is None but open records exist: {open_recs}")
         if m.live is not None and open_recs != [m.live]:
@@ -211,7 +221,12 @@ class MachineModel:
                 "pending_behind_idx",
                 f"m.idx={m.idx} skipped past pending planned session(s): {[r.planned for r in abandoned]}",
             )
-        if not m.override and m.state in (State.ARMED, State.BEFORE) and m.rec is not None and m.rec.status != "pending":
+        if (
+            not m.override
+            and m.state in (State.ARMED, State.BEFORE)
+            and m.rec is not None
+            and m.rec.status != "pending"
+        ):
             raise TearAssertError(
                 "waiting_for_non_pending",
                 f"state={m.state.value} waiting for {m.rec.planned} with status={m.rec.status}",
@@ -223,7 +238,9 @@ class MachineModel:
 
         # 8. manual_live off when stream_on is False
         if not m.stream_on and m.manual_live:
-            raise TearAssertError("manual_live_while_offair", f"manual_live=True while stream_on=False (state={m.state.value})")
+            raise TearAssertError(
+                "manual_live_while_offair", f"manual_live=True while stream_on=False (state={m.state.value})"
+            )
 
     def snapshot(self) -> dict:
         if self.m is None:

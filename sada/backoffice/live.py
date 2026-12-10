@@ -135,8 +135,7 @@ def status_cached(mosque: dict, ttl: float = STATUS_TTL, forcer: bool = False) -
     with _verrou:
         old = _caches.get(cle)
         if old is not None and (
-            _older(resultat, old[1])
-            or (_gen.get(cle, 0) != gen and old[1].get("ok") and not resultat.get("ok"))
+            _older(resultat, old[1]) or (_gen.get(cle, 0) != gen and old[1].get("ok") and not resultat.get("ok"))
         ):
             return old[1]  # a command answered meanwhile with a newer state: that one is the truth
         _store(cle, resultat)
