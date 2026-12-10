@@ -199,8 +199,14 @@ const slice = createSlice({
       const p = state.pending[id];
       state.seq += 1;
       delete state.pending[id];
-      if (data && (data.live || data.audio) && !olderRev(state, revOf(data))) merge(state, data, at);
-      else if (p && state.server) state.server = applyPatch(state.server, p.patch);
+      const rev = data ? revOf(data) : null;
+      // An answer older than a state already received says nothing: the thunk reads the state again.
+      if (olderRev(state, rev)) { /* stale */ }
+      else if (data && (data.live || data.audio)) merge(state, data, at);
+      else {
+        if (p && state.server) state.server = applyPatch(state.server, p.patch);
+        if (rev != null) state.rev = Math.max(rev, state.rev ?? rev);
+      }
       state.retour = a.payload.retour;
       if (TRANSPORT.has(id.split(":")[0])) state.transportSeq += 1;
     },
