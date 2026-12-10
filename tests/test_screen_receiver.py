@@ -8,6 +8,7 @@ import time
 import pytest
 from conftest import PW, audit_rows, client, one, update
 
+from sada.backoffice import app as app_module
 from sada.backoffice import (
     auth,
     db,
@@ -645,3 +646,22 @@ def test_the_public_prayer_screen_may_be_framed_by_the_receiver(env):
     assert "frame-ancestors 'self'" in r.headers["content-security-policy"]
     assert r.headers["x-frame-options"] == "SAMEORIGIN"
     assert client(env).get("/api/v1/session").headers["x-frame-options"] == "DENY"
+
+
+def test_quran_text_is_kept_by_browsers(env, monkeypatch, tmp_path):
+    front = tmp_path / "dist"
+    (front / "quran").mkdir(parents=True)
+    (front / "index.html").write_text("<!doctype html>")
+    (front / "quran" / "1.json").write_text('{"surah": 1}')
+    monkeypatch.setattr(app_module, "FRONT", front)
+    web = client({"app": app_module.create_app(env["path"], regen_background=False)})
+
+    kept = web.get("/quran/1.json?v=abc")
+    assert kept.json() == {"surah": 1}
+    assert kept.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+    again = web.get("/quran/1.json?v=abc", headers={"If-None-Match": kept.headers["ETag"]})
+    assert again.status_code == 304
+    assert again.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+    # Without the hash, or for a file that is not there (index.html answers): never cached.
+    for url in ("/quran/1.json", "/quran/2.json?v=abc", "/ecran"):
+        assert web.get(url).headers["Cache-Control"] == "no-store", url
