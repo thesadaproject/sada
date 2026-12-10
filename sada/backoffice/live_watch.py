@@ -163,15 +163,34 @@ _lock = threading.Lock()
 # A relay without API (or unreachable) is not asked again before this delay: the control room polls
 # every few seconds and must not wait on a timeout each time.
 API_RETRY_S = 30.0
-_api_down_at = 0.0
+_api_down_at: dict[str, float] = {}
+
+
+def _api_is_down(host: str | None = None) -> bool:
+    key = host or relay_host()
+    with _lock:
+        if isinstance(_api_down_at, dict):
+            down_at = _api_down_at.get(key)
+        else:
+            down_at = _api_down_at if _api_down_at > 0 else None
+    return down_at is not None and time.monotonic() - down_at < API_RETRY_S
+
+
+def _mark_api_down(host: str | None = None) -> None:
+    global _api_down_at
+    key = host or relay_host()
+    now = time.monotonic()
+    with _lock:
+        if not isinstance(_api_down_at, dict):
+            _api_down_at = {}
+        _api_down_at[key] = now
 
 
 def health(path: str | None, timeout: float = 1.0) -> dict | None:
     """{online, readers, kbps} of a path; None when the relay exposes no API."""
-    global _api_down_at
     if not path:
         return {"online": False}
-    if time.monotonic() - _api_down_at < API_RETRY_S:
+    if _api_is_down():
         return None
     try:
         r = httpx.get(
@@ -180,7 +199,7 @@ def health(path: str | None, timeout: float = 1.0) -> dict | None:
             timeout=timeout,
         )
     except httpx.HTTPError:
-        _api_down_at = time.monotonic()
+        _mark_api_down()
         return None
     if r.status_code == 404:
         return {"online": False}
@@ -220,8 +239,7 @@ KICK_ROUTES = {
 def publisher_info(path: str, timeout: float = 1.0, host: str | None = None) -> dict | None:
     """{ready, type, id} of the path's publisher; None when the relay's API does not answer (unknown).
     `host`: the relay to ask when it is not the configured one (the orchestrator knows it from its input URL)."""
-    global _api_down_at
-    if time.monotonic() - _api_down_at < API_RETRY_S:
+    if _api_is_down(host):
         return None
     try:
         r = httpx.get(
@@ -232,7 +250,7 @@ def publisher_info(path: str, timeout: float = 1.0, host: str | None = None) -> 
     except httpx.TimeoutException:
         return None  # slow, not down: the relay can wait for an authorisation of this very path (see kick/takeover)
     except httpx.HTTPError:
-        _api_down_at = time.monotonic()
+        _mark_api_down(host)
         return None
     if r.status_code == 404:
         return {"ready": False, "type": "", "id": ""}

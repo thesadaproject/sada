@@ -89,6 +89,7 @@ def status(mosque: dict, timeout: float = 3.0) -> dict:
 STATUS_TTL = 10.0
 _caches: dict[str, tuple[float, dict]] = {}
 _en_cours: set[str] = set()
+_gen: dict[str, int] = {}
 _verrou = threading.Lock()
 
 
@@ -103,37 +104,53 @@ def _lire(mosque: dict, timeout: float = 1.5) -> dict:
         return {"ok": False, "error": str(e)}
 
 
+def _rev_int(st: dict | None) -> int | None:
+    v = st.get("rev") if st else None
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def _store(cle: str, resultat: dict) -> None:
+    _caches[cle] = (time.monotonic(), resultat)
+    _gen[cle] = _gen.get(cle, 0) + 1
+
+
 def status_cached(mosque: dict, ttl: float = STATUS_TTL, forcer: bool = False) -> dict:
     """Orchestrator status, refreshed at most once every `ttl` seconds.
 
     `forcer`: immediate and blocking read (after a command, we want the real consequence)."""
     cle = _cle(mosque)
     entree = None
-    if not forcer:
-        with _verrou:
+    with _verrou:
+        gen = _gen.get(cle, 0)
+        if not forcer:
             entree = _caches.get(cle)
             if entree and (time.monotonic() - entree[0] < ttl or cle in _en_cours):
                 return entree[1]
             if entree is not None:
                 _en_cours.add(cle)
-        if entree is not None:  # stale: we serve the snapshot, refresh behind
-            threading.Thread(target=_rafraichir, args=(mosque, cle), daemon=True, name="statut-live").start()
-            return entree[1]
+    if entree is not None:  # stale: we serve the snapshot, refresh behind
+        threading.Thread(target=_rafraichir, args=(mosque, cle, gen), daemon=True, name="statut-live").start()
+        return entree[1]
     resultat = _lire(mosque)  # first call (or forced read): we wait
     with _verrou:
         old = _caches.get(cle)
-        if _older(resultat, old[1] if old else None):
+        if old is not None and (
+            _older(resultat, old[1])
+            or (_gen.get(cle, 0) != gen and old[1].get("ok") and not resultat.get("ok"))
+        ):
             return old[1]  # a command answered meanwhile with a newer state: that one is the truth
-        _caches[cle] = (time.monotonic(), resultat)
+        _store(cle, resultat)
     return resultat
 
 
 def _older(new: dict, old: dict | None) -> bool:
-    """`new` carries an older revision than the snapshot kept (both reachable): it must not replace it."""
+    """`new` carries an older (or missing) revision than the snapshot kept (both reachable): it must not replace it."""
     if not old or not new.get("ok") or not old.get("ok"):
         return False
-    a, b = new.get("rev"), old.get("rev")
-    return isinstance(a, int) and isinstance(b, int) and a < b
+    a, b = _rev_int(new), _rev_int(old)
+    if b is None:
+        return False
+    return a is None or a < b
 
 
 def remember(mosque: dict, answer: dict | None) -> dict | None:
@@ -148,18 +165,28 @@ def remember(mosque: dict, answer: dict | None) -> dict | None:
     with _verrou:
         old = _caches.get(cle)
         # a poll that went out before the command may come back after it: the newest revision stays
-        if not _older(resultat, old[1] if old else None):
-            _caches[cle] = (time.monotonic(), resultat)
+        if old is not None and _older(resultat, old[1]):
+            _store(cle, old[1])
+            return old[1]
+        _store(cle, resultat)
     return resultat
 
 
-def _rafraichir(mosque: dict, cle: str) -> None:
+def _rafraichir(mosque: dict, cle: str, gen: int) -> None:
     try:
         resultat = _lire(mosque)
         with _verrou:
             old = _caches.get(cle)
+            if old is not None and _gen.get(cle, 0) != gen and old[1].get("ok"):
+                # Another write (e.g. remember()) landed while this background poll was in flight.
+                # Never clobber it with an error or with a non-newer snapshot.
+                if not resultat.get("ok"):
+                    return
+                a, b = _rev_int(resultat), _rev_int(old[1])
+                if b is None or a is None or a <= b:
+                    return
             if not _older(resultat, old[1] if old else None):
-                _caches[cle] = (time.monotonic(), resultat)
+                _store(cle, resultat)
     finally:
         with _verrou:
             _en_cours.discard(cle)

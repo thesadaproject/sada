@@ -173,7 +173,10 @@ async def whep_offer(request: Request, s: ScreenDep):
         if status in (400, 404):  # nothing is published on this path right now
             return _err(404, "offline", _("No live right now."))
         return _err(502, "relay", _("The relay refused the reading."))
-    await run_in_threadpool(screen_devices.add_session, s.conn, s.screen, session)
+    added = await run_in_threadpool(screen_devices.add_session, s.conn, s.screen, session)
+    if not added:
+        await _close_sessions(path, [session])
+        return _err(401, "revoked", _("this screen has been removed by the mosque"))
     return Response(
         answer,
         status_code=201,
