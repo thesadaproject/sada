@@ -127,14 +127,23 @@ def recitation_summary(matches: list[dict]) -> dict:
         surah = int(m["surah"])
         entry = by_surah.setdefault(surah, {"name": str(m.get("surah_name") or f"#{surah}"), "ayahs": set()})
         entry["ayahs"].add(int(m["ayah"]))
+    # A recited surah's ayahs that only the transcript recognised (firm matches) belong to the same passage.
+    for m in matches:
+        if m.get("surah") is None or m.get("ayah") is None or m.get("confidence") not in ("sûr", "court"):
+            continue
+        if int(m["surah"]) in by_surah:
+            by_surah[int(m["surah"])]["ayahs"].add(int(m["ayah"]))
 
     summaries = []
-    for _surah, item in sorted(by_surah.items()):
+    for surah, item in sorted(by_surah.items()):
+        if surah == 1:  # Al-Fatiha opens every rak'ah: its name says enough, partial ranges only reflect late locks
+            summaries.append(item["name"])
+            continue
         ayahs = sorted(item["ayahs"])
         ranges = []
         first = last = ayahs[0] if ayahs else 0
         for ayah in ayahs[1:]:
-            if ayah == last + 1:
+            if ayah <= last + 2:  # one ayah missed by both detectors does not split the passage
                 last = ayah
                 continue
             ranges.append(str(first) if first == last else f"{first}–{last}")

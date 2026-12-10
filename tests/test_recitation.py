@@ -428,7 +428,7 @@ def test_tarawih_notes_sont_factuelles_et_ne_demandent_pas_de_resume_llm(monkeyp
         kind="tarawih",
     )
     assert not seen
-    assert "Sourates récitées : An-Najm (1–2, 4)." in md
+    assert "Sourates récitées : An-Najm (1–4)." in md
     assert extra["summary"]["method"] == "recitation"
     assert "# Notes de tarawih" in md
 
