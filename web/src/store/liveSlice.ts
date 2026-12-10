@@ -147,11 +147,11 @@ function applyPatch(s: Snapshot, p: Patch): Snapshot {
   };
 }
 
-function merge(state: LiveState, s: Partial<Snapshot> & { rev?: unknown }, at: number) {
+function merge(state: LiveState, s: Partial<Snapshot> & { rev?: unknown }, at: number, partialLive = false) {
   const base = state.server ?? EMPTY;
   const audio = audioOf(s);
   state.server = {
-    live: s.live ?? base.live,
+    live: s.live ? (partialLive ? { ...base.live, ...s.live } : s.live) : base.live,
     commands: s.commands ?? base.commands,
     monitors: s.monitors ?? base.monitors,
     publisher: s.publisher !== undefined ? s.publisher : base.publisher,
@@ -203,7 +203,8 @@ const slice = createSlice({
       const rev = data ? revOf(data) : null;
       // An answer older than a state already received says nothing: the thunk reads the state again.
       if (olderRev(state, rev)) { /* stale */ }
-      else if (data && (data.live || data.audio)) merge(state, data, at);
+      // A command answers the live block only in part: what it leaves out keeps its value.
+      else if (data && (data.live || data.audio)) merge(state, data, at, true);
       else {
         if (p && state.server) state.server = applyPatch(state.server, p.patch);
         if (rev != null) state.rev = Math.max(rev, state.rev ?? rev);

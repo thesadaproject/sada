@@ -7,13 +7,16 @@ import Player from "../Player";
 import { Card, Kicker, Title } from "@sada/ui";
 
 /** Tarawih nights as replays, for the imams to hear their recitation again. Listed apart (kind
- *  filter): never among the khutbas, and without transcript, clips nor translation. */
+ *  filter): never among the khutbas. Post-live recitation and its clips are shown with the replay. */
 
 type Segment = { name: string; start: number; end: number | null };
+type Verse = { ref: string; surah_name: string; start: number; end: number; verse_text?: string; verse_fr?: string };
+type Clip = { id: number; idx: number; kind: string; title: string; why: string; start: number; end: number; status: string };
 type Night = {
-  night: { id: number; label: string; date: string | null; start_clock: string | null; end_clock: string | null;
+  night: { id: number; label: string; title: string; date: string | null; start_clock: string | null; end_clock: string | null;
     duration_s: number | null; session_no: number | null };
   mode: string; reciters: string[]; segments: Segment[]; has_video: boolean;
+  summary: string; verses: Verse[]; clips: Clip[];
 };
 
 export default function Tarawih() {
@@ -44,12 +47,18 @@ export default function Tarawih() {
               <li key={k.id}>
                 <Link to={`/tarawih/${k.id}`}
                   className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-5 py-3 text-inherit no-underline hover:bg-paper-2/50">
-                  <span className="min-w-0">
+                    <span className="min-w-0">
                     <span className="font-semibold text-deep">
-                      {k.session_no ? t("tarawihReplay.night", { n: k.session_no }) : "Tarawih"}
+                      {k.title && k.title !== "Tarawih" ? k.title : t("tarawihReplay.title")}
+                      {k.session_no ? ` · ${t("tarawihReplay.night", { n: k.session_no })}` : ""}
                     </span>
                     <span className="text-[0.85rem] text-muted"> · {dateFr(k.date, i18n.language)}</span>
                     <span className="block truncate text-[0.9rem] text-ink/85">{k.speaker || t("tarawihReplay.noReciter")}</span>
+                    {(k.verses_count || k.clips) > 0 && (
+                      <span className="block text-[0.8rem] text-muted">
+                        {t("tarawihReplay.content", { verses: k.verses_count ?? 0, clips: k.clips ?? 0 })}
+                      </span>
+                    )}
                   </span>
                   <span className="text-[0.85rem] tabular-nums text-muted">{hms(k.duration_s)}</span>
                 </Link>
@@ -87,7 +96,10 @@ export function TarawihNight() {
         <Link to="/tarawih" className="justify-self-start text-[0.85rem] text-deep underline decoration-leaf underline-offset-4">
           ← {t("nav.tarawih")}
         </Link>
-        <Kicker>{n.session_no ? t("tarawihReplay.night", { n: n.session_no }) : "Tarawih"}</Kicker>
+        <Kicker>
+          {n.title || t("tarawihReplay.title")}
+          {n.session_no ? ` · ${t("tarawihReplay.night", { n: n.session_no })}` : ""}
+        </Kicker>
         <h1 className="m-0 font-serif text-[2.2rem] font-normal leading-[1.05] text-deeper first-letter:uppercase">
           {dateFr(n.date, i18n.language)}
         </h1>
@@ -135,6 +147,44 @@ export function TarawihNight() {
           ) : (
             <p className="m-0 text-muted">{t("tarawihReplay.noReciter")}</p>
           )}
+        </Card>
+      </div>
+      {d.summary && (
+        <Card>
+          <h2 className="m-0 mb-2 text-[1rem] font-semibold text-deep">{t("tarawihReplay.summary")}</h2>
+          <p className="m-0 text-[0.92rem]">{d.summary}</p>
+        </Card>
+      )}
+      <div className="grid items-start gap-4 min-[800px]:grid-cols-2">
+        <Card>
+          <h2 className="m-0 mb-2 text-[1rem] font-semibold text-deep">{t("tarawihReplay.verses")}</h2>
+          {d.verses.length ? (
+            <ol className="m-0 grid list-none gap-1 p-0">
+              {d.verses.map((verse) => (
+                <li key={`${verse.ref}-${verse.start}`} className="flex items-baseline justify-between gap-3 border-b border-line/70 py-1.5">
+                  <span className="min-w-0 truncate">{verse.surah_name} · {verse.ref}</span>
+                  <span className="shrink-0 text-[0.8rem] tabular-nums text-muted">{hms(verse.start)}</span>
+                </li>
+              ))}
+            </ol>
+          ) : <p className="m-0 text-muted">{t("tarawihReplay.noVerses")}</p>}
+        </Card>
+        <Card>
+          <h2 className="m-0 mb-2 text-[1rem] font-semibold text-deep">{t("tarawihReplay.clips")}</h2>
+          {d.clips.length ? (
+            <ul className="m-0 grid list-none gap-1 p-0">
+              {d.clips.map((clip) => (
+                <li key={clip.id}>
+                  <Link to={`/clips/${clip.id}`} className="flex items-baseline justify-between gap-3 rounded-md px-2 py-1.5 text-inherit no-underline hover:bg-paper-2">
+                    <span className="min-w-0 truncate">{clip.title || clip.why}</span>
+                    <span className="shrink-0 text-[0.8rem] tabular-nums text-muted">
+                      {hms(clip.start)} · {hms(clip.end - clip.start)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="m-0 text-muted">{t("tarawihReplay.noClips")}</p>}
         </Card>
       </div>
     </div>
