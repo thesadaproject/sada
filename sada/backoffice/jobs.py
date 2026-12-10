@@ -92,6 +92,7 @@ class JsonFileStore(JobStore):
 
     def __init__(self, path_of: Callable[[dict], Path]):
         self.path_of = path_of
+        self._lock = threading.Lock()
 
     def read(self, conn, ref: dict) -> dict:
         try:
@@ -108,16 +109,17 @@ class JsonFileStore(JobStore):
                 fields["pid"] = os.getpid()
         if error is not None:
             fields["error"] = error
-        data = self.read(conn, ref)
-        data.update(fields)
         p = self.path_of(ref)
-        try:
-            p.parent.mkdir(parents=True, exist_ok=True)
-            tmp = p.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            tmp.replace(p)
-        except OSError:
-            pass
+        with self._lock:
+            data = self.read(conn, ref)
+            data.update(fields)
+            tmp = p.with_name(f".{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            try:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+                tmp.replace(p)
+            except OSError:
+                tmp.unlink(missing_ok=True)
 
     def is_orphan(self, row: dict) -> bool:
         return not pid_alive(row.get("pid"))
@@ -254,25 +256,39 @@ class Job:
             if key in self._active:
                 raise ValueError(self.busy_message())
             self._active.add(key)
+        written = False
         try:
             self.store.write(conn, ref, JobStatus.RUNNING, None, fields or {})
+            written = True
             if before_spawn:
                 before_spawn()
-        except BaseException:
+        except BaseException as exc:
+            if written:
+                try:
+                    self.store.write(conn, ref, JobStatus.FAILED, str(exc), {})
+                except Exception:  # noqa: BLE001
+                    pass
             self._release(key)
             raise
         if background:
             threading.Thread(
-                target=self._guarded, args=(key, target, args, mosque), daemon=True, name=f"{self.thread_name}-{key}"
+                target=self._guarded, args=(key, ref, target, args, mosque), daemon=True, name=f"{self.thread_name}-{key}"
             ).start()
         else:
-            self._guarded(key, target, args, mosque)
+            self._guarded(key, ref, target, args, mosque)
 
-    def _guarded(self, key: Hashable, target: Callable[..., None], args: tuple, mosque: str = "") -> None:
+    def _guarded(self, key: Hashable, ref: dict, target: Callable[..., None], args: tuple, mosque: str = "") -> None:
         try:
             # The scope also labels what the job tracks itself (LLM calls of a translation, ...).
             with telemetry.mosque_scope(mosque), telemetry.get().track("job", kind=self.thread_name) as run:
-                target(*args)
+                try:
+                    target(*args)
+                except BaseException as exc:
+                    with self._lock:
+                        recorded = key in self._outcomes
+                    if not recorded and isinstance(self.store, JsonFileStore):
+                        self.store.write(None, ref, JobStatus.FAILED, str(exc), {})
+                    raise
                 with self._lock:
                     failed = self._outcomes.get(key) == telemetry.ERROR
                 if failed:

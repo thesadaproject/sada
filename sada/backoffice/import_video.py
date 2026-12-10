@@ -14,6 +14,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 from .. import runs
@@ -180,6 +181,21 @@ def _creer_run(mosque: dict, s: dict, dirs: dict, rid: str, dest: Path, total: i
 CHUNK_OCTETS = 80 * 1024**2
 MAX_CHUNK_OCTETS = 90 * 1024**2
 _ID_RE = re.compile(r"^[0-9a-f]{32}$")
+_VERROU = threading.Lock()
+_ACTIFS: set[str] = set()
+
+
+def _reserver(upload_id: str) -> bool:
+    with _VERROU:
+        if upload_id in _ACTIFS:
+            return False
+        _ACTIFS.add(upload_id)
+        return True
+
+
+def _liberer(upload_id: str) -> None:
+    with _VERROU:
+        _ACTIFS.discard(upload_id)
 
 
 class EnvoiInconnu(LookupError):
@@ -239,22 +255,31 @@ async def envoi_morceau(mosque: dict, user_id: int, upload_id: str, offset: int,
     n'écrit rien de définitif : le fichier est ramené à l'offset d'avant."""
     d, m = _envoi_meta(db.mosque_dirs(mosque), upload_id, user_id)
     data = d / "data"
-    deja = data.stat().st_size
-    if offset != deja:
+    if not _reserver(upload_id):
+        deja = data.stat().st_size if data.exists() else 0
         raise EnvoiDecale(deja)
-    n = 0
     try:
-        with open(data, "ab") as f:
-            async for bloc in flux:
-                n += len(bloc)
-                if n > MAX_CHUNK_OCTETS or deja + n > m["size"]:
-                    raise ImportRefuse(_("Chunk too large."))
-                f.write(bloc)
-    except BaseException:
-        with open(data, "r+b") as f:
-            f.truncate(deja)
-        raise
-    return deja + n
+        if not data.exists():
+            raise EnvoiInconnu(upload_id)
+        deja = data.stat().st_size
+        if offset != deja:
+            raise EnvoiDecale(deja)
+        n = 0
+        try:
+            with open(data, "ab") as f:
+                async for bloc in flux:
+                    n += len(bloc)
+                    if n > MAX_CHUNK_OCTETS or deja + n > m["size"]:
+                        raise ImportRefuse(_("Chunk too large."))
+                    f.write(bloc)
+        except BaseException:
+            if data.exists():
+                with open(data, "r+b") as f:
+                    f.truncate(deja)
+            raise
+        return deja + n
+    finally:
+        _liberer(upload_id)
 
 
 def envoi_annuler(mosque: dict, user_id: int, upload_id: str) -> None:
@@ -267,19 +292,35 @@ def envoi_finir(mosque: dict, user_id: int, upload_id: str, log=print) -> str:
     dirs = db.mosque_dirs(mosque)
     d, m = _envoi_meta(dirs, upload_id, user_id)
     data = d / "data"
-    total = data.stat().st_size
-    if total != m["size"]:
-        raise EnvoiDecale(total)
-    s = preparer(m["meta"])
-    rid = _run_id(dirs, s["jour"], dt.datetime.now())
-    src_dir = dirs["output"] / rid / "source"
-    src_dir.mkdir(parents=True)
-    dest = src_dir / s["nom"]
+    if not _reserver(upload_id):
+        deja = data.stat().st_size if data.exists() else 0
+        raise EnvoiDecale(deja)
     try:
-        data.replace(dest)
-        duree = sonder(dest)
-    except BaseException:
-        shutil.rmtree(dirs["output"] / rid, ignore_errors=True)
-        raise
-    shutil.rmtree(d, ignore_errors=True)
-    return _creer_run(mosque, s, dirs, rid, dest, total, duree, log)
+        if not data.exists():
+            shutil.rmtree(d, ignore_errors=True)
+            raise EnvoiInconnu(upload_id)
+        total = data.stat().st_size
+        if total != m["size"]:
+            raise EnvoiDecale(total)
+        s = preparer(m["meta"])
+        try:
+            duree = sonder(data)
+        except ImportRefuse:
+            shutil.rmtree(d, ignore_errors=True)
+            raise
+        rid = _run_id(dirs, s["jour"], dt.datetime.now())
+        src_dir = dirs["output"] / rid / "source"
+        src_dir.mkdir(parents=True)
+        dest = src_dir / s["nom"]
+        try:
+            data.replace(dest)
+            res = _creer_run(mosque, s, dirs, rid, dest, total, duree, log)
+        except BaseException:
+            shutil.rmtree(dirs["output"] / rid, ignore_errors=True)
+            shutil.rmtree(dirs["state"] / rid, ignore_errors=True)
+            shutil.rmtree(d, ignore_errors=True)
+            raise
+        shutil.rmtree(d, ignore_errors=True)
+        return res
+    finally:
+        _liberer(upload_id)

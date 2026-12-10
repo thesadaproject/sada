@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
+import threading
 from pathlib import Path
 
 from . import paths
@@ -41,11 +43,18 @@ def session_index(dirname: str) -> int | None:
 
 
 def write(run_dir: Path, data: dict) -> None:
-    (run_dir / SESSIONS).write_text(json.dumps(data, ensure_ascii=False, indent=1))
+    target = run_dir / SESSIONS
+    tmp = run_dir / f".{SESSIONS}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(target)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def load(path: str | Path) -> dict:
-    return json.loads(Path(path).read_text())
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def latest(state_dir: Path = paths.STATE) -> Path | None:

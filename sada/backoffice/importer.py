@@ -9,8 +9,10 @@ neither transcription, clips nor translation.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 from sqlalchemy import select, update
@@ -50,9 +52,13 @@ def _extract_video(rec: str | None, start: float | None, end: float | None, out:
     if not rec or start is None or not Path(rec).exists() or not ffmpeg:
         log(_("video extraction impossible ({recording}): ffmpeg or recording missing", recording=rec))
         return None
-    dur = (end - start) if end else None
+    dur = (end - start) if end is not None else None
+    if dur is not None and dur <= 0:
+        log(_("video extraction impossible ({recording}): empty duration", recording=rec))
+        return None
+    tmp = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.tmp{out.suffix}")
     cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{start:.2f}", "-i", rec]
-    cmd += (["-t", f"{dur:.2f}"] if dur else []) + [
+    cmd += (["-t", f"{dur:.2f}"] if dur is not None else []) + [
         "-map",
         "0:v:0",
         "-map",
@@ -61,16 +67,18 @@ def _extract_video(rec: str | None, start: float | None, end: float | None, out:
         "copy",
         "-movflags",
         "+faststart",
-        str(out),
+        str(tmp),
     ]
     try:
         subprocess.run(cmd, check=True, timeout=max(600, int((dur or 0) * 0.5)), capture_output=True)
+        tmp.replace(out)
         log(_("session video -> {path}", path=out))
         return str(out)
     except Exception as e:  # noqa: BLE001
         log(_("video extraction impossible ({recording}): {error}", recording=rec, error=e))
-        out.unlink(missing_ok=True)
         return None
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def khutba_label(session: dict) -> str:
@@ -233,22 +241,28 @@ def _slate_video(rec: str | None, start: float | None, end: float | None, slate:
     if not rec or start is None or not Path(rec).exists() or not ffmpeg:
         log(_("video extraction impossible ({recording}): ffmpeg or recording missing", recording=rec))
         return None
-    png = out.with_suffix(".png")
-    png.write_bytes(slate)
-    dur = (end - start) if end else None
-    cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-loop", "1", "-framerate", "1", "-i", str(png)]
-    cmd += ["-ss", f"{start:.2f}", "-i", rec] + (["-t", f"{dur:.2f}"] if dur else [])
-    cmd += ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-tune", "stillimage", "-pix_fmt", "yuv420p"]
-    cmd += ["-r", "1", "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", str(out)]
+    dur = (end - start) if end is not None else None
+    if dur is not None and dur <= 0:
+        log(_("video extraction impossible ({recording}): empty duration", recording=rec))
+        return None
+    tag = f"{os.getpid()}.{threading.get_ident()}"
+    png = out.with_name(f".{out.stem}.{tag}.tmp.png")
+    tmp = out.with_name(f".{out.stem}.{tag}.tmp{out.suffix}")
     try:
+        png.write_bytes(slate)
+        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-loop", "1", "-framerate", "1", "-i", str(png)]
+        cmd += ["-ss", f"{start:.2f}", "-i", rec] + (["-t", f"{dur:.2f}"] if dur is not None else [])
+        cmd += ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-tune", "stillimage", "-pix_fmt", "yuv420p"]
+        cmd += ["-r", "1", "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", str(tmp)]
         subprocess.run(cmd, check=True, timeout=max(600, int((dur or 0) * 0.5)), capture_output=True)
+        tmp.replace(out)
         log(_("session video -> {path}", path=out))
         return str(out)
     except Exception as e:  # noqa: BLE001
         log(_("video extraction impossible ({recording}): {error}", recording=rec, error=e))
-        out.unlink(missing_ok=True)
         return None
     finally:
+        tmp.unlink(missing_ok=True)
         png.unlink(missing_ok=True)
 
 
