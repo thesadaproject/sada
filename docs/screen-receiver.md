@@ -33,6 +33,12 @@ application has a receiver mode that opens the same page full screen. Complement
   on (kept in memory: a restart of the back office during a live moves it forward).
 * **Polling, not push.** The screen polls `/screen/state` every `poll_s` (5 s); the call is also its heartbeat.
   A change made in the console bumps the screen's `rev`, seen at the next poll.
+* **Recitation text is numbers only.** When the mosque enables it, the receiver may poll
+  `/screen/recitation` once per second while live. The endpoint returns only the surah, ayah and word
+  position (never audio, transcript text, or a device credential in the response). The position expires
+  after 15 seconds without an update and is absent while disabled, off air, expired, or rehearsing.
+  Setting `recitation_screens` in `/screen/state` lets the receiver avoid polling when disabled.
+  The process-local cache is cleared on a back-office restart; multiple replicas do not share it.
 
 ## Pairing
 
@@ -58,7 +64,8 @@ Every refusal is `{"error": "<message, in the reader's language>", "code": "<mac
 |---|---|---|
 | `POST /api/v1/screen/pair/start` `{name?, mosque_hint?}` | none, 10/min per address | `200 {device_code, user_code, expires_in: 600, interval: 5}`; `user_code` shown `ABCD-2345` (same alphabet as the studio). `mosque_hint`: the slug of the mosque whose Sada Studio the receiver found on its network (see below); stored with the requesting address. |
 | `POST /api/v1/screen/pair/poll` `{device_code}` | none, 30/min per address | `200 {status:"pending", interval, expires_in}` · `200 {status:"approved", device_id:"sscr_12", device_secret:"sscr_12.<secret>", name, mosque:{name,slug}}` · `410 {status:"expired"|"revoked"|"claimed"}` (a pairing refused from a studio answers `revoked`) · `404 {status:"unknown"}` · `429`. Error bodies also carry `error` and `code` (= `status`). |
-| `GET /api/v1/screen/state` | Bearer | `200 {name, mosque:{name,slug}, live, since, audio, idle:"prayer_times"|"black", poll_s: 5, rev}`. `since` is ISO 8601 UTC (`…Z`) or `null`. Records `last_seen`, address and `User-Agent`. |
+| `GET /api/v1/screen/state` | Bearer | `200 {name, mosque:{name,slug}, live, since, audio, idle:"prayer_times"|"black", poll_s: 5, rev, recitation_screens}`. `since` is ISO 8601 UTC (`…Z`) or `null`. Records `last_seen`, address and `User-Agent`. |
+| `GET /api/v1/screen/recitation` | Bearer | `200 {enabled, live, position:{surah,ayah,word}|null, age_ms:int|null}`. No heartbeat write; poll once per second only when enabled and live. |
 | `POST /api/v1/screen/whep` (body: SDP offer) | Bearer | `201` SDP answer, `Location: /api/v1/screen/whep/<session>` · `404 offline` (no programme) · `502 relay` / `relay_unavailable` · `400 bad_offer` |
 | `PATCH /api/v1/screen/whep/<session>` (`application/trickle-ice-sdpfrag`) | Bearer | `204` · `404` (not a session this screen opened) · `415` |
 | `DELETE /api/v1/screen/whep/<session>` | Bearer | `204` (also for a session already gone) |

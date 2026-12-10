@@ -19,6 +19,18 @@ export type ScreenStateResult =
   | { kind: "unauthorized" }
   | { kind: "error" };
 
+export type RecitationPosition = { surah: number; ayah: number; word: number };
+export type RecitationPositionResponse = {
+  enabled: boolean;
+  live: boolean;
+  position: RecitationPosition | null;
+  age_ms: number | null;
+};
+export type RecitationPositionResult =
+  | { kind: "ok"; data: RecitationPositionResponse }
+  | { kind: "unauthorized" }
+  | { kind: "error" };
+
 const FETCH_TIMEOUT_MS = 10_000;
 
 async function fetchWithTimeout(input: string, init: RequestInit, parentSignal?: AbortSignal): Promise<Response> {
@@ -118,6 +130,33 @@ export async function fetchScreenState(credential: string, signal?: AbortSignal)
     if (r.status === 401) return { kind: "unauthorized" };
     if (!r.ok) return { kind: "error" };
     const data = (await r.json()) as ScreenServerState;
+    return { kind: "ok", data };
+  } catch {
+    return { kind: "error" };
+  }
+}
+
+export async function fetchRecitationPosition(
+  credential: string,
+  signal?: AbortSignal,
+): Promise<RecitationPositionResult> {
+  try {
+    const r = await fetchWithTimeout(
+      "/api/v1/screen/recitation",
+      {
+        method: "GET",
+        credentials: "omit",
+        cache: "no-store",
+        headers: {
+          Authorization: `Bearer ${credential}`,
+          Accept: "application/json",
+        },
+      },
+      signal,
+    );
+    if (r.status === 401) return { kind: "unauthorized" };
+    if (!r.ok) return { kind: "error" };
+    const data = (await r.json()) as RecitationPositionResponse;
     return { kind: "ok", data };
   } catch {
     return { kind: "error" };

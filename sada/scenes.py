@@ -105,7 +105,14 @@ def _runs(text: str) -> list[tuple[str, bool]]:
             while j < n and kinds[j] is not True:
                 j += 1
             seg = text[i:j]
-            if base_rtl and runs and runs[-1][1] and not seg.strip(" \u00a0-—·:,.;()«»"):
+            first_strong = next((k for k in range(i, j) if kinds[k] is not None), j)
+            if base_rtl and runs and runs[-1][1] and first_strong < j and first_strong > i:
+                # In an RTL paragraph, neutrals after Arabic and before Latin belong between the
+                # visual runs. Keeping them at the start of the Latin run makes the separator jump
+                # to its left when the run list is reversed (for example: "· An-Najmسورة النجم").
+                runs.append([text[i:first_strong], False])
+                runs.append([text[first_strong:j], False])
+            elif base_rtl and runs and runs[-1][1] and not seg.strip(" \u00a0-—·:,.;()«»"):
                 runs[-1][0] += seg  # neutrals between two Arabic segments
             else:
                 runs.append([seg, False])

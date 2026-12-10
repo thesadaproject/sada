@@ -27,6 +27,7 @@ from .. import (
     live,
     live_watch,
     orm,
+    recitation_live,
     setup_session,
     stream_quality,
     studio_assets,
@@ -49,16 +50,19 @@ HEARTBEAT_S = 30
 _start_limit = SlidingWindow(10, 60.0)  # new pairings per minute and address
 _poll_limit = SlidingWindow(30, 60.0)
 _approve_limit = SlidingWindow(10, 60.0)  # guesses of a code per minute and account
+_recitation_limit = SlidingWindow(4, 1.0)
 
 
 def reset() -> None:
     """For tests: forget the counters."""
-    global _start_limit, _poll_limit, _approve_limit
+    global _start_limit, _poll_limit, _approve_limit, _recitation_limit
     _start_limit, _poll_limit, _approve_limit = (
         SlidingWindow(10, 60.0),
         SlidingWindow(30, 60.0),
         SlidingWindow(10, 60.0),
     )
+    _recitation_limit = SlidingWindow(4, 1.0)
+    recitation_live.reset()
 
 
 def _too_many(wait: float) -> JSONResponse:
@@ -123,6 +127,7 @@ async def heartbeat(request: Request, a: DeviceDep):
             # faster while the web control room is open, so a request for the picture is seen within seconds
             "heartbeat_interval_s": studio_preview.FAST_HEARTBEAT_S if watched else HEARTBEAT_S,
             "start_margin_s": cfg["start_margin_s"],
+            "recitation_screens": bool(a.mosque.get("recitation_screens", 0)),
             "token_path": "/api/v1/live/studio/token",
             "whip_path": "/api/v1/live/studio/whip",
             "stream": stream_quality.for_studio(a.conn, a.mosque["id"]),
@@ -148,6 +153,7 @@ async def unpair(request: Request, a: DeviceDep):
     if claim and claim["device_id"] == dev["id"]:
         cut = live_watch.kick(studio_publisher.path_of(mosque))
         studio_publisher.release(a.conn, mosque["id"])
+        recitation_live.clear(mosque["id"])
     a.conn.execute(
         StudioRun.__table__.update()
         .where(StudioRun.device_id == dev["id"], StudioRun.ended_at.is_(None), StudioRun.origin == "manual")
@@ -177,7 +183,10 @@ async def live_start(request: Request, a: DeviceDep):
 
 @router.post("/studio/live/stop")
 async def live_stop(request: Request, a: DeviceDep):
-    return _manual(lambda: studio_service.stop(a.conn, a.mosque, a.device, a.ip))
+    out = _manual(lambda: studio_service.stop(a.conn, a.mosque, a.device, a.ip))
+    if out.status_code < 400:
+        recitation_live.clear(a.mosque["id"])
+    return out
 
 
 @router.post("/studio/live/announce")
@@ -249,6 +258,8 @@ async def live_command(request: Request, a: DeviceDep):
         fresh = out["status"]  # apply_scene already holds the state after the command
     else:
         fresh = await run_in_threadpool(after_command, a.mosque, out, setup)  # may be blocking HTTP to the engine
+    if cmd in ("stop", "cancel") and not live.on_air(fresh):
+        recitation_live.clear(a.mosque["id"])
     return JSONResponse(fresh, headers={"Cache-Control": "no-store"})
 
 
@@ -311,6 +322,58 @@ async def live_overlay(kind: str, request: Request, a: DeviceDep):
     return await apply_overlay(a, kind, await _json(request))
 
 
+def _recitation_position(body: dict) -> tuple[dict | None, str | None]:
+    """Strictly validate the studio's numeric position payload."""
+    if set(body) != {"seq", "position"}:
+        return None, "bad_position"
+    seq = body.get("seq")
+    if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
+        return None, "bad_seq"
+    position = body["position"]
+    if position is None:
+        return None, None
+    if not isinstance(position, dict) or set(position) != {"surah", "ayah", "word"}:
+        return None, "bad_position"
+    surah, ayah, word = position["surah"], position["ayah"], position["word"]
+    if any(isinstance(value, bool) or not isinstance(value, int) for value in (surah, ayah, word)):
+        return None, "bad_position"
+    from ...surahs import SURAHS
+
+    ayah_counts = {number: count for number, _ar, _latin, _en, _fr, count in SURAHS}
+    if not (1 <= surah <= 114 and 1 <= ayah <= ayah_counts[surah] and 1 <= word <= 200):
+        return None, "bad_position"
+    return {"surah": surah, "ayah": ayah, "word": word}, None
+
+
+@router.post("/studio/live/recitation")
+async def live_recitation(request: Request, a: DeviceDep):
+    """Accept the live Studio's numeric recitation position, never audio or transcript text."""
+    body = await _json(request)
+    position, error = _recitation_position(body)
+    if error:
+        return JSONResponse({"error": _("invalid recitation position"), "code": error}, status_code=422)
+
+    wait = _recitation_limit.hit(f"d{a.device['id']}")
+    if wait:
+        return JSONResponse(
+            {"error": _("too many requests"), "code": "rate_limited"},
+            status_code=429,
+            headers={"Retry-After": str(max(1, int(wait + 0.99)))},
+        )
+
+    setup = setup_session.current(a.conn, a.mosque["id"])
+    if setup is not None:
+        authorized = setup.get("device_id") == a.device["id"]
+    else:
+        holder = await run_in_threadpool(studio_publisher.current, a.conn, a.mosque)
+        authorized = bool(holder and holder.get("source") == "device" and holder.get("device_id") == a.device["id"])
+    if not authorized:
+        return JSONResponse({"error": _("device is not publishing"), "code": "not_publishing"}, status_code=409)
+
+    recitation_live.publish(a.mosque["id"], a.device["id"], body["seq"], position)
+    return Response(status_code=204)
+
+
 # ------------------------------------------------------------------ setup mode (device)
 # The device sees the programme as the orchestrator composes it, before any live: it takes a lease (renewed
 # every few seconds), the orchestrator is woken if it sleeps, and the programme is read over WHEP through the
@@ -332,6 +395,7 @@ async def setup_enter(request: Request, a: DeviceDep):
             return JSONResponse(
                 {"error": _("setup mode is held by another device"), "code": "setup_held"}, status_code=409
             )
+        recitation_live.clear(a.mosque["id"])
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
 
@@ -517,6 +581,7 @@ async def device_revoke(did: int, ctx: CtxDep):
     if claim and claim["device_id"] == did:
         cut = live_watch.kick(studio_publisher.path_of(ctx.mosque))  # its live in progress is cut, if the relay says so
         studio_publisher.release(ctx.conn, ctx.mosque["id"])
+        recitation_live.clear(ctx.mosque["id"])
     ctx.conn.execute(
         StudioRun.__table__.update()
         .where(StudioRun.device_id == did, StudioRun.ended_at.is_(None), StudioRun.origin == "manual")

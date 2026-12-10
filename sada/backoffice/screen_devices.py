@@ -19,10 +19,10 @@ import re
 import threading
 import time
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from ..i18n import _
-from . import db, live, live_watch, orm, setup_session, studio_devices
+from . import db, live, live_watch, orm, recitation_live, setup_session, studio_devices
 from .context import DeviceRefused
 from .models import Mosque, ScreenDevice
 
@@ -97,6 +97,8 @@ def authenticate(
 _HEALTH_TTL = 2.0  # several screens poll every few seconds: the relay is asked at most this often per path
 _health_cache: dict[str, tuple[float, dict | None]] = {}
 _live_since: dict[int, float] = {}
+_RECITATION_SETTING_TTL = 5.0
+_recitation_settings: dict[int, tuple[float, bool]] = {}
 _lock = threading.Lock()
 
 
@@ -130,7 +132,27 @@ def programme(conn, mosque: dict) -> tuple[bool, float | None]:
         else:
             _live_since.pop(mosque["id"], None)
             since = None
+    if not on:
+        recitation_live.clear(mosque["id"])
     return on, since
+
+
+def recitation_enabled(conn, mosque_id: int, now: float | None = None) -> bool:
+    """The mosque setting, cached briefly for the one-second receiver poll."""
+    now = time.monotonic() if now is None else now
+    with _lock:
+        cached = _recitation_settings.get(mosque_id)
+        if cached and now - cached[0] < _RECITATION_SETTING_TTL:
+            return cached[1]
+    enabled = bool(conn.execute(select(Mosque.recitation_screens).where(Mosque.id == mosque_id)).scalar())
+    with _lock:
+        _recitation_settings[mosque_id] = (now, enabled)
+    return enabled
+
+
+def invalidate_recitation_setting(mosque_id: int) -> None:
+    with _lock:
+        _recitation_settings.pop(mosque_id, None)
 
 
 def reset() -> None:
@@ -138,6 +160,8 @@ def reset() -> None:
     with _lock:
         _health_cache.clear()
         _live_since.clear()
+        _recitation_settings.clear()
+    recitation_live.reset()
 
 
 # ------------------------------------------------------------------ views
@@ -154,6 +178,7 @@ def state(scr: dict, mosque: dict, on: bool, since: float | None) -> dict:
         "idle": scr["idle"] if scr["idle"] in IDLE_MODES else "prayer_times",
         "poll_s": POLL_S,
         "rev": scr["rev"],
+        "recitation_screens": bool(mosque.get("recitation_screens", 0)),
     }
 
 

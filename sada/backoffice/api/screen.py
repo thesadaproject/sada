@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from ...i18n import _
-from .. import db, live_watch, orm, screen_devices, studio_devices, studio_incidents
+from .. import db, live_watch, orm, recitation_live, screen_devices, studio_devices, studio_incidents
 from ..context import ConnDep, Ctx, CtxDep
 from ..models import ScreenDevice, ScreenPairing
 from ..studio_auth import DeviceDep
@@ -154,6 +154,23 @@ def state(s: ScreenBeatDep):
     if not on:
         screen_devices.forget_sessions(s.conn, s.screen)
     return JSONResponse(screen_devices.state(s.screen, s.mosque, on, since), headers=NO_STORE)
+
+
+@router.get("/screen/recitation")
+def recitation_position(s: ScreenDep):
+    """The current numeric Qur'an position, if enabled and the programme is live."""
+    on, _since = screen_devices.programme(s.conn, s.mosque)
+    enabled = screen_devices.recitation_enabled(s.conn, s.mosque["id"])
+    current = recitation_live.current(s.mosque["id"]) if enabled and on else None
+    return JSONResponse(
+        {
+            "enabled": enabled,
+            "live": on,
+            "position": current["position"] if current else None,
+            "age_ms": current["age_ms"] if current else None,
+        },
+        headers=NO_STORE,
+    )
 
 
 @router.post("/screen/whep")

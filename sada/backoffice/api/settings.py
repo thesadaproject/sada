@@ -122,6 +122,7 @@ def settings(ctx: CtxDep):
         "quality": stream_quality.view(ctx.conn, ctx.mosque["id"]),
         "input": live_input.view(ctx.conn, ctx.mosque, _host(ctx)),
         "screens": screens_mod.view(ctx.conn, ctx.mosque),
+        "recitation_screens": bool(ctx.mosque.get("recitation_screens", 0)),
         # Lignes arabes du gabarit : saisies par la mosquée, jamais fournies par le code.
         "screens_variables": variables_ecran.lire(ctx.conn, ctx.mosque["id"]),
         "gabarit": gabarit_mod.view(ctx.mosque),
@@ -297,6 +298,34 @@ async def screens_save(ctx: CtxDep):
     except screens_mod.InvalidScreens as e:
         raise Invalid(str(e)) from e
     return _ok(_("Screen texts saved. The engine picks them up at the next live start."), screens=vue)
+
+
+@router.put("/settings/recitation-screens")
+async def recitation_screens_save(ctx: CtxDep):
+    """Whether paired screens may show the Studio's numeric Qur'an position during a live."""
+    f = await ctx.raw_body()
+    ctx.require("admin")
+    enabled = f.get("enabled")
+    if not isinstance(enabled, bool):
+        raise Invalid(_("Choose whether the Qur'an text is shown on screens."))
+    value = int(enabled)
+    if int(ctx.mosque.get("recitation_screens") or 0) != value:
+        ctx.conn.execute(update(Mosque).where(Mosque.id == ctx.mosque["id"]).values(recitation_screens=value))
+        orm.done(ctx.conn)
+        from .. import screen_devices
+
+        screen_devices.invalidate_recitation_setting(ctx.mosque["id"])
+        db.audit(
+            ctx.conn,
+            ctx.mosque["id"],
+            ctx.user["id"],
+            "ecran.recitation.reglages",
+            "mosque",
+            ctx.mosque["id"],
+            ip=ctx.ip,
+            active=enabled,
+        )
+    return _ok(_("Qur'an recitation display saved."), recitation_screens=enabled)
 
 
 @router.put("/settings/screens/variables")

@@ -91,7 +91,8 @@ sleep disabled); only an explicit `false` is a problem.
   "next":    {"slot_id": "…", "type": "dars", "title": "Tafsir", "starts_at": "…Z", "ends_at": "…Z", "starts_in_s": 5400},
   "slots":   [ /* the next 5 slots, same shape as `next` */ ],
   "config":  {"name": "Prayer hall PC", "mosque": {"name", "slug", "timezone"}, "heartbeat_interval_s": 30,
-              "start_margin_s": 120, "token_path": "/api/v1/live/studio/token", "whip_path": "/api/v1/live/studio/whip"},
+              "start_margin_s": 120, "recitation_screens": false,
+              "token_path": "/api/v1/live/studio/token", "whip_path": "/api/v1/live/studio/whip"},
   "credentials": {"device_id": "sdev_12", "device_secret": "sdev_12.…"},  // only when a rotation was requested: store it, use it from now on
   "preview": {"on": true, "expires_in": 41, "whip_path": "/api/v1/live/studio/preview/whip"}  // or null: see below
 }
@@ -144,6 +145,23 @@ payload, `rev` incremented on every mutation). Supported `kind` values:
 | `verse` | `{visible: bool}` | **Sada Studio only** (live Qur'an recitation tracker; the server holds only the on/off state and draws nothing for it) |
 
 Older studios that do not know `verse` ignore it safely. Unknown `kind` values are rejected with `422`.
+
+### Live recitation position
+
+When `config.recitation_screens` is `true`, the Studio may publish the current Qur'an position:
+
+`POST /api/v1/studio/live/recitation` with the device bearer and
+`{"seq": 123, "position": {"surah": 53, "ayah": 1, "word": 4}}`, or `position: null` when no position
+is available. `seq` is a non-negative, monotonically increasing integer for that device. The position
+contains only numeric surah, ayah and word numbers (surah 1–114, valid ayah for that surah, word 1–200);
+unknown fields and invalid values are rejected with `422`.
+
+Only the device currently publishing the mosque's live, or holding its setup/rehearsal lease, may send
+positions; other paired devices receive `409 not_publishing`. Lower sequence numbers are ignored.
+The server accepts at most four updates per second per device; a five-second keepalive is sufficient.
+The latest position expires after 15 seconds without an update and is cleared when the screen routes
+observe the programme stop. The cache is process-local: a back-office restart clears it, and multiple
+back-office replicas do not share positions.
 
 ### The control room drives the studio
 

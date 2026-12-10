@@ -4,7 +4,7 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from conftest import client, one  # noqa: E402,F401  (conftest provides the path)
+from conftest import audit_rows, client, one  # noqa: E402,F401  (conftest provides the path)
 
 from sada.backoffice import models
 
@@ -22,10 +22,26 @@ def test_les_sections_sont_annoncees(env):
         "tarawih",
     ]
     assert d["mosque"]["name"] == "Mosquée Exemple" and d["mosque"]["slug"] == "ma-mosquee"
+    assert d["recitation_screens"] is False
     assert d["imams"]
     assert d["processing"]["clips"] >= 1 and d["processing"]["max"] >= d["processing"]["min"]
     assert not {"replays", "folders", "model", "transcription", "public_url"} & set(d)
     assert not {"locked_fields", "defaults", "public_url"} & set(d)
+
+
+def test_reglage_affichage_recitation_est_par_mosquee_et_audite(env):
+    admin = client(env, "admin")
+    response = admin.ecrire("/settings/recitation-screens", {"enabled": True}, methode="PUT")
+    assert response.status_code == 200 and response.json()["recitation_screens"] is True
+    assert admin.get("/api/v1/settings").json()["recitation_screens"] is True
+    assert one(env["conn"], models.Mosque, id=env["mid"])["recitation_screens"] == 1
+    assert audit_rows(env["conn"], "ecran.recitation.reglages")
+
+    assert admin.ecrire("/settings/recitation-screens", {"enabled": "true"}, methode="PUT").status_code == 422
+    assert (
+        client(env, "responsable").ecrire("/settings/recitation-screens", {"enabled": False}, methode="PUT").status_code
+        == 403
+    )
 
 
 def test_reglages_reserves_a_l_admin(env):

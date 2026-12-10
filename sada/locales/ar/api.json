@@ -172,5 +172,7 @@
   "The resolution must be 720p or 1080p.": "يجب أن تكون الدقة 720p أو 1080p.",
   "The frame rate must be 30 or 60 images per second.": "يجب أن يكون معدل الإطارات 30 أو 60 إطارًا في الثانية.",
   "The video bit rate must be between {lo} and {hi} kbit/s.": "يجب أن يكون معدل بث الفيديو بين {lo} و{hi} كيلوبت/ث.",
-  "Broadcast quality saved. The engine applies it at its next start.": "تم حفظ جودة البث. يطبّقها المحرك عند تشغيله القادم."
+  "Broadcast quality saved. The engine applies it at its next start.": "تم حفظ جودة البث. يطبّقها المحرك عند تشغيله القادم.",
+  "Choose whether the Qur'an text is shown on screens.": "اختر ما إذا كان نص القرآن سيُعرض على الشاشات.",
+  "Qur'an recitation display saved.": "تم حفظ إعداد عرض التلاوة القرآنية."
 }
