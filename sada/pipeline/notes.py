@@ -70,11 +70,37 @@ def extractive_summary(segments: list[dict], n_points: int = 6) -> dict:
     return {"method": "extractif", "theme": "", "points": [p for _, p in pick], "rappels": []}
 
 
+def _verse_ranges(matches: list[dict], limit: int = 40) -> list[str]:
+    """Compact consecutive references by surah and bound the prompt for very long recitations."""
+    refs = sorted(
+        {
+            (int(m["surah"]), int(m["ayah"]), str(m.get("surah_name") or ""))
+            for m in matches
+            if m.get("surah") is not None and m.get("ayah") is not None
+        }
+    )
+    groups: list[tuple[int, int, int, str]] = []
+    for surah, ayah, name in refs:
+        if groups and groups[-1][0] == surah and groups[-1][2] + 1 == ayah:
+            prev_surah, first, _last, prev_name = groups[-1]
+            groups[-1] = (prev_surah, first, ayah, prev_name or name)
+        else:
+            groups.append((surah, ayah, ayah, name))
+    lines = [
+        f"- {surah}:{first}–{last} ({name})" if first != last else f"- {surah}:{first} ({name})"
+        for surah, first, last, name in groups[:limit]
+    ]
+    if len(groups) > limit:
+        lines.append(f"- … {len(groups) - limit} autres plages")
+    return lines
+
+
 def llm_summary(segments: list[dict], matches: list[dict], timeout: int = 420, log=print) -> dict | None:
     # Les extraits ne passent plus par ce prompt : ils sont choisis séparément (sada.pipeline.select).
     # La transcription allégée (sans lignes arabes ni phonétique) réduit les tokens envoyés au modèle.
     tr = "\n".join(lighten_segments(segments))
-    vs = "\n".join(f"- {m['ref']} ({m['surah_name']}) vers {fmt_t(m['start'])}" for m in matches) or "(aucun)"
+    ranges = _verse_ranges(matches)
+    vs = "\n".join(ranges) or "(aucun)"
     prompt = (
         "Voici la transcription automatique (Whisper, avec erreurs possibles) d'une khutba du vendredi, avec horodatage.\n"
         "Les passages en arabe et les citations phonétiques ont été retirés.\n"

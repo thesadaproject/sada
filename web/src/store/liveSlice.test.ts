@@ -3,6 +3,7 @@ import {
   commandFailed, commandStarted, commandSucceeded, initialState, liveReducer, liveReset, optimisticPatch,
   selectView, snapshotReceived, type LiveState, type Snapshot,
 } from "./liveSlice";
+import { stateOf } from "./liveThunks";
 
 const base = (live: Snapshot["live"], extra: Partial<Snapshot> = {}): Partial<Snapshot> => ({
   live, commands: [], monitors: {}, publisher: null, scenes: [], ...extra,
@@ -127,6 +128,22 @@ describe("live slice", () => {
     expect(s.pending).toEqual({});
     expect(s.rev).toBe(2);
     expect(s.retour).toEqual({ ok: true, texte: "ok" });
+  });
+
+  it("reconciles command responses under status without rolling a control back", () => {
+    const before = loaded({ overlays: { verse: { visible: false } }, rev: 4 });
+    const patch = { overlays: { verse: { visible: true } } };
+    let s = liveReducer(before, commandStarted({ id: "overlay:verse", patch }));
+    expect(view(s)?.live.overlays?.verse?.visible).toBe(true);
+
+    const data = stateOf({
+      ok: true,
+      rev: 5,
+      status: { state: "KHUTBA", stream_on: true, overlays: { verse: { visible: true } }, rev: 5 },
+    });
+    s = liveReducer(s, commandSucceeded({ id: "overlay:verse", retour: { ok: true }, data, at: 2 }));
+    expect(view(s)?.live.overlays?.verse?.visible).toBe(true);
+    expect(s.rev).toBe(5);
   });
 
   it("confirms the patch itself when the answer has no state (mute)", () => {

@@ -43,3 +43,18 @@ def load_verses() -> list[dict]:
                 }
             )
     return out
+
+
+def load_uthmani_text() -> dict[tuple[int, int], str]:
+    """Return the Uthmani Arabic text by (surah, ayah), stripping the prefixed basmala."""
+    out = {}
+    for surah in _get("quran-uthmani"):
+        number = int(surah["number"])
+        for ayah in surah["ayahs"]:
+            text = ayah["text"]
+            if ayah["numberInSurah"] == 1 and number not in (1, 9):
+                words = text.split(None, 4)
+                if len(words) == 5 and normalize(" ".join(words[:4])) == normalize(BASMALA):
+                    text = words[4]
+            out[(number, int(ayah["numberInSurah"]))] = text
+    return out

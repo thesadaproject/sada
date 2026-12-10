@@ -22,6 +22,7 @@ from ..i18n import _
 from ..pipeline import clips as clipmod
 from ..pipeline import translate, verses
 from ..pipeline.output import SessionOutput
+from ..text import is_arabic
 from . import db, importer, orm
 from .jobs import DbRowStore, Job, JobStatus
 from .models import AddedSubtitle, Clip, Correction, Khutba, Mosque
@@ -80,11 +81,43 @@ def load(conn, k: dict) -> dict:
 def transcript_rows(data: dict, t0: float = 0.0, t1: float | None = None) -> list[dict]:
     """Rows to display: original text, French subtitle shown in the clips, verse if any, correctable field."""
     vms = verses.shown(data["verses"], ambiguous=True)
+    recited = [
+        m
+        for m in vms
+        if m.get("via") == "recitation" and (t1 is None or (float(m["end"]) > t0 and float(m["start"]) < t1))
+    ]
+    vms = [m for m in vms if m.get("via") != "recitation"]
     rows = []
+    for index, m in enumerate(recited):
+        start, end = float(m["start"]), float(m["end"])
+        rows.append(
+            {
+                "i": -1_000_000_000 - index,
+                "start": start,
+                "end": end,
+                "rel": max(0.0, start - t0),
+                "text": m.get("verse_text") or "",
+                "arabic": True,
+                "coran": False,
+                "verse": {
+                    "ref": m["ref"],
+                    "surah": m.get("surah_name", ""),
+                    "ambiguous": False,
+                    "fr": m.get("verse_fr") or "",
+                },
+                "fr": None,
+                "field": None,
+                "corrected": False,
+            }
+        )
     for s in data["segments"]:
         if t1 is not None and not (s["end"] > t0 and s["start"] < t1):
             continue
         i = s.get("_i", -1)
+        if is_arabic(str(s.get("text") or "")) and any(
+            float(m["end"]) > float(s["start"]) and float(m["start"]) < float(s["end"]) for m in recited
+        ):
+            continue
         if s.get("_added"):
             rows.append(
                 {
@@ -127,7 +160,7 @@ def transcript_rows(data: dict, t0: float = 0.0, t1: float | None = None) -> lis
                 "corrected": any((i, f) in data["corrections"] for f in ("text", "fr")),
             }
         )
-    return rows
+    return sorted(rows, key=lambda row: (row["start"], row["end"]))
 
 
 def save_correction(conn, k: dict, seg_index: int, field: str, value: str, user: dict, ip=None) -> int:

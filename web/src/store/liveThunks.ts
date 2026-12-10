@@ -60,9 +60,13 @@ export const fetchDashboard = (): AppThunk<Promise<any>> => async (dispatch, get
   return d;
 };
 
-function stateOf(r: any): Data | null {
+export function stateOf(r: any): Data | null {
   if (!r || typeof r !== "object") return null;
-  if (r.live && typeof r.live === "object") return { live: r.live, ...(r.rev !== undefined ? { rev: r.rev } : {}) };
+  const state = r.live && typeof r.live === "object" ? r.live : r.status;
+  if (state && typeof state === "object") {
+    const rev = r.rev ?? state.rev;
+    return { live: state, ...(rev !== undefined ? { rev } : {}) };
+  }
   // The /live/regie/* routes answer the `rev` without the live block: it still fences older answers.
   if (typeof r.rev === "number") return { rev: r.rev };
   return null;

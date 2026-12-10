@@ -15,7 +15,7 @@ import pytest
 
 from sada import paths
 from sada.backoffice import search
-from sada.pipeline import notes, recitation, subtitles, translate
+from sada.pipeline import notes, quran, recitation, subtitles, translate
 from sada.pipeline.arabic import normalize
 from sada.pipeline.verses import Match, for_display, shown, to_dicts
 
@@ -123,6 +123,25 @@ def test_parse_output_valid_and_invalid():
     assert filtered == [{"surah": 2, "ayah": 2, "start": 5.0, "end": 9.0, "confidence": 1.0, "events": 4}]
 
 
+def test_uthmani_loader_strips_only_the_prefixed_basmala(monkeypatch: pytest.MonkeyPatch):
+    rows = [
+        {
+            "number": 2,
+            "ayahs": [
+                {"numberInSurah": 1, "text": "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ذَٰلِكَ الْكِتَابُ"},
+                {"numberInSurah": 2, "text": "لَا رَيْبَ فِيهِ"},
+            ],
+        },
+        {"number": 9, "ayahs": [{"numberInSurah": 1, "text": "بَرَاءَةٌ مِنَ اللَّهِ"}]},
+    ]
+    monkeypatch.setattr(quran, "_get", lambda edition: rows if edition == "quran-uthmani" else [])
+    assert quran.load_uthmani_text() == {
+        (2, 1): "ذَٰلِكَ الْكِتَابُ",
+        (2, 2): "لَا رَيْبَ فِيهِ",
+        (9, 1): "بَرَاءَةٌ مِنَ اللَّهِ",
+    }
+
+
 def test_available_checks_env_dir_and_node_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     tdir = tmp_path / "tilawa"
     tdir.mkdir()
@@ -218,12 +237,27 @@ def test_start_correction_respects_15s_limit_and_prev_end():
     assert matches[1]["start"] == 30.0
 
 
+def test_start_correction_does_not_pull_start_back_over_an_invocation():
+    runs = [{"surah": 4, "ayah": 1, "start": 20.0, "end": 30.0, "confidence": 0.9, "events": 8}]
+    segments = [
+        {
+            "start": 10.0,
+            "end": 35.0,
+            "text": "أعوذ بالله من الشيطان الرجيم يا أيها الناس اتقوا ربكم",
+        }
+    ]
+    matches = recitation.to_matches(runs, SAMPLE_VERSES, segments)
+    assert matches[0]["start"] == 20.0
+
+
 def test_merge_prefers_recited_over_overlapping_whisper():
     whisper = [
         {"ref": "2:153", "start": 10.0, "end": 18.0, "via": "arabe", "confidence": "sûr"},
         {"ref": "4:1", "start": 45.0, "end": 70.0, "via": "arabe", "confidence": "faible"},
         {"ref": "4:2", "start": 88.0, "end": 95.0, "via": "francais", "confidence": "trad"},
         {"ref": "65:3", "start": 120.0, "end": 130.0, "via": "francais", "confidence": "ia"},
+        {"ref": "8:1", "start": 45.0, "end": 50.0, "via": "arabe", "confidence": "sûr"},
+        {"ref": "8:2", "start": 50.0, "end": 70.0, "via": "arabe", "confidence": "sûr"},
     ]
     recited = [
         {"ref": "4:1", "start": 44.0, "end": 83.68, "via": "recitation", "confidence": "sûr"},
@@ -233,10 +267,12 @@ def test_merge_prefers_recited_over_overlapping_whisper():
     assert [(m["ref"], m["via"]) for m in merged] == [
         ("2:153", "arabe"),
         ("4:1", "recitation"),
+        ("8:1", "arabe"),
         ("4:2", "recitation"),
         ("65:3", "francais"),
-    ]
-    assert recitation.merge(whisper, []) == whisper
+    ]  # the different 8:1 reference only slightly overlaps, so it remains
+    assert ("8:2", "arabe") not in [(m["ref"], m["via"]) for m in merged]  # 50%+ of its span is replaced
+    assert recitation.merge(whisper, []) == sorted(whisper, key=lambda m: (m["start"], m["end"]))
 
 
 def test_scan_subprocess_success_and_failures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -356,6 +392,61 @@ def test_recitation_matches_work_with_all_consumers(tmp_path: Path):
     # Notes render cleanly
     md, _extra = notes.build_notes("tarawih", segs, rec, {"duration": 25.0}, use_llm=False)
     assert "**1:2**" in md and "**4:1**" in md
+
+
+def test_recitation_runs_split_a_long_transcript_segment_for_units_and_backoffice():
+    recited = recitation.to_matches(
+        [
+            {"surah": 4, "ayah": 1, "start": 2.0, "end": 12.0, "confidence": 0.9, "events": 8},
+            {"surah": 4, "ayah": 2, "start": 14.0, "end": 27.0, "confidence": 0.9, "events": 8},
+        ],
+        SAMPLE_VERSES,
+    )
+    segments = [{"start": 0.0, "end": 30.0, "text": "يا أيها الناس اتقوا ربكم وآتوا اليتامى أموالهم"}]
+    units = subtitles.units(segments, shown(recited), translate.empty())
+    assert [(unit["start"], unit["end"], unit["verse"]) for unit in units] == [
+        (2.0, 12.0, "4:1"),
+        (14.0, 27.0, "4:2"),
+    ]
+
+    from sada.backoffice import content
+
+    rows = content.transcript_rows({"segments": segments, "verses": recited, "translations": {}, "corrections": {}})
+    assert [(row["start"], row["end"], row["verse"]["ref"]) for row in rows] == [
+        (2.0, 12.0, "4:1"),
+        (14.0, 27.0, "4:2"),
+    ]
+    assert len({row["i"] for row in rows}) == 2
+
+
+def test_covered_recitation_segments_are_not_sent_to_the_translation_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    recited = recitation.to_matches(
+        [
+            {"surah": 4, "ayah": 1, "start": 0.0, "end": 12.0, "confidence": 0.9, "events": 8},
+            {"surah": 4, "ayah": 2, "start": 13.0, "end": 28.0, "confidence": 0.9, "events": 8},
+        ],
+        SAMPLE_VERSES,
+    )
+    calls = []
+    monkeypatch.setattr(translate.llm, "ask_json", lambda *args, **kwargs: calls.append(args) or {})
+    translate.translate_session(
+        [{"start": 0.0, "end": 30.0, "text": "يا أيها الناس اتقوا ربكم وآتوا اليتامى أموالهم"}],
+        recited,
+        tmp_path / "translations.json",
+        use_llm=True,
+    )
+    assert calls == []
+
+
+def test_notes_prompt_compacts_consecutive_verses_and_caps_ranges():
+    refs = [{"surah": 53, "ayah": ayah, "surah_name": "An-Najm"} for ayah in range(1, 101)]
+    assert notes._verse_ranges(refs) == ["- 53:1–100 (An-Najm)"]
+
+    scattered = [{"surah": (number + 1) * 2, "ayah": 1, "surah_name": "Sourate"} for number in range(45)]
+    compact = notes._verse_ranges(scattered, limit=3)
+    assert len(compact) == 4 and compact[-1] == "- … 42 autres plages"
 
 
 def test_pipeline_process_merges_recitation_and_survives_scan_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

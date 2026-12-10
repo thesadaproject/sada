@@ -21,6 +21,7 @@ import wave
 from pathlib import Path
 
 from .. import paths
+from .arabic import normalize
 
 MIN_NODE_VERSION = (20, 12)
 DEFAULT_TOOLS_DIR = paths.ROOT / "tools" / "tilawa"
@@ -231,9 +232,9 @@ def to_matches(
     """Convert smoothed Tilawa runs into dicts with the same shape as `verses.to_dicts`.
 
     Start correction: Tilawa locks the first ayah of a surah or rak'ah 5–15 s late, so when a run
-    begins a new surah or follows a gap > 8 s, move its start back to the start of the transcript
-    segment containing it (when that segment starts <= 15 s earlier and does not overlap the
-    previous run).
+    begins a new surah or follows a gap > 8 s, move its start back to the transcript segment's start
+    only when its normalized text begins with this verse (at most 15 s earlier, and not before the
+    previous run). An invocation or a preceding ayah therefore keeps its own boundary.
     """
     by_key = {(int(v["surah"]), int(v["ayah"])): v for v in verses}
     segs = sorted(segments or [], key=lambda s: (float(s.get("start", 0.0)), float(s.get("end", 0.0))))
@@ -258,7 +259,15 @@ def to_matches(
             for seg in segs:
                 s0, s1 = float(seg.get("start", 0.0)), float(seg.get("end", 0.0))
                 if s0 <= start <= s1:
-                    if 0.0 < (start - s0) <= START_CORRECTION_MAX_S and (prev_end is None or s0 >= prev_end):
+                    verse_words = str(v.get("norm") or normalize(v.get("text") or "")).split()
+                    heard_words = normalize(str(seg.get("text") or "")).split()
+                    prefix_len = min(3, len(verse_words), len(heard_words))
+                    begins_with_verse = bool(prefix_len >= 2 and heard_words[:prefix_len] == verse_words[:prefix_len])
+                    if (
+                        begins_with_verse
+                        and 0.0 < (start - s0) <= START_CORRECTION_MAX_S
+                        and (prev_end is None or s0 >= prev_end)
+                    ):
                         start = s0
                     break
 
@@ -295,11 +304,25 @@ def _overlaps(a0: float, a1: float, b0: float, b1: float) -> bool:
 
 
 def merge(whisper_matches: list[dict], recited: list[dict]) -> list[dict]:
-    """Merge Whisper matches and recited matches: recited is authoritative where it overlaps in time."""
+    """Prefer recitation on the same reference or a substantial overlap (at least half the longer span)."""
     if not recited:
         return sorted(whisper_matches, key=lambda m: (float(m["start"]), float(m["end"])))
-    spans = [(float(r["start"]), float(r["end"])) for r in recited]
-    kept = [
-        w for w in whisper_matches if not any(_overlaps(float(w["start"]), float(w["end"]), r0, r1) for r0, r1 in spans)
-    ]
+
+    def replaced(whisper: dict) -> bool:
+        w0, w1 = float(whisper["start"]), float(whisper["end"])
+        wref = str(whisper.get("ref") or f"{whisper.get('surah')}:{whisper.get('ayah')}")
+        for rec in recited:
+            r0, r1 = float(rec["start"]), float(rec["end"])
+            rref = str(rec.get("ref") or f"{rec.get('surah')}:{rec.get('ayah')}")
+            if not _overlaps(w0, w1, r0, r1):
+                continue
+            if wref == rref:
+                return True
+            overlap = max(0.0, min(w1, r1) - max(w0, r0))
+            longer = max(w1 - w0, r1 - r0)
+            if longer > 0 and overlap / longer >= 0.5:
+                return True
+        return False
+
+    kept = [w for w in whisper_matches if not replaced(w)]
     return sorted(kept + list(recited), key=lambda m: (float(m["start"]), float(m["end"])))

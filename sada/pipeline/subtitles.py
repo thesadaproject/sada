@@ -267,12 +267,34 @@ def units(segments: list[dict], matches: list[dict], translations: dict, transla
     translated = translated or {}
     order = sorted(matches, key=lambda m: (float(m["start"]), float(m["end"])))
     taken = [False] * len(segments)
+    recitation_covered = [False] * len(segments)
     out: list[dict] = []
-    for m in order:
+    recited = [m for m in order if m.get("via") == "recitation"]
+    ordinary = [m for m in order if m.get("via") != "recitation"]
+    for m in recited:
+        start, end = float(m["start"]), float(m["end"])
+        for i, seg in enumerate(segments):
+            if is_arabic(str(seg.get("text") or "")) and float(seg["end"]) > start and float(seg["start"]) < end:
+                recitation_covered[i] = True
+        exact = recited_arabic(m) if m.get("verse_text") else ""
+        out.append(
+            {
+                "start": start,
+                "end": end,
+                "ar": exact or None,
+                "fr": _verse_fr(translations, m) or None,
+                "ar_words": None,
+                "fr_words": None,
+                "verse": m.get("ref"),
+                "coran": False,
+            }
+        )
+
+    for m in ordinary:
         a, b = float(m["start"]) - 0.3, float(m["end"]) + 0.3
         picked = []
         for i, seg in enumerate(segments):
-            if taken[i]:
+            if taken[i] or recitation_covered[i]:
                 continue
             span = max(1e-6, float(seg["end"]) - float(seg["start"]))
             overlap = min(float(seg["end"]), b) - max(float(seg["start"]), a)
@@ -283,7 +305,7 @@ def units(segments: list[dict], matches: list[dict], translations: dict, transla
         for i in picked:
             taken[i] = True
         heard = str(m.get("heard") or "")
-        exact = recited_arabic(m) if (m.get("verse_text") and (heard or m.get("via") == "recitation")) else ""
+        exact = recited_arabic(m) if (m.get("verse_text") and heard) else ""
         if not exact:  # older verses.json without the Quranic text: the transcription is all we have
             exact = " ".join(str(segments[i].get("text") or "").strip() for i in picked).strip()
         out.append(
@@ -299,7 +321,7 @@ def units(segments: list[dict], matches: list[dict], translations: dict, transla
             }
         )
     for i, seg in enumerate(segments):
-        if taken[i]:
+        if taken[i] or recitation_covered[i]:
             continue
         text = str(seg.get("text") or "").strip()
         if not text or is_loop(text):
