@@ -920,6 +920,8 @@ const fr = {
     reconnectingAr: "جاري إعادة الاتصال…",
     touchForSound: "Touchez l'écran pour le son",
     touchForSoundAr: "المس الشاشة لتشغيل الصوت",
+    quranPanel: "Suivi de la récitation",
+    quranSurahAr: "سورة {{name}}",
     debug: {
       state: "état",
       transport: "transport",
@@ -927,6 +929,7 @@ const fr = {
       lastPoll: "dernier poll",
       never: "jamais",
       audio: "audio",
+      recitation: "récitation",
     },
   },
 };
@@ -1843,6 +1846,8 @@ const en: typeof fr = {
     reconnectingAr: "جاري إعادة الاتصال…",
     touchForSound: "Tap the screen for sound",
     touchForSoundAr: "المس الشاشة لتشغيل الصوت",
+    quranPanel: "Recitation follow-along",
+    quranSurahAr: "سورة {{name}}",
     debug: {
       state: "state",
       transport: "transport",
@@ -1850,6 +1855,7 @@ const en: typeof fr = {
       lastPoll: "last poll",
       never: "never",
       audio: "audio",
+      recitation: "recitation",
     },
   },
 };
