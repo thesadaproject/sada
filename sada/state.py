@@ -502,7 +502,8 @@ class Machine:
         self.last_reason = reason
         if new != State.PRAYER:
             self.paused_from = None
-        if new != State.CUSTOM:
+            self.cut = (None, None)
+        if new != State.CUSTOM and self.paused_from is None:
             self.custom_scene = None
         if old == State.JANAZA and self.paused_from is None:
             self.janaza_name = self.janaza_info = None
@@ -606,11 +607,14 @@ class Machine:
         """Move on to the next planned session (skipping those whose window is closed) -> waiting state.
 
         A session that did not happen (prayer displayed by hand before it) remains the next one."""
-        if not (self.rec and self.rec.status == "pending"):
-            self.idx += 1
-        while self.session and sig.now > self._window_end():
-            self._skip("fenêtre dépassée")
-            self.idx += 1
+        while self.session is not None:
+            if self.rec is not None and self.rec.status != "pending":
+                self.idx += 1
+            elif sig.now > self._window_end():
+                self._skip("fenêtre dépassée")
+                self.idx += 1
+            else:
+                break
         if self.session is None:
             return self._end_state()
         return State.INTERMISSION if self.stream_on else State.IDLE
@@ -703,8 +707,7 @@ class Machine:
         out = sorted(kept + added, key=lambda row: row[0])
         self.sessions = [s for s, _r in out]
         self.records = [r for _s, r in out] + self.records[n:]  # off-programme sessions stay last
-        new = {id(r) for _s, r in added}
-        self.idx = next(i for i, (_s, r) in enumerate(out) if id(r) in new)
+        self.idx = next(i for i, (_s, r) in enumerate(out) if r.status == "pending")
         for i, r in enumerate(self.records):
             r.index = i  # records[i] describes sessions[i]
         if self.state in (State.ENDED, State.STOPPED) and not self.override:
@@ -829,6 +832,7 @@ class Machine:
             self._go(State.IDLE if self.session is not None else State.STOPPED, sig, reason)
         else:
             self._after_end_screen(sig, reason)
+        self.observe()
         return _("live ended: {reason}", reason=reason)
 
     def tarawih_countdown(self) -> tuple[dt.datetime, SessionRec] | None:
@@ -876,10 +880,16 @@ class Machine:
         if self.paused_from is not None:
             self._go(self.paused_from, sig, "commande auto (fin de pause)")
         if self.state == State.JANAZA:  # end of the janaza: the remaining sessions resume automatically
-            after = State.INTERMISSION if self.session else self._end_state()
             if self.manual_live:
                 after = self._entry_state()  # a live by hand is not ended by "auto": it goes back to its own screen
+            else:
+                while self.rec is not None and self.rec.status != "pending":
+                    self.idx += 1
+                after = State.INTERMISSION if self.session else self._end_state()
             self._go(after, sig, "commande auto (fin de janaza)")
+        elif self.state in WAITING and not self.manual_live:
+            while self.rec is not None and self.rec.status != "pending":
+                self.idx += 1
         self.override = False
         self.held = False
         return _("automatic mode resumed")
@@ -1076,11 +1086,14 @@ class Machine:
     def _after_end_screen(self, sig: Signals, reason: str) -> None:
         """Leaves an end screen: the day is over (STOPPED), except after an off-programme session, which
         hands back to the plan: the sessions still to come stay planned (the stream just stops)."""
-        if self._adhoc_over and self.session is not None:
+        if self._adhoc_over:
             self._adhoc_over = False
-            self.override = False
-            self._go(State.IDLE, sig, reason + " (programme conservé)")
-            return
+            while self.rec is not None and self.rec.status != "pending":
+                self.idx += 1
+            if self.session is not None:
+                self.override = False
+                self._go(State.IDLE, sig, reason + " (programme conservé)")
+                return
         self._adhoc_over = False
         self._go(State.STOPPED, sig, reason)
 

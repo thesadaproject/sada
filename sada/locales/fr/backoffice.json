@@ -173,6 +173,7 @@
   "unknown transition: {mode}": "transition inconnue : {mode}",
   "unreadable path": "chemin illisible",
   "video extraction impossible ({recording}): ffmpeg or recording missing": "extraction vidéo impossible ({recording}) : ffmpeg ou enregistrement absent",
+  "video extraction impossible ({recording}): empty duration": "extraction vidéo impossible ({recording}) : durée nulle",
   "video extraction impossible ({recording}): {error}": "extraction vidéo impossible ({recording}) : {error}",
   "video import {run}: {size} MB received, queued": "import vidéo {run} : {size} Mo reçus, mis en file",
   "video published on the channel": "vidéo publiée sur la chaîne",

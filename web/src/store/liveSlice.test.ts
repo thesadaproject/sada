@@ -15,6 +15,24 @@ function loaded(live: Snapshot["live"], rev?: number): LiveState {
 const view = (s: LiveState) => selectView({ live: s });
 
 describe("live slice", () => {
+  it("a command answer older than the known rev changes nothing (tear: live-optimistic)", () => {
+    let s = loaded({ scene: "idle" }, 1);
+    s = liveReducer(s, commandStarted({ id: "scene:A", patch: { live: { scene: "A" } } }));
+    s = liveReducer(s, commandStarted({ id: "scene:B", patch: { live: { scene: "B" } } }));
+    s = liveReducer(s, commandSucceeded({ id: "scene:A", retour: { ok: true }, data: { live: { scene: "A" }, rev: 3 }, at: 2 }));
+    s = liveReducer(s, commandSucceeded({ id: "scene:B", retour: { ok: true }, data: { live: { scene: "B" }, rev: 2 }, at: 3 }));
+    expect(view(s)?.live.scene).toBe("A");
+  });
+
+  it("an answer carrying only a rev still fences older answers", () => {
+    let s = loaded({ scene: "idle", mic_muted: false }, 1);
+    s = liveReducer(s, commandStarted({ id: "mute", patch: { live: { mic_muted: true } } }));
+    s = liveReducer(s, commandSucceeded({ id: "mute", retour: { ok: true }, data: { rev: 3 }, at: 2 }));
+    expect(s.rev).toBe(3);
+    s = liveReducer(s, commandSucceeded({ id: "scene:A", retour: { ok: true }, data: { live: { scene: "A", mic_muted: false }, rev: 2 }, at: 3 }));
+    expect(view(s)?.live.mic_muted).toBe(true);
+  });
+
   it("merges an overlay patch kind by kind, then falls back on failure", () => {
     const overlays = { qr: { visible: true, url: "https://a.example", label: "Don", corner: "tr" as const }, banner: { visible: false, title: "", subtitle: "" } };
     let s = loaded({ overlays });

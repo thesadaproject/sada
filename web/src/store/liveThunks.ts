@@ -36,7 +36,11 @@ export const fetchRegie = (): AppThunk<Promise<void>> => async (dispatch, getSta
   try {
     const d = await api.regie();
     if (getState().live.epoch !== epoch) return;
+    const first = getState().live.server === null;
+    const stale = seq < getState().live.seq;
     dispatch(snapshotReceived({ data: fromRegie(d), seq, at: Date.now() }));
+    // The first read is shown even if a command overtook it (there is nothing else to show): read again.
+    if (first && stale) void dispatch(fetchRegie());
   } catch {
     if (getState().live.epoch === epoch) dispatch(snapshotFailed());
   }
@@ -59,6 +63,8 @@ export const fetchDashboard = (): AppThunk<Promise<any>> => async (dispatch, get
 function stateOf(r: any): Data | null {
   if (!r || typeof r !== "object") return null;
   if (r.live && typeof r.live === "object") return { live: r.live, ...(r.rev !== undefined ? { rev: r.rev } : {}) };
+  // The /live/regie/* routes answer the `rev` without the live block: it still fences older answers.
+  if (typeof r.rev === "number") return { rev: r.rev };
   return null;
 }
 
@@ -88,7 +94,12 @@ const run = (id: string, patch: Patch, send: () => Promise<any>, ok: (r: any) =>
   try {
     const r = await send();
     if (getState().live.epoch !== epoch) return true;
-    dispatch(commandSucceeded({ id, retour: { ok: true, ...ok(r) }, data: stateOf(r), at: Date.now() }));
+    const data = stateOf(r);
+    const known = getState().live.rev;
+    const rev = typeof data?.rev === "number" ? data.rev : null;
+    dispatch(commandSucceeded({ id, retour: { ok: true, ...ok(r) }, data, at: Date.now() }));
+    // A newer state was already received without this command's effect: read the server again.
+    if (rev != null && known != null && rev < known) void dispatch(fetchRegie());
     return true;
   } catch (e) {
     if (getState().live.epoch !== epoch) return false;

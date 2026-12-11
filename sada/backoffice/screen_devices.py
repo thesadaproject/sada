@@ -77,6 +77,17 @@ def authenticate(
         conn.execute(update(ScreenDevice).where(ScreenDevice.id == scr["id"]).values(**values))
         orm.done(conn)
         scr.update(values)
+    elif scr["last_seen_at"] is None:
+        # Mark the screen as having spoken on its first authenticated call of any kind
+        # so `studio_devices.poll` can no longer reissue/overwrite its secret.
+        seen = time.time()
+        conn.execute(
+            update(ScreenDevice)
+            .where(ScreenDevice.id == scr["id"], ScreenDevice.last_seen_at.is_(None))
+            .values(last_seen_at=seen)
+        )
+        orm.done(conn)
+        scr["last_seen_at"] = seen
     return scr, mosque
 
 
@@ -238,22 +249,37 @@ def sessions(scr: dict) -> list[str]:
     return [s for s, _at in _items(scr)]
 
 
-def _save_sessions(conn, scr: dict, items: list[list]) -> None:
+def _save_sessions(conn, scr: dict, items: list[list]) -> bool:
     text = json.dumps(items[-MAX_SESSIONS:])
-    conn.execute(update(ScreenDevice).where(ScreenDevice.id == scr["id"]).values(whep_sessions=text))
+    updated = conn.execute(
+        update(ScreenDevice)
+        .where(ScreenDevice.id == scr["id"], ScreenDevice.revoked_at.is_(None))
+        .values(whep_sessions=text)
+    ).rowcount
     orm.done(conn)
-    scr["whep_sessions"] = text
+    if updated:
+        scr["whep_sessions"] = text
+    return updated == 1
 
 
-def add_session(conn, scr: dict, session: str, now: float | None = None) -> None:
+def add_session(conn, scr: dict, session: str, now: float | None = None) -> bool:
+    """Records an open WHEP session. Returns False if the screen was revoked meanwhile."""
     now = time.time() if now is None else now
-    items = [i for i in _items(scr) if i[0] != session] + [[session, now]]
-    _save_sessions(conn, scr, items)
+    fresh = orm.first(conn, ScreenDevice, id=scr["id"])
+    if fresh is None or fresh["revoked_at"]:
+        return False
+    items = [i for i in _items(fresh) if i[0] != session] + [[session, now]]
+    if not _save_sessions(conn, scr, items):
+        return False
     watched(conn, scr, now, force=True)
+    return True
 
 
 def drop_session(conn, scr: dict, session: str) -> None:
-    items = _items(scr)
+    fresh = orm.first(conn, ScreenDevice, id=scr["id"])
+    if fresh is None or fresh["revoked_at"]:
+        return
+    items = _items(fresh)
     if any(i[0] == session for i in items):
         _save_sessions(conn, scr, [i for i in items if i[0] != session])
 
@@ -265,7 +291,10 @@ def forget_sessions(conn, scr: dict, now: float | None = None) -> None:
     """The programme is off: the relay closed every reader, nothing left to close. A session opened a few seconds
     ago is kept (the relay's state is read through a short cache: the live may have started meanwhile)."""
     now = time.time() if now is None else now
-    items = _items(scr)
+    fresh = orm.first(conn, ScreenDevice, id=scr["id"])
+    if fresh is None or fresh["revoked_at"]:
+        return
+    items = _items(fresh)
     kept = [i for i in items if now - i[1] < _FRESH_SESSION_S]
     if len(kept) != len(items):
         _save_sessions(conn, scr, kept)

@@ -173,6 +173,7 @@
   "unknown transition: {mode}": "انتقال غير معروف: {mode}",
   "unreadable path": "مسار غير مقروء",
   "video extraction impossible ({recording}): ffmpeg or recording missing": "استخراج الفيديو غير ممكن ({recording}): ffmpeg أو التسجيل مفقود",
+  "video extraction impossible ({recording}): empty duration": "استخراج الفيديو غير ممكن ({recording}): المدة فارغة",
   "video extraction impossible ({recording}): {error}": "استخراج الفيديو غير ممكن ({recording}): {error}",
   "video import {run}: {size} MB received, queued": "استيراد فيديو {run}: تم استلام {size} ميغابايت وإضافتها إلى قائمة الانتظار",
   "video published on the channel": "نُشر الفيديو على القناة",

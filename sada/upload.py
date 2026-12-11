@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
 import threading
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -70,30 +71,64 @@ class Index:
 
     def __init__(self, fichier: Path | None = None):
         self.fichier = Path(fichier or (paths.DATA / "uploads.json"))
+        self._lock = threading.Lock()
+        self._en_cours: set[str] = set()
         self.donnees: dict[str, dict] = {}
         try:
-            self.donnees = json.loads(self.fichier.read_text("utf-8"))
+            loaded = json.loads(self.fichier.read_text("utf-8"))
+            self.donnees = loaded if isinstance(loaded, dict) else {}
         except (OSError, ValueError):
             self.donnees = {}
 
+    def _deja_unlocked(self, p: Path) -> bool:
+        f = self.donnees.get(str(p)) or {}
+        if not f:
+            return False
+        try:
+            st = p.stat()
+        except OSError:
+            return False
+        return f.get("taille") == st.st_size and f.get("mtime") == int(st.st_mtime)
+
     def deja(self, chemin: str | Path) -> bool:
-        f = self.donnees.get(str(chemin)) or {}
+        with self._lock:
+            return self._deja_unlocked(Path(chemin))
+
+    def reserver(self, chemin: str | Path) -> str:
+        """Réserve un fichier pour envoi : 'ok', 'deja' ou 'en_cours'."""
         p = Path(chemin)
-        return bool(f) and f.get("taille") == p.stat().st_size and f.get("mtime") == int(p.stat().st_mtime)
+        key = str(p)
+        with self._lock:
+            if self._deja_unlocked(p):
+                return "deja"
+            if key in self._en_cours:
+                return "en_cours"
+            self._en_cours.add(key)
+            return "ok"
+
+    def liberer(self, chemin: str | Path) -> None:
+        with self._lock:
+            self._en_cours.discard(str(Path(chemin)))
 
     def noter(self, chemin: str | Path, cle: str, etag: str = "") -> None:
         p = Path(chemin)
-        self.donnees[str(p)] = {
-            "taille": p.stat().st_size,
-            "mtime": int(p.stat().st_mtime),
-            "cle": cle,
-            "etag": etag,
-            "quand": datetime.datetime.now().isoformat(timespec="seconds"),
-        }
-        self.fichier.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.fichier.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.donnees, ensure_ascii=False, indent=1), "utf-8")
-        tmp.replace(self.fichier)
+        st = p.stat()
+        with self._lock:
+            self.donnees[str(p)] = {
+                "taille": st.st_size,
+                "mtime": int(st.st_mtime),
+                "cle": cle,
+                "etag": etag,
+                "quand": datetime.datetime.now().isoformat(timespec="seconds"),
+            }
+            self.fichier.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.fichier.with_name(f".{self.fichier.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            try:
+                tmp.write_text(json.dumps(self.donnees, ensure_ascii=False, indent=1), "utf-8")
+                tmp.replace(self.fichier)
+            except BaseException:
+                tmp.unlink(missing_ok=True)
+                raise
 
 
 def _envoyer(
@@ -105,27 +140,31 @@ def _envoyer(
         if not p.is_file() or p.stat().st_size == 0:
             log(_("Upload: {name} missing or empty, ignored", name=p.name))
             continue
-        if index.deja(p):
+        etat = index.reserver(p)
+        if etat != "ok":
             log(_("Upload: {name} already sent", name=p.name))
             continue
-        cle = key_for(target.get("prefix", ""), p)
-        mb = p.stat().st_size / 1e6
-        log(
-            _(
-                "Upload: sending {name} ({mb:.0f} MB) to {bucket}/{key}",
-                name=p.name,
-                mb=mb,
-                bucket=target["bucket"],
-                key=cle,
-            )
-        )
         try:
-            client.upload_file(str(p), target["bucket"], cle, ExtraArgs={"ContentType": content_type(p)})
-            index.noter(p, cle)
-            envoyes.append(cle)
-            log(_("Upload: {name} sent ({bucket}/{key})", name=p.name, bucket=target["bucket"], key=cle))
-        except Exception as e:  # noqa: BLE001 — une rediffusion ne fait pas tomber le moteur
-            log(_("Upload: failed for {name} — {reason}", name=p.name, reason=human(e)))
+            cle = key_for(target.get("prefix", ""), p)
+            mb = p.stat().st_size / 1e6
+            log(
+                _(
+                    "Upload: sending {name} ({mb:.0f} MB) to {bucket}/{key}",
+                    name=p.name,
+                    mb=mb,
+                    bucket=target["bucket"],
+                    key=cle,
+                )
+            )
+            try:
+                client.upload_file(str(p), target["bucket"], cle, ExtraArgs={"ContentType": content_type(p)})
+                index.noter(p, cle)
+                envoyes.append(cle)
+                log(_("Upload: {name} sent ({bucket}/{key})", name=p.name, bucket=target["bucket"], key=cle))
+            except Exception as e:  # noqa: BLE001 — une rediffusion ne fait pas tomber le moteur
+                log(_("Upload: failed for {name} — {reason}", name=p.name, reason=human(e)))
+        finally:
+            index.liberer(p)
     return envoyes
 
 
@@ -137,6 +176,8 @@ class Uploader:
         self.index = index or Index()
         self.log = log
         self.fil: threading.Thread | None = None
+        self._fils: list[threading.Thread] = []
+        self._lock = threading.Lock()
         self.resultat: list[str] = []
 
     @property
@@ -149,20 +190,28 @@ class Uploader:
         liste = [str(c) for c in chemins]
         if not liste:
             return None
-        self.fil = threading.Thread(target=self._tourner, args=(liste,), name="upload-rediffusions", daemon=True)
-        self.fil.start()
-        return self.fil
+        t = threading.Thread(target=self._tourner, args=(liste,), name="upload-rediffusions", daemon=True)
+        with self._lock:
+            self._fils = [f for f in self._fils if f.is_alive()]
+            self._fils.append(t)
+            self.fil = t
+        t.start()
+        return t
 
     def _tourner(self, liste: list[str]) -> None:
         target = self.target or {}
         try:
-            self.resultat += _envoyer(client(target), target, self.index, liste, self.log)
+            envoyes = _envoyer(client(target), target, self.index, liste, self.log)
+            with self._lock:
+                self.resultat += envoyes
         except Exception as e:  # noqa: BLE001
             self.log(_("Upload: cannot send — {reason}", reason=human(e)))
 
     def attendre(self, delai: float = 60.0) -> None:
-        if self.fil:
-            self.fil.join(delai)
+        with self._lock:
+            fils = list(self._fils)
+        for t in fils:
+            t.join(delai)
 
 
 def from_backoffice(
