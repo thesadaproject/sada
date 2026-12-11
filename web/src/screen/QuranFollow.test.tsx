@@ -91,3 +91,26 @@ describe("useHeld", () => {
     expect(result.current).toBe(false);
   });
 });
+
+describe("QuranFollow: sajdat at-tilawa", () => {
+  it("marks a sajda ayah and announces the prostration, louder on its last word", async () => {
+    const last = najm.ayahs[61].length;
+    const { rerender } = render(<QuranFollow position={{ surah: 53, ayah: 62, word: 1 }} loadSurah={load} />);
+    await flush();
+    const badge = screen.getByTestId("quran-sajda");
+    expect(badge.textContent).toContain("Prosternation à la fin du verset");
+    expect(badge.dataset.now).toBe("false");
+    expect(screen.getByTestId("quran-current").textContent).toContain("۩");
+
+    rerender(<QuranFollow position={{ surah: 53, ayah: 62, word: last }} loadSurah={load} />);
+    expect(screen.getByTestId("quran-sajda").dataset.now).toBe("true");
+  });
+
+  it("shows the sign on the neighbouring sajda ayah, and no badge on an ordinary one", async () => {
+    render(<QuranFollow position={{ surah: 53, ayah: 61, word: 1 }} loadSurah={load} />);
+    await flush();
+    expect(screen.queryByTestId("quran-sajda")).toBeNull();
+    expect(screen.getByTestId("quran-current").textContent).not.toContain("۩");
+    expect(screen.getByTestId("quran-next").textContent).toContain("۩");
+  });
+});

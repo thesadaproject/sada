@@ -43,6 +43,19 @@ export function displayWord(word: string): string {
     .replaceAll("ٍۢ", "ࣲ");
 }
 
+/** Ayahs of prostration (sajdat at-tilawa), marked ۩ in the Madinah mushaf. The schools count 14 or 15 of them
+ *  (22:77 and 38:24 differ): the 15 of the mushaf are marked, the imam's school decides whether he prostrates. */
+export const SAJDA_AYAHS: ReadonlySet<string> = new Set([
+  "7:206", "13:15", "16:50", "17:109", "19:58", "22:18", "22:77", "25:60",
+  "27:26", "32:15", "38:24", "41:38", "53:62", "84:21", "96:19",
+]);
+
+export const SAJDA_SIGN = "۩";
+
+export function isSajda(surah: number, ayah: number): boolean {
+  return SAJDA_AYAHS.has(`${surah}:${ayah}`);
+}
+
 /** U+06DD followed by Arabic-Indic digits: Amiri Quran encloses the number in the ayah ornament. */
 export function ayahMarker(ayah: number): string {
   return "۝" + String(ayah).replace(/\d/g, (d) => String.fromCharCode(0x660 + Number(d)));

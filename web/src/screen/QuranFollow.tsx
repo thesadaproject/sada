@@ -4,11 +4,13 @@ import "@fontsource/amiri-quran/arabic-400.css";
 import type { RecitationPosition } from "./api";
 import {
   BASMALA,
+  SAJDA_SIGN,
   ayahMarker,
   createSurahLoader,
   displayWord,
   firstVisibleLine,
   fitFontSize,
+  isSajda,
   resolveView,
   type LoadSurah,
   type RecitationView,
@@ -37,12 +39,13 @@ const WORD =
 const NEIGHBOR =
   "relative -top-[0.3em] m-0 text-center text-balance font-quran text-[4.6cqh] leading-[2.1] [word-spacing:0.1em]";
 
-function Neighbor({ ayah, words, className }: { ayah: number; words: string[]; className: string }) {
+function Neighbor({ ayah, words, sajda, className }: { ayah: number; words: string[]; sajda: boolean; className: string }) {
   return (
     <p className={`${NEIGHBOR} ${className}`}>
       {words.map(displayWord).join(" ")}
       {" "}
       {ayahMarker(ayah)}
+      {sajda && ` ${SAJDA_SIGN}`}
     </p>
   );
 }
@@ -112,6 +115,10 @@ export default function QuranFollow({
 
   const ayahKey = view ? `${view.surah}:${view.ayah}` : "";
   const activeIndex = view?.activeIndex ?? 0;
+  // The congregation prostrates with the imam at the end of a sajda ayah: the screen says so ahead, and louder on
+  // its last word, for those who cannot follow the Arabic or hear the takbir well.
+  const sajda = view !== null && isSajda(view.surah, view.ayah);
+  const sajdaNow = sajda && view !== null && activeIndex === view.words.length - 1;
 
   // Size the ayah to its room (once per ayah), then bring the line of the recited word into view.
   useLayoutEffect(() => {
@@ -182,7 +189,7 @@ export default function QuranFollow({
 
       {/* Fixed-height slots: a change of ayah never moves the current one's room. */}
       <div dir="rtl" lang="ar" data-testid="quran-prev" className="my-[1.5cqh] flex h-[9.66cqh] shrink-0 flex-col justify-end overflow-hidden">
-        {view?.prev && <Neighbor {...view.prev} className="text-night-ink/45" />}
+        {view?.prev && <Neighbor {...view.prev} sajda={isSajda(view.surah, view.prev.ayah)} className="text-night-ink/45" />}
         {view?.basmala && <p className={`${NEIGHBOR} text-leaf/70`}>{BASMALA.join(" ")}</p>}
       </div>
 
@@ -201,6 +208,7 @@ export default function QuranFollow({
                 // The ayah number never wraps alone onto a line of its own.
                 <span key={index} className="whitespace-nowrap">
                   {word(token, index)} <span className="text-leaf">{ayahMarker(view.ayah)}</span>
+                  {sajda && <span className="text-leaf"> {SAJDA_SIGN}</span>}
                 </span>
               ) : (
                 <span key={index}>{word(token, index)} </span>
@@ -211,8 +219,32 @@ export default function QuranFollow({
       </div>
 
       <div dir="rtl" lang="ar" data-testid="quran-next" className="my-[1.5cqh] h-[9.66cqh] shrink-0 overflow-hidden">
-        {view?.next && <Neighbor {...view.next} className="text-night-ink/35" />}
-        {view && !view.next && <p className="m-0 text-center text-[3cqh] leading-[9.66cqh] text-leaf/40">✦ ✦ ✦</p>}
+        {sajda ? (
+          // What comes after this ayah is the prostration, not the next ayah: said in its place.
+          <div className="flex h-full items-center justify-center">
+            <p
+              data-testid="quran-sajda"
+              data-now={sajdaNow}
+              className={`m-0 flex items-center gap-[1.6cqh] rounded-full border border-leaf/60 px-[3cqh] py-[0.8cqh] text-[3.2cqh] leading-[5cqh] font-semibold whitespace-nowrap transition-colors duration-300 ${
+                sajdaNow ? "bg-leaf text-night" : "text-leaf"
+              }`}
+            >
+              <span aria-hidden className="font-quran text-[4cqh]">
+                {SAJDA_SIGN}
+              </span>
+              <span lang="ar" className="font-quran text-[3.6cqh]">
+                {t("screen.quranSajdaAr")}
+              </span>
+              <span aria-hidden>·</span>
+              <span dir="ltr">{t("screen.quranSajda")}</span>
+            </p>
+          </div>
+        ) : (
+          <>
+            {view?.next && <Neighbor {...view.next} sajda={isSajda(view.surah, view.next.ayah)} className="text-night-ink/35" />}
+            {view && !view.next && <p className="m-0 text-center text-[3cqh] leading-[9.66cqh] text-leaf/40">✦ ✦ ✦</p>}
+          </>
+        )}
       </div>
     </section>
   );

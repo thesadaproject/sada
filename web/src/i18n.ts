@@ -928,6 +928,8 @@ const fr = {
     touchForSoundAr: "المس الشاشة لتشغيل الصوت",
     quranPanel: "Suivi de la récitation",
     quranSurahAr: "سورة {{name}}",
+    quranSajda: "Prosternation à la fin du verset",
+    quranSajdaAr: "سجدة تلاوة",
     debug: {
       state: "état",
       transport: "transport",
@@ -1860,6 +1862,8 @@ const en: typeof fr = {
     touchForSoundAr: "المس الشاشة لتشغيل الصوت",
     quranPanel: "Recitation follow-along",
     quranSurahAr: "سورة {{name}}",
+    quranSajda: "Prostration at the end of the verse",
+    quranSajdaAr: "سجدة تلاوة",
     debug: {
       state: "state",
       transport: "transport",

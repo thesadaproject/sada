@@ -136,6 +136,7 @@ readable from the back of the room and scrolls with the recitation.
 | Position received | text 68 % right, picture 32 % left |
 | `position: null` (ruku, sujud, du'a, khutba) | the text fades, **the layout is held 90 s** so the picture does not change size at every pause, then it takes the full screen back |
 | Live ended or setting turned off | full picture or idle screen at once, nothing is held for the next live |
+| Ayah of prostration (one of the 15 marked ۩ in the Madinah mushaf) | ۩ after the ayah number; in place of the next ayah, “Prostration at the end of the verse” (سجدة تلاوة), filled in gold on the last word so the hall prostrates with the imam |
 
 * Only the width of the video's box changes: the `<video>` element is never remounted, which would reconnect
   WebRTC. Works the same in the Android TV shell (`?host=android[&overlay=1]`); the panel takes no focus and

@@ -4,11 +4,14 @@ import baqara from "../../public/quran/2.json";
 import najm from "../../public/quran/53.json";
 import {
   BASMALA,
+  SAJDA_AYAHS,
+  type SurahData,
   ayahMarker,
   createSurahLoader,
   displayWord,
   firstVisibleLine,
   fitFontSize,
+  isSajda,
   isValidPosition,
   resolveView,
 } from "./quran";
@@ -137,5 +140,18 @@ describe("createSurahLoader", () => {
     await expect(load(1)).rejects.toThrow("HTTP 500");
     await expect(load(1)).rejects.toThrow("bad surah file");
     await expect(load(1)).resolves.toBe(fatiha);
+  });
+});
+
+describe("sajda ayahs", () => {
+  it("lists the 15 prostrations of the Madinah mushaf, each the last word of a real ayah", async () => {
+    expect(SAJDA_AYAHS.size).toBe(15);
+    expect(isSajda(53, 62) && isSajda(96, 19) && isSajda(22, 77)).toBe(true);
+    expect(isSajda(53, 61) || isSajda(1, 7)).toBe(false);
+    for (const ref of SAJDA_AYAHS) {
+      const [surah, ayah] = ref.split(":").map(Number);
+      const data = (await import(`../../public/quran/${surah}.json`)).default as SurahData;
+      expect(data.ayahs[ayah - 1]?.length, ref).toBeGreaterThan(0);
+    }
   });
 });
