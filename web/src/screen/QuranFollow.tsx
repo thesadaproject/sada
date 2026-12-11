@@ -229,10 +229,10 @@ export default function QuranFollow({
                 sajdaNow ? "bg-leaf text-night" : "text-leaf"
               }`}
             >
-              <span aria-hidden className="font-quran text-[4cqh]">
+              <span aria-hidden className="relative -top-[0.3em] font-quran text-[4cqh] leading-none">
                 {SAJDA_SIGN}
               </span>
-              <span lang="ar" className="font-quran text-[3.6cqh]">
+              <span lang="ar" className="relative -top-[0.3em] font-quran text-[3.6cqh] leading-none">
                 {t("screen.quranSajdaAr")}
               </span>
               <span aria-hidden>·</span>
