@@ -46,8 +46,9 @@ CUSTOM_SCENES = (*SCENES, "custom:attente")
 NEW_STATUS_KEYS = ("overlays", "transition", "mic_muted")  # added to Machine.status() after the old golden
 # added after both goldens: `rev` is a revision drawn from the wall clock, `playing_event` a derived view
 LATER_STATUS_KEYS = ("rev", "playing_event", "manual_live")
-# keys of each session record added after both goldens (the range of recordings a session spans)
-LATER_SESSION_KEYS = ("end_recording", "end_file_pos", "night_date")
+# keys of each session record added after both goldens (the range of recordings a session spans, the verse
+# subtitle drawn on air)
+LATER_SESSION_KEYS = ("end_recording", "end_file_pos", "night_date", "verse_marks")
 # overlay kinds added after the custom golden
 LATER_OVERLAY_KINDS = ("verse",)
 PLANS = {

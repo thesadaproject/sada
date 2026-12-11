@@ -508,6 +508,17 @@ def subtitle(seg: dict, vms: list[dict], tr: dict) -> dict:
     return {"kind": "translation", "fr": e["fr"] if e else None}
 
 
+def mark_on_air(matches: list[dict], spans: list[tuple[float, float | None]]) -> list[dict]:
+    """Mark `on_air` the verses recited while Sada Studio drew the verse subtitle on air (spans in session time, end
+    None: to the end): the stream already shows them, a card burnt into the clip would show them twice."""
+    out = []
+    for m in matches:
+        a, b = float(m["start"]), float(m["end"])
+        on = any(a < (float("inf") if e is None else e) and b > s for s, e in spans)
+        out.append({**m, "on_air": True} if on else {k: v for k, v in m.items() if k != "on_air"})
+    return out
+
+
 def build_ass(
     segments: list[dict],
     matches: list[dict],
@@ -529,7 +540,9 @@ def build_ass(
     `brand`: mosque colours ({green, gold}, hex); `logo`: the header leaves room for a logo."""
     tr = tr or {}
     gold, panel = brand_colours(brand)
+    # a verse the stream already subtitled on air keeps its place (no translation page over it) but gets no card
     all_vms = shown(matches, ambiguous=True)
+    on_air = {(m["ref"], m["start"]) for m in all_vms if m.get("on_air")}
     recitation_vms = [m for m in all_vms if m.get("via") == "recitation"]
     vms = [m for m in all_vms if m.get("via") != "recitation"]
     dur = t1 - t0
@@ -543,7 +556,7 @@ def build_ass(
         if float(m["end"]) <= t0 or float(m["start"]) >= t1:
             continue
         key = (m["ref"], m["start"])
-        if key in seen:
+        if key in seen or key in on_air:
             continue
         seen.add(key)
         ca = max(0.0, float(m["start"]) - t0)
@@ -559,7 +572,7 @@ def build_ass(
         if sub["kind"] == "verse":
             m, fr = sub["verse"], sub["fr"]
             key = (m["ref"], m["start"])
-            if key not in seen:
+            if key not in seen and key not in on_air:
                 seen.add(key)
                 ca = max(0.0, m["start"] - t0 - 0.2)
                 after = [x for x in segs if x["start"] > m["end"] - 0.1]

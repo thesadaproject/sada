@@ -17,6 +17,7 @@ from pathlib import Path
 from .. import paths, runs
 from ..i18n import _
 from ..session_media import session_media
+from ..session_media import verse_on_air as on_air_spans
 from ..text import duration as fmt_t
 from . import clips as clipmod
 from . import llm, recitation
@@ -88,11 +89,14 @@ def process(
     logo: str | None = None,
     brand: dict | None = None,
     kind: str = "khutba",
+    verse_on_air: list[tuple[float, float | None]] | None = None,
 ):
     """src = recording for the audio/transcription; clip_video = clean video (without overlay) for the clips.
 
     clip_video is either aligned with src (same ffmpeg process: same positions), or another video of the same
     khutba (align=True): the offset is then recovered by audio cross-correlation.
+    verse_on_air: spans (session time) where Sada Studio drew the verse subtitle on air; the verses recited there
+    are marked `on_air` and get no card in the clips, which already carry the subtitle.
     """
     o = SessionOutput(outdir)
     o.dir.mkdir(parents=True, exist_ok=True)
@@ -145,6 +149,7 @@ def process(
                     total=len(ms),
                 )
             )
+    ms = clipmod.mark_on_air(ms, verse_on_air or [])
     o.write(o.verses, ms)
     log(
         _(
@@ -386,6 +391,7 @@ def _main(argv=None):
             f"{runs.session_dir(s['index'])}_{s['planned'].replace(':', 'h')}",
             outdir,
             clip_video=forced or _clip_video(clean),
+            verse_on_air=on_air_spans(s, media),
             **sopts,
         )
         log(

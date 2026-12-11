@@ -291,11 +291,7 @@ def reciter_chapters(s: dict, media: session_media.Media | None = None) -> dict:
     for m in s.get("reciter_marks") or []:
         if not m.get("name"):
             continue
-        at = m.get("at")
-        if at is None and media is not None and start is not None and m.get("recording") is not None:
-            first = s.get("recording") or 0
-            placed = media.position(int(m["recording"]) - first, float(m.get("pos") or 0.0))
-            at = round(max(placed - start, 0.0), 1) if placed is not None else None
+        at = session_media.place_mark(s, m, media)
         if at is not None:
             marks.append({"at": at, "name": m["name"]})
     segments = []
