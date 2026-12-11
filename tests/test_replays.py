@@ -812,7 +812,12 @@ def test_no_catch_up_for_an_entry_or_a_mosque_added_after_the_deployment(env, tm
     stamp = replays.stamp(theirs)
     events_store.write(env["conn"], other, [dict(SATURDAY_DARS, uid="new", created=stamp)])
     replays.sweep(env["conn"], theirs, dt.datetime.fromisoformat(stamp) + dt.timedelta(days=1), full=True)
-    assert replays.pending(env["conn"], theirs) == []  # not even the Saturdays of the weeks before
+    # not even the Saturdays of the weeks before (the Saturday right after the stamp may be due: on a Friday it is)
+    pending = replays.pending(env["conn"], theirs)
+    assert all(
+        dt.datetime.fromisoformat(f"{p['day']}T{p['time']}") >= dt.datetime.fromisoformat(stamp) for p in pending
+    )
+    assert len(pending) <= 1
 
 
 def test_an_entry_taken_over_from_the_former_programme_file_is_stamped_now(env, tmp_path):
