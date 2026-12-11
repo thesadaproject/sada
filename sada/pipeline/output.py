@@ -50,7 +50,7 @@ class SessionOutput:
 
 def clip_entry(w: dict, idx: int, file: Path, video: str, offset: float, crop: dict | None) -> dict:
     """Manifest entry for clip #idx of window w; offset = start of the session inside `video`."""
-    return {
+    entry = {
         "idx": idx,
         "kind": w.get("kind", ""),
         "why": w.get("why", ""),
@@ -61,6 +61,9 @@ def clip_entry(w: dict, idx: int, file: Path, video: str, offset: float, crop: d
         "source_offset": round(offset, 2),
         "crop": crop or None,
     }
+    if w.get("title"):
+        entry["title"] = str(w["title"])
+    return entry
 
 
 def _current(c: dict, n: int) -> dict:
@@ -73,6 +76,7 @@ def _current(c: dict, n: int) -> dict:
         c["source_offset"] = old - c["start"] if old is not None else None
     c.setdefault("kind", "")
     c.setdefault("why", "")
+    c.setdefault("title", "")
     c.setdefault("video_source", None)
     c.setdefault("crop", None)
     return c

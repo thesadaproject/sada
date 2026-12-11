@@ -2,8 +2,8 @@
 
 Idempotent: a khutba is identified by (mosque, run, session) and a clip by (khutba, number); re-running
 the import overwrites neither validation decisions nor corrections. Janaza sessions (excluded from the pipeline)
-are never imported. Tarawih nights are imported apart (`import_tarawih`): a replay for the imams, with
-neither transcription, clips nor translation.
+are never imported. Tarawih replays are registered separately (`import_tarawih`) and enriched with their
+recitation, notes, and clips when the post-live pipeline finishes.
 """
 
 from __future__ import annotations
@@ -172,9 +172,19 @@ def import_run(conn, mosque: dict, run_id: str, extract_video: bool = True, log=
                 session=runs.session_number(idx),
             )
         else:
+            derived = {}
             if k["verses_count"] != n_verses:  # derived field: refreshed (no human data touched)
-                conn.execute(update(Khutba).where(Khutba.id == k["id"]).values(verses_count=n_verses))
+                derived["verses_count"] = n_verses
+            if k["output_dir"] != str(sdir):  # tarawih replays are first registered before pipeline output exists
+                derived["output_dir"] = str(sdir)
+            if (s.get("kind") or "khutba") == "tarawih" and not k["theme"]:
+                summary = _theme(o.notes)
+                if summary:
+                    derived["theme"] = summary
+            if derived:
+                conn.execute(update(Khutba).where(Khutba.id == k["id"]).values(**derived))
                 orm.done(conn)
+                k = orm.first(conn, Khutba, id=k["id"])
             # La nature (khutba / dars / conférence) vient de sessions.json : une séance importée avant
             # que l'orchestrateur la renseigne, ou avant la colonne, resterait sinon « khutba » et
             # apparaîtrait dans la mauvaise liste. Le libellé n'est recalculé que s'il était automatique.
@@ -209,6 +219,7 @@ def import_run(conn, mosque: dict, run_id: str, extract_video: bool = True, log=
                 idx=ci,
                 kind=c["kind"],
                 why=c["why"],
+                title=c.get("title") or "",
                 start=c["start"],
                 end=c["end"],
                 file_path=str(o.clips / c["file"]),
@@ -280,11 +291,7 @@ def reciter_chapters(s: dict, media: session_media.Media | None = None) -> dict:
     for m in s.get("reciter_marks") or []:
         if not m.get("name"):
             continue
-        at = m.get("at")
-        if at is None and media is not None and start is not None and m.get("recording") is not None:
-            first = s.get("recording") or 0
-            placed = media.position(int(m["recording"]) - first, float(m.get("pos") or 0.0))
-            at = round(max(placed - start, 0.0), 1) if placed is not None else None
+        at = session_media.place_mark(s, m, media)
         if at is not None:
             marks.append({"at": at, "name": m["name"]})
     segments = []
@@ -296,8 +303,9 @@ def reciter_chapters(s: dict, media: session_media.Media | None = None) -> dict:
 
 def import_tarawih(conn, mosque: dict, run_id: str, extract_video: bool = True, slate=None, log=print) -> int:
     """Each finished tarawih night of a run becomes its own entry (kind `tarawih`, night number,
-    reciters, chapters), playable but never transcribed, clipped nor translated. An audio-only
-    night is replayed over the fixed slate (`slate`: PNG bytes or a function returning them).
+    reciters, chapters), playable over its slate. Its transcript, recitation, and clips are attached when
+    the post-live pipeline has produced them. An audio-only night is replayed over the fixed slate
+    (`slate`: PNG bytes or a function returning them).
     Returns the number of new entries."""
     dirs = db.mosque_dirs(mosque)
     sj = dirs["state"] / run_id / runs.SESSIONS

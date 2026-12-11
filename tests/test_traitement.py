@@ -47,6 +47,29 @@ def test_selection(tmp_path):
     assert [(rd.name, i) for rd, i in traitement.a_traiter(m)] == [(rid, 0)]
 
 
+def test_le_backoffice_lit_un_run_dans_le_sous_dossier_state_du_slug(tmp_path):
+    rid = _now_id()
+    state = tmp_path / "data" / "state" / "dev"
+    rd = state / rid
+    rd.mkdir(parents=True)
+    runs.write(
+        rd,
+        {
+            "run_id": rid,
+            "recordings": ["live.mkv"],
+            "sessions": [{"index": 0, "status": "done", "kind": "tarawih"}],
+        },
+    )
+    mosque = {
+        "id": 1,
+        "slug": "dev",
+        "state_dir": str(state),
+        "output_dir": str(tmp_path / "data" / "output"),
+    }
+
+    assert traitement.a_traiter(mosque) == [(rd, 0)]
+
+
 def test_succes_echec_relance(tmp_path, monkeypatch):
     m = _mosque(tmp_path)
     rid = _now_id()

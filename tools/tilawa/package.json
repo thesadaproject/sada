@@ -1,0 +1,11 @@
+{
+  "name": "sada-tilawa-scanner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Offline Qur'an recitation scanner for Sadā's post-live pipeline",
+  "dependencies": {
+    "@tilawa/core": "2.4.0",
+    "onnxruntime-node": "1.31.1"
+  }
+}

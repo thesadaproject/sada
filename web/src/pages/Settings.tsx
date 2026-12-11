@@ -69,6 +69,8 @@ function depuisServeur(d: any): Record<string, string> {
   f.q_height = String(d.quality?.height ?? 720);
   f.q_kbps = d.quality?.video_kbps ? String(d.quality.video_kbps) : "";
   f.q_fps = String(d.quality?.fps ?? 30);
+  f.recitation_screens = d.recitation_screens ? "1" : "0";
+  f.recitation_translation = d.recitation_translation === "ar" ? "ar" : "ar_fr";
   return f;
 }
 
@@ -189,6 +191,12 @@ export default function Settings() {
       }
       if (JSON.stringify(cibles) !== ciblesInitiales) await api.destinations(cibles);
       if (entreeModifiee) await api.saveInput(entree.mode, entree.url);
+      if (f.recitation_screens !== avant.recitation_screens) {
+        await api.saveRecitationScreens(f.recitation_screens === "1");
+      }
+      if (f.recitation_translation !== avant.recitation_translation) {
+        await api.saveRecitationTranslation(f.recitation_translation as "ar" | "ar_fr");
+      }
       if (ecransModifies) await api.ecrans(ecrans);
       await charger();
       setMsg({ ok: true, texte: t("settings.saved") });
@@ -484,6 +492,32 @@ export default function Settings() {
     ),
     screens: (
       <div className="grid gap-3">
+        <Field label={t("settings.recitationTranslation")} aide={t("settings.recitationTranslationHelp")}>
+          <select
+            className={`${inputClass} max-w-[22rem]`}
+            aria-label={t("settings.recitationTranslation")}
+            value={f.recitation_translation}
+            onChange={maj("recitation_translation")}
+          >
+            <option value="ar">{t("settings.recitationTranslationArabic")}</option>
+            <option value="ar_fr">{t("settings.recitationTranslationFrench")}</option>
+          </select>
+        </Field>
+        <label className="flex items-start gap-2 text-[0.9rem]">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={f.recitation_screens === "1"}
+            onChange={(e) => {
+              setF((x) => ({ ...x, recitation_screens: e.target.checked ? "1" : "0" }));
+              setMsg(null);
+            }}
+          />
+          <span>
+            <strong>{t("settings.recitationScreens")}</strong>
+            <span className="block text-[0.82rem] text-muted">{t("settings.recitationScreensHelp")}</span>
+          </span>
+        </label>
         {/* Un seul formulaire, deux colonnes : champs à gauche, aperçu collé à droite. */}
         <div className="grid items-start gap-x-5 gap-y-3 sm:grid-cols-[minmax(0,1fr)_250px]">
           <div className="grid min-w-0 gap-3">

@@ -38,6 +38,12 @@ def test_normalize_overlay_validation():
     logo = normalize_overlay("logo", {"visible": True})
     assert logo == {"visible": True}
 
+    verse = normalize_overlay("verse", {"visible": True, "surah": 1, "extra": "ignored"})
+    assert verse == {"visible": True}
+    assert normalize_overlay("verse", {}, {"visible": True, "extra": "stale"}) == {"visible": True}
+    assert normalize_overlay("verse", {"visible": False}, {"visible": True}) == {"visible": False}
+    assert default_overlays()["verse"] == {"visible": False}
+
 
 def test_machine_overlays_independent_of_scene():
     m = Machine()
@@ -47,12 +53,16 @@ def test_machine_overlays_independent_of_scene():
     m.set_overlay("qr", {"visible": True, "url": "https://sada.example/don", "label": "Don", "corner": "tl"})
     m.set_overlay("banner", {"visible": True, "title": "Annonce", "subtitle": "Détail"})
     m.set_overlay("logo", {"visible": True})
+    rev_before = m.rev
+    m.set_overlay("verse", {"visible": True})
+    assert m.rev > rev_before
     assert m.scene == scene_before
     assert not m.override
     st = m.status()
     assert st["overlays"]["qr"]["visible"] is True
     assert st["overlays"]["banner"]["title"] == "Annonce"
     assert st["overlays"]["logo"]["visible"] is True
+    assert st["overlays"]["verse"] == {"visible": True}
 
     # Changing scene does not reset overlays.
     m.command("scene", sig, "avant")
@@ -60,6 +70,7 @@ def test_machine_overlays_independent_of_scene():
     assert m.status()["overlays"]["qr"]["visible"] is True
     assert m.status()["overlays"]["banner"]["visible"] is True
     assert m.status()["overlays"]["logo"]["visible"] is True
+    assert m.status()["overlays"]["verse"]["visible"] is True
 
 
 def test_renderer_overlays_all_combinations():
@@ -82,6 +93,14 @@ def test_renderer_overlays_all_combinations():
     ov2["banner"] = {"visible": True, "title": "Titre seul", "subtitle": ""}
     img2 = r.render_overlays(ov2)
     assert img2.getbbox() is not None
+
+    # Verse is rendered by Sada Studio only; server rendering draws nothing and ignores unknown keys.
+    ov3 = default_overlays()
+    ov3["verse"] = {"visible": True}
+    ov3["future_kind"] = {"visible": True, "foo": "bar"}
+    img3 = r.render_overlays(ov3)
+    assert img3.size == (r.W, r.H)
+    assert img3.getbbox() is None
 
 
 def test_encoder_overlay_layer(tmp_path: Path):

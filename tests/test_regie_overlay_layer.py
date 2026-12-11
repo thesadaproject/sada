@@ -70,6 +70,13 @@ def test_nothing_visible_is_a_fully_transparent_layer(env, engine):
     assert img.getchannel("A").getextrema() == (0, 0)
 
 
+def test_verse_overlay_draws_nothing_server_side(env, engine):
+    engine["overlays"] = {**overlays(verse={"visible": True}), "extra": {"visible": True}}
+    img = png(dev(env).get(URL))
+    assert alpha_box(img) is None
+    assert img.getchannel("A").getextrema() == (0, 0)
+
+
 def test_the_layer_is_the_engines_own_drawing(env, engine):
     """Byte for byte what render_overlays produces for the same state: nothing is redrawn server side."""
     engine["overlays"] = overlays(qr=QR, banner=BANNER, logo={"visible": True})

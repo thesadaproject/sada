@@ -61,6 +61,8 @@ FRONT = HERE.parent.parent / "web" / "dist"
 DOCS = HERE.parent.parent / "docs"
 # The mosque's public prayer-time screen: a Sada Screen receiver (/ecran) frames it outside a live.
 _PRAYER_PAGE = re.compile(r"^/api/v1/public/mosques/[^/]+/prayer-times/page$")
+# The Qur'an text of a Sada Screen (web/public/quran): asked as `<n>.json?v=<content hash>`.
+_QURAN_TEXT = re.compile(r"^/quran/(?:\d{1,3}|index)\.json$")
 
 # La table des matières servie sous /docs : un seul endroit à tenir à jour. Le titre et le résumé
 # existent en français et en anglais. Les fichiers vivent dans ``docs/fr/<slug>.md`` et
@@ -267,7 +269,20 @@ def create_app(
         # Front files carry a fingerprint in their name: they are kept in the cache.
         # Everything else (API, index.html) must never be served from a cache.
         # (the public endpoints set their own: short, shared, read-only)
-        if not request.url.path.startswith(("/static", "/media", "/assets", "/api/v1/public/")):
+        # The Qur'an text keeps its name but is asked with its hash: kept too, only when the file really exists
+        # (a missing one answers index.html, which must not stay in a cache for a year).
+        path = request.url.path
+        if (
+            _QURAN_TEXT.match(path)
+            and request.query_params.get("v")
+            and resp.status_code in (200, 304)
+            and (FRONT / path.lstrip("/")).is_file()
+        ):
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif path.startswith("/api/v1/studio/quran/") and resp.status_code in (200, 304):
+            # Authenticated Studio clients cache the immutable per-surah response and revalidate by ETag.
+            pass
+        elif not path.startswith(("/static", "/media", "/assets", "/api/v1/public/")):
             resp.headers["Cache-Control"] = "no-store"
         return resp
 

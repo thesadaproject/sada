@@ -3,6 +3,7 @@ import {
   commandFailed, commandStarted, commandSucceeded, initialState, liveReducer, liveReset, optimisticPatch,
   selectView, snapshotReceived, type LiveState, type Snapshot,
 } from "./liveSlice";
+import { stateOf } from "./liveThunks";
 
 const base = (live: Snapshot["live"], extra: Partial<Snapshot> = {}): Partial<Snapshot> => ({
   live, commands: [], monitors: {}, publisher: null, scenes: [], ...extra,
@@ -34,13 +35,20 @@ describe("live slice", () => {
   });
 
   it("merges an overlay patch kind by kind, then falls back on failure", () => {
-    const overlays = { qr: { visible: true, url: "https://a.example", label: "Don", corner: "tr" as const }, banner: { visible: false, title: "", subtitle: "" } };
+    const overlays = {
+      qr: { visible: true, url: "https://a.example", label: "Don", corner: "tr" as const },
+      banner: { visible: false, title: "", subtitle: "" },
+      verse: { visible: false },
+    };
     let s = loaded({ overlays });
     s = liveReducer(s, commandStarted({ id: "overlay:banner", patch: { overlays: { banner: { visible: true, title: "Collecte" } } } }));
     expect(view(s)?.live.overlays?.banner).toEqual({ visible: true, title: "Collecte", subtitle: "" });
     expect(view(s)?.live.overlays?.qr).toEqual(overlays.qr);
+    s = liveReducer(s, commandStarted({ id: "overlay:verse", patch: { overlays: { verse: { visible: true } } } }));
+    expect(view(s)?.live.overlays?.verse).toEqual({ visible: true });
     s = liveReducer(s, commandFailed({ id: "overlay:banner", retour: { ok: false } }));
     expect(view(s)?.live.overlays?.banner?.visible).toBe(false);
+    expect(view(s)?.live.overlays?.verse?.visible).toBe(true);
   });
 
   it("keeps the studios and the preview request of a stale poll (telemetry)", () => {
@@ -122,6 +130,22 @@ describe("live slice", () => {
     expect(s.retour).toEqual({ ok: true, texte: "ok" });
   });
 
+  it("reconciles command responses under status without rolling a control back", () => {
+    const before = loaded({ overlays: { verse: { visible: false } }, rev: 4 });
+    const patch = { overlays: { verse: { visible: true } } };
+    let s = liveReducer(before, commandStarted({ id: "overlay:verse", patch }));
+    expect(view(s)?.live.overlays?.verse?.visible).toBe(true);
+
+    const data = stateOf({
+      ok: true,
+      rev: 5,
+      status: { state: "KHUTBA", stream_on: true, overlays: { verse: { visible: true } }, rev: 5 },
+    });
+    s = liveReducer(s, commandSucceeded({ id: "overlay:verse", retour: { ok: true }, data, at: 2 }));
+    expect(view(s)?.live.overlays?.verse?.visible).toBe(true);
+    expect(s.rev).toBe(5);
+  });
+
   it("confirms the patch itself when the answer has no state (mute)", () => {
     let s = loaded({ mic: true, mic_muted: false });
     const patch = { audio: { muted: true, mic_on: false }, live: { mic_muted: true } };
@@ -181,10 +205,12 @@ describe("live slice", () => {
 // The thunks against a mocked API: the full round trip, fence included.
 const regie = vi.fn();
 const liveCommande = vi.fn();
+const regieOverlay = vi.fn();
 vi.mock("../api", () => ({
   api: {
     regie: (...a: unknown[]) => regie(...a),
     liveCommande: (...a: unknown[]) => liveCommande(...a),
+    regieOverlay: (...a: unknown[]) => regieOverlay(...a),
     regieMute: vi.fn(),
     studioTakeover: vi.fn(),
     dashboard: vi.fn(),
@@ -192,7 +218,7 @@ vi.mock("../api", () => ({
 }));
 
 describe("live thunks", () => {
-  beforeEach(() => { regie.mockReset(); liveCommande.mockReset(); });
+  beforeEach(() => { regie.mockReset(); liveCommande.mockReset(); regieOverlay.mockReset(); });
 
   it("a poll in flight during a command does not undo it", async () => {
     const { makeStore } = await import("./index");
@@ -242,5 +268,44 @@ describe("live thunks", () => {
     fin({ ok: true, message: "ok" });
     expect(await a).toBe(true);
     expect(liveCommande).toHaveBeenCalledTimes(1);
+  });
+
+  it("an overlay command's flat status preserves the live clock, duration and commands", async () => {
+    const { makeStore } = await import("./index");
+    const { fetchRegie, setOverlay } = await import("./liveThunks");
+    const store = makeStore();
+    regie.mockResolvedValueOnce({
+      live: {
+        stream_on: true,
+        state: "TARAWIH",
+        clock: "15:20:11",
+        session: { n: 1, total: 1, started: "15:19:25" },
+        overlays: { verse: { visible: false } },
+      },
+      commands: [{ key: "stop", destructive: true, choices: [] }],
+    });
+    await store.dispatch(fetchRegie());
+
+    regieOverlay.mockResolvedValueOnce({
+      ok: true,
+      rev: 8,
+      status: {
+        state: "TARAWIH",
+        scene: "tarawih",
+        overlays: { verse: { visible: true } },
+        rev: 8,
+      },
+    });
+    await store.dispatch(setOverlay("verse", { visible: true }));
+
+    const live = selectView(store.getState())?.live;
+    expect(live).toMatchObject({
+      stream_on: true,
+      state: "TARAWIH",
+      clock: "15:20:11",
+      session: { started: "15:19:25" },
+      overlays: { verse: { visible: true } },
+    });
+    expect(store.getState().live.server?.commands).toEqual([{ key: "stop", destructive: true, choices: [] }]);
   });
 });

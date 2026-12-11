@@ -374,14 +374,16 @@ function Oeil({ visible, label, busy, onClick }: { visible: boolean; label: stri
 
 const COINS = ["tl", "tr", "bl", "br"] as const;
 
-/** QR code, banner, logo: shown over every scene, drawn by the studio from the server's state. */
-function Incrustations({ overlays }: { overlays: Partial<Overlays> }) {
+/** QR code, banner, logo, verse: shown over every scene, drawn by the studio from the server's state. */
+function Incrustations({ overlays, compositing }: { overlays: Partial<Overlays>; compositing?: "studio" | "server" }) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const pending = useAppSelector(selectPending);
   const qr = overlays.qr ?? { visible: false, url: "", label: "", corner: "tr" as const };
   const banner = overlays.banner ?? { visible: false, title: "", subtitle: "" };
   const logo = overlays.logo ?? { visible: false };
+  const verse = overlays.verse ?? { visible: false };
+  const studioComposes = compositing === "studio";
   // Drafts: what is being typed; filled once from the server, then the server's value is only shown.
   const [qrD, setQrD] = useState({ url: qr.url, label: qr.label, corner: qr.corner });
   const [banD, setBanD] = useState({ title: banner.title, subtitle: banner.subtitle });
@@ -399,6 +401,17 @@ function Incrustations({ overlays }: { overlays: Partial<Overlays> }) {
         <Oeil visible={logo.visible} label={`${show(logo.visible)} — ${t("regie.logo")}`} busy={occupe("logo")}
               onClick={() => void dispatch(setOverlay("logo", { visible: !logo.visible }))} />
         <span className="text-[0.92rem] font-semibold text-white">{t("regie.logo")}</span>
+      </div>
+
+      <div className="grid gap-1 border-t border-white/10 pt-3">
+        <div className={`flex items-center gap-2.5 ${studioComposes ? "" : "opacity-65"}`}>
+          <Oeil visible={verse.visible} label={`${show(verse.visible)} — ${t("regie.verse")}`} busy={occupe("verse")}
+                onClick={() => void dispatch(setOverlay("verse", { visible: !verse.visible }))} />
+          <span className="text-[0.92rem] font-semibold text-white">{t("regie.verse")}</span>
+        </div>
+        {!studioComposes && (
+          <p className="m-0 text-[0.78rem] text-night-muted">{t("regie.verseStudioOnly")}</p>
+        )}
       </div>
 
       <div className="grid gap-2 border-t border-white/10 pt-3">
@@ -632,7 +645,7 @@ function RegieEcran() {
           )}
         </section>
 
-        <Incrustations key={live.overlays ? "pret" : "vide"} overlays={live.overlays ?? {}} />
+        <Incrustations key={live.overlays ? "pret" : "vide"} overlays={live.overlays ?? {}} compositing={live.compositing} />
       </div>
     </div>
   );

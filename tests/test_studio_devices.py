@@ -243,8 +243,14 @@ def test_heartbeat_returns_config_schedule_and_order(env):
     assert d["command"] == "standby" and d["reason_code"] == "idle" and d["current"] is None
     assert d["next"]["title"] == "Tafsir" and d["next"]["type"] == "dars" and 1500 < d["next"]["starts_in_s"] <= 1800
     assert d["config"]["heartbeat_interval_s"] == 30 and d["config"]["start_margin_s"] == 120
+    assert d["config"]["recitation_screens"] is False
+    assert d["config"]["recitation_translation"] == "ar_fr"
     assert d["config"]["mosque"]["timezone"] == "Europe/Paris" and d["config"]["name"] == "PC mosquée"
     assert [s["title"] for s in d["slots"]] == ["Tafsir", "Fiqh"] and d["server_time"].endswith("Z")
+    update(env["conn"], models.Mosque, {"recitation_screens": 1}, id=env["mid"])
+    assert heartbeat(dev(env, bearer)).json()["config"]["recitation_screens"] is True
+    update(env["conn"], models.Mosque, {"recitation_translation": "ar"}, id=env["mid"])
+    assert heartbeat(dev(env, bearer)).json()["config"]["recitation_translation"] == "ar"
 
 
 def test_scheduled_slot_orders_live_from_the_margin(env):

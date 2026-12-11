@@ -13,6 +13,7 @@ import {
   notifyHostState,
   parseHostOptions,
 } from "../screen/host-bridge";
+import QuranFollow from "../screen/QuranFollow";
 import {
   CREDENTIAL_KEY,
   clearCredential,
@@ -24,6 +25,8 @@ import {
   shouldNightlyReload,
   type ScreenPhase,
 } from "../screen/state";
+import { useHeld } from "../screen/useHeld";
+import { useRecitationPosition } from "../screen/useRecitationPosition";
 
 type WakeLockSentinelLike = {
   released?: boolean;
@@ -279,6 +282,7 @@ function DebugOverlay({
   lastPollAt,
   audioDesired,
   audioBlocked,
+  recitation,
   hostLabel,
 }: {
   phase: ScreenPhase;
@@ -289,6 +293,7 @@ function DebugOverlay({
   lastPollAt: number | null;
   audioDesired: boolean;
   audioBlocked: boolean;
+  recitation: string;
   hostLabel: string;
 }) {
   const { t } = useTranslation();
@@ -332,6 +337,9 @@ function DebugOverlay({
       </div>
       <div>
         <span className="text-white/50">{t("screen.debug.audio")}:</span> {audioText} · {hostLabel}
+      </div>
+      <div>
+        <span className="text-white/50">{t("screen.debug.recitation")}:</span> {recitation}
       </div>
     </aside>
   );
@@ -622,6 +630,17 @@ export default function Screen() {
     return () => window.clearInterval(id);
   }, [startedAt, hostOpts.isOverlay]);
 
+  // 10. Qur'an follow-along: text beside the picture from the first recited word, until RECITATION_HOLD_MS of
+  // silence. Only classes change on the video's box: remounting it would reconnect the player.
+  const followRecitation = isLive && Boolean(state.server?.recitation_screens);
+  const { position } = useRecitationPosition(state.credential, isLive, followRecitation);
+  const split = useHeld(position !== null, followRecitation);
+  const recitationLabel = position
+    ? `${position.surah}:${position.ayah}:${position.word}`
+    : followRecitation
+      ? "—"
+      : "off";
+
   const videoVisible = isLive && (state.transport === "webrtc" || state.transport === "hls");
   const hostLabel = hostOpts.isOverlay ? "android+overlay" : hostOpts.isAndroid ? "android" : "web";
 
@@ -657,9 +676,10 @@ export default function Screen() {
 
       {isLive && (
         <div
-          className={`absolute inset-0 bg-black transition-opacity duration-500 ${
-            videoVisible ? "opacity-100" : "opacity-0"
-          }`}
+          data-testid="video-box"
+          className={`absolute inset-y-0 left-0 bg-black transition-[width,opacity] duration-700 ${
+            split ? "w-[32%]" : "w-full"
+          } ${videoVisible ? "opacity-100" : "opacity-0"}`}
         >
           <video
             ref={videoRef}
@@ -670,6 +690,17 @@ export default function Screen() {
             poster={BLANK_POSTER}
             className="size-full bg-black object-contain"
           />
+        </div>
+      )}
+
+      {followRecitation && (
+        <div
+          data-testid="quran-panel"
+          className={`pointer-events-none absolute inset-y-0 right-0 w-[68%] transition-opacity duration-700 ${
+            split ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          <QuranFollow position={position} />
         </div>
       )}
 
@@ -713,6 +744,7 @@ export default function Screen() {
           lastPollAt={state.lastPollAt}
           audioDesired={desiredAudio}
           audioBlocked={state.audioBlocked}
+          recitation={recitationLabel}
           hostLabel={hostLabel}
         />
       )}

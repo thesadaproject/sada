@@ -3,11 +3,15 @@ screen credential and everything else."""
 
 from __future__ import annotations
 
+import hashlib
+import json
 import time
+from pathlib import Path
 
 import pytest
 from conftest import PW, audit_rows, client, one, update
 
+from sada.backoffice import app as app_module
 from sada.backoffice import (
     auth,
     db,
@@ -15,12 +19,15 @@ from sada.backoffice import (
     live_input,
     live_watch,
     models,
+    recitation_live,
     screen_devices,
     setup_session,
     studio_devices,
 )
 from sada.backoffice.api import screen as screen_api
 from sada.backoffice.api import studio as studio_api
+from sada.backoffice.throttle import SlidingWindow
+from sada.surahs import SURAHS
 
 
 @pytest.fixture(autouse=True)
@@ -232,6 +239,7 @@ def test_state_is_the_heartbeat(env, relay):
         "idle": "prayer_times",
         "poll_s": 5,
         "rev": 1,
+        "recitation_screens": False,
     }
     assert st.headers["cache-control"] == "no-store"
     row = one(env["conn"], models.ScreenDevice, id=sid)
@@ -264,6 +272,95 @@ def test_live_follows_the_programme_on_the_relay(env, relay, monkeypatch):
     screen_api.reset()
     monkeypatch.setattr(live, "status_cached", lambda m, **k: {"ok": False})
     assert c.get("/api/v1/screen/state").json()["live"] is False
+
+
+def test_recitation_screen_route_returns_only_fresh_numeric_position_without_heartbeat_write(env, relay):
+    cred, sid = pair(env)
+    c = bearer(env, cred)
+    update(env["conn"], models.Mosque, {"recitation_screens": 1}, id=env["mid"])
+    screen_devices.invalidate_recitation_setting(env["mid"])
+    relay.online = True
+    screen_devices._health_cache.clear()
+    # A screen that already spoke (its first authenticated call marks it seen): polled every second, this route
+    # never writes to the database.
+    update(env["conn"], models.ScreenDevice, {"last_seen_at": 1000.0}, id=sid)
+    before_seen = one(env["conn"], models.ScreenDevice, id=sid)["last_seen_at"]
+    recitation_live.publish(env["mid"], 123, 4, {"surah": 53, "ayah": 1, "word": 7})
+
+    r = c.get("/api/v1/screen/recitation")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    body = r.json()
+    assert body["enabled"] is True and body["live"] is True
+    assert body["position"] == {"surah": 53, "ayah": 1, "word": 7}
+    assert isinstance(body["age_ms"], int) and body["age_ms"] >= 0
+    assert one(env["conn"], models.ScreenDevice, id=sid)["last_seen_at"] == before_seen
+
+    recitation_live.publish(env["mid"], 123, 5, {"surah": 53, "ayah": 2, "word": 1}, now=time.time() - 16)
+    assert c.get("/api/v1/screen/recitation").json()["position"] is None
+
+
+def test_screen_recitation_is_hidden_when_disabled_or_rehearsing(env, relay):
+    cred, _sid = pair(env)
+    c = bearer(env, cred)
+    recitation_live.publish(env["mid"], 123, 1, {"surah": 53, "ayah": 1, "word": 1})
+    assert c.get("/api/v1/screen/recitation").json() == {
+        "enabled": False,
+        "live": False,
+        "position": None,
+        "age_ms": None,
+    }
+
+    update(env["conn"], models.Mosque, {"recitation_screens": 1}, id=env["mid"])
+    screen_devices.invalidate_recitation_setting(env["mid"])
+    setup_session.take(env["conn"], mosque(env), None)
+    rehearsal = c.get("/api/v1/screen/recitation").json()
+    assert rehearsal == {"enabled": True, "live": False, "position": None, "age_ms": None}
+    env["conn"].execute(models.SetupLease.__table__.delete())
+    env["conn"].commit()
+
+
+def test_studio_recitation_requires_its_publisher_or_setup_lease_and_fences_old_seq(env, monkeypatch):
+    credential = pair_studio(env)
+    studio = bearer(env, credential)
+    device = studio_devices.authenticate(env["conn"], f"Bearer {credential}")
+    monkeypatch.setattr(studio_api.studio_publisher, "current", lambda *_: None)
+    body = {"seq": 10, "position": {"surah": 53, "ayah": 1, "word": 5}}
+    refused = studio.post("/api/v1/studio/live/recitation", json=body)
+    assert refused.status_code == 409 and refused.json()["code"] == "not_publishing"
+
+    setup_session.take(env["conn"], mosque(env), device)
+    accepted = studio.post("/api/v1/studio/live/recitation", json=body)
+    assert accepted.status_code == 204
+    older = studio.post(
+        "/api/v1/studio/live/recitation",
+        json={"seq": 9, "position": {"surah": 53, "ayah": 1, "word": 2}},
+    )
+    assert older.status_code == 204
+    assert recitation_live.current(env["mid"])["position"] == body["position"]
+
+
+def test_studio_recitation_validates_numeric_positions_and_rate_limits(env):
+    credential = pair_studio(env)
+    studio = bearer(env, credential)
+    device = studio_devices.authenticate(env["conn"], f"Bearer {credential}")
+    setup_session.take(env["conn"], mosque(env), device)
+
+    for body in (
+        {"seq": True, "position": None},
+        {"seq": 1},
+        {"seq": 1, "position": {"surah": 1, "ayah": 8, "word": 1}},
+        {"seq": 1, "position": {"surah": 53, "ayah": 1, "word": 201}},
+        {"seq": 1, "position": {"surah": 53, "ayah": 1, "word": 1, "text": "never"}},
+    ):
+        response = studio.post("/api/v1/studio/live/recitation", json=body)
+        assert response.status_code == 422, (body, response.text)
+
+    # The production limiter is four updates/second; tighten it here to make the boundary deterministic.
+    studio_api._recitation_limit = SlidingWindow(1, 1)
+    good = {"seq": 2, "position": {"surah": 53, "ayah": 1, "word": 1}}
+    assert studio.post("/api/v1/studio/live/recitation", json=good).status_code == 204
+    limited = studio.post("/api/v1/studio/live/recitation", json={**good, "seq": 3})
+    assert limited.status_code == 429 and limited.json()["code"] == "rate_limited"
 
 
 def test_console_changes_bump_the_revision(env, relay):
@@ -416,6 +513,7 @@ SCREEN_REFUSED = [
     ("POST", "/api/v1/studio/heartbeat"),
     ("POST", "/api/v1/studio/unpair"),
     ("POST", "/api/v1/studio/live/start"),
+    ("POST", "/api/v1/studio/live/recitation"),
     ("GET", "/api/v1/studio/regie"),
     ("POST", "/api/v1/live/studio/token"),
     ("POST", "/api/v1/live/studio/whip"),
@@ -444,6 +542,7 @@ def test_a_studio_credential_opens_no_screen_route(env, relay):
     assert studio.post("/api/v1/studio/heartbeat", json={}).status_code == 200  # the credential itself is good
     for method, path in (
         ("GET", "/api/v1/screen/state"),
+        ("GET", "/api/v1/screen/recitation"),
         ("POST", "/api/v1/screen/whep"),
         ("PATCH", "/api/v1/screen/whep/sess-0001-abcdef"),
         ("DELETE", "/api/v1/screen/whep/sess-0001-abcdef"),
@@ -554,3 +653,35 @@ def test_the_public_prayer_screen_may_be_framed_by_the_receiver(env):
     assert "frame-ancestors 'self'" in r.headers["content-security-policy"]
     assert r.headers["x-frame-options"] == "SAMEORIGIN"
     assert client(env).get("/api/v1/session").headers["x-frame-options"] == "DENY"
+
+
+def test_quran_text_is_kept_by_browsers(env, monkeypatch, tmp_path):
+    front = tmp_path / "dist"
+    (front / "quran").mkdir(parents=True)
+    (front / "index.html").write_text("<!doctype html>")
+    (front / "quran" / "1.json").write_text('{"surah": 1}')
+    monkeypatch.setattr(app_module, "FRONT", front)
+    web = client({"app": app_module.create_app(env["path"], regen_background=False)})
+
+    kept = web.get("/quran/1.json?v=abc")
+    assert kept.json() == {"surah": 1}
+    assert kept.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+    again = web.get("/quran/1.json?v=abc", headers={"If-None-Match": kept.headers["ETag"]})
+    assert again.status_code == 304
+    assert again.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+    # Without the hash, or for a file that is not there (index.html answers): never cached.
+    for url in ("/quran/1.json", "/quran/2.json?v=abc", "/ecran"):
+        assert web.get(url).headers["Cache-Control"] == "no-store", url
+
+
+def test_quran_text_matches_its_version_and_the_surah_list():
+    """The text is generated (scripts/build-quran-asset.mjs): a hand edit, or a changed file that browsers would
+    keep under the old address, fails here."""
+    web = Path(__file__).resolve().parents[1] / "web"
+    digest = hashlib.sha256()
+    for number, _ar, _latin, _en, _fr, count in SURAHS:
+        body = (web / "public" / "quran" / f"{number}.json").read_bytes()
+        digest.update(f"{number}.json\n".encode() + body)
+        assert len(json.loads(body)["ayahs"]) == count, number
+    digest.update(b"index.json\n" + (web / "public" / "quran" / "index.json").read_bytes())
+    assert f'"{digest.hexdigest()[:12]}"' in (web / "src" / "screen" / "quranVersion.ts").read_text()

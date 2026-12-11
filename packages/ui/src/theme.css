@@ -24,6 +24,7 @@
   --font-serif: "EB Garamond", "Instrument Serif", Georgia, "Times New Roman", serif;
   --font-sans: "Source Sans 3 Variable", "Source Sans 3", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --font-arabic: "Amiri", "Traditional Arabic", "Noto Naskh Arabic", serif;
+  --font-quran: "Amiri Quran", "Amiri", serif;
 }
 /* ---------------------------------------------------------------------------
  * Accent par mosquée. --accent / --accent-ink valent l'or Sada par défaut ;

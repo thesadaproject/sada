@@ -37,3 +37,13 @@ def test_written_manifest_round_trips(tmp_path):
         "clip3_conclusion_A-VALIDER.mp4",
         "live.mkv",
     )
+
+
+def test_recitation_title_survives_the_manifest(tmp_path):
+    o = SessionOutput(tmp_path)
+    o.clips.mkdir()
+    title = "Sourate An-Najm, versets 1–26"
+    window = {"kind": "verset", "why": title, "title": title, "start": 10.0, "end": 55.0}
+    o.write_manifest([clip_entry(window, 1, o.clips / "clip1_verset_A-VALIDER.mp4", "live.mkv", 0.0, None)])
+    [clip] = o.manifest_entries()
+    assert clip["title"] == title and clip["why"] == title

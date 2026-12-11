@@ -1,0 +1,4 @@
+This tool uses Tilawa (@tilawa/core) by yazinsai (https://github.com/yazinsai/tilawa):
+- SDK code: MIT License
+- Acoustic/alignment model (downloaded on first use): CC BY 4.0 License
+  (trained using datasets including Tarteel `tlog`; Qur'an reference text from Tanzil).

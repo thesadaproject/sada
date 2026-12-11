@@ -33,6 +33,13 @@ application has a receiver mode that opens the same page full screen. Complement
   on (kept in memory: a restart of the back office during a live moves it forward).
 * **Polling, not push.** The screen polls `/screen/state` every `poll_s` (5 s); the call is also its heartbeat.
   A change made in the console bumps the screen's `rev`, seen at the next poll.
+* **Recitation text is numbers only.** When the mosque enables it, the receiver may poll
+  `/screen/recitation` once per second while live. The endpoint returns only the surah, ayah and word
+  position (never audio, transcript text, or a device credential in the response). The position expires
+  after 15 seconds without an update and is absent while disabled, off air, expired, or rehearsing.
+  Setting `recitation_screens` in `/screen/state` lets the receiver avoid polling when disabled.
+  See [The recitation panel](#the-recitation-panel) for what the screen does with it.
+  The process-local cache is cleared on a back-office restart; multiple replicas do not share it.
 
 ## Pairing
 
@@ -58,7 +65,8 @@ Every refusal is `{"error": "<message, in the reader's language>", "code": "<mac
 |---|---|---|
 | `POST /api/v1/screen/pair/start` `{name?, mosque_hint?}` | none, 10/min per address | `200 {device_code, user_code, expires_in: 600, interval: 5}`; `user_code` shown `ABCD-2345` (same alphabet as the studio). `mosque_hint`: the slug of the mosque whose Sada Studio the receiver found on its network (see below); stored with the requesting address. |
 | `POST /api/v1/screen/pair/poll` `{device_code}` | none, 30/min per address | `200 {status:"pending", interval, expires_in}` · `200 {status:"approved", device_id:"sscr_12", device_secret:"sscr_12.<secret>", name, mosque:{name,slug}}` · `410 {status:"expired"|"revoked"|"claimed"}` (a pairing refused from a studio answers `revoked`) · `404 {status:"unknown"}` · `429`. Error bodies also carry `error` and `code` (= `status`). |
-| `GET /api/v1/screen/state` | Bearer | `200 {name, mosque:{name,slug}, live, since, audio, idle:"prayer_times"|"black", poll_s: 5, rev}`. `since` is ISO 8601 UTC (`…Z`) or `null`. Records `last_seen`, address and `User-Agent`. |
+| `GET /api/v1/screen/state` | Bearer | `200 {name, mosque:{name,slug}, live, since, audio, idle:"prayer_times"|"black", poll_s: 5, rev, recitation_screens}`. `since` is ISO 8601 UTC (`…Z`) or `null`. Records `last_seen`, address and `User-Agent`. |
+| `GET /api/v1/screen/recitation` | Bearer | `200 {enabled, live, position:{surah,ayah,word}|null, age_ms:int|null}`. `ayah` and `word` start at 1. No heartbeat write; polled only while `/screen/state` says live and enabled, once per second, every 5 s while this route answers otherwise. |
 | `POST /api/v1/screen/whep` (body: SDP offer) | Bearer | `201` SDP answer, `Location: /api/v1/screen/whep/<session>` · `404 offline` (no programme) · `502 relay` / `relay_unavailable` · `400 bad_offer` |
 | `PATCH /api/v1/screen/whep/<session>` (`application/trickle-ice-sdpfrag`) | Bearer | `204` · `404` (not a session this screen opened) · `415` |
 | `DELETE /api/v1/screen/whep/<session>` | Bearer | `204` (also for a session already gone) |
@@ -114,3 +122,49 @@ the mosque's network.
   (`frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`); every other page stays unframeable. When the mosque
   has not published its public page, it answers an error and the receiver shows a black screen with the clock and
   the mosque's name instead.
+
+## The recitation panel
+
+When the mosque enables the recitation on its screens and a position arrives during a live, the page splits:
+the text on the right (68 % of the width), the picture on the left (32 %), nothing laid over either. It shows
+the previous ayah, the current one with the recited word highlighted, and the next one. A long ayah keeps a size
+readable from the back of the room and scrolls with the recitation.
+
+| Situation | Screen |
+|---|---|
+| Setting off, or nothing recited yet in this live | full picture, as without the feature |
+| Position received | text 68 % right, picture 32 % left |
+| `position: null` (ruku, sujud, du'a, khutba) | the text fades, **the layout is held 90 s** so the picture does not change size at every pause, then it takes the full screen back |
+| Live ended or setting turned off | full picture or idle screen at once, nothing is held for the next live |
+| Ayah of prostration (one of the 15 marked ۩ in the Madinah mushaf) | ۩ after the ayah number; in place of the next ayah, “Prostration at the end of the verse” (سجدة تلاوة), filled in gold on the last word so the hall prostrates with the imam |
+
+* Only the width of the video's box changes: the `<video>` element is never remounted, which would reconnect
+  WebRTC. Works the same in the Android TV shell (`?host=android[&overlay=1]`); the panel takes no focus and
+  calls nothing on the native bridge. `?debug=1` shows the position received (`surah:ayah:word`).
+* The screen drops a position 15 s after the server received it (`age_ms` counted), also when the back office
+  stops answering: a verse never stays frozen on screen.
+* The picture is late by about a second over WebRTC, several seconds over HLS (screens with the sound on): there
+  the text can be ahead of what is heard.
+
+**Banner and panel are complementary.** The control room's “verse” overlay is drawn by Sada Studio into the
+picture, so it reaches whoever watches the stream: use it for the social streams. The panel is drawn by the
+screen itself, large, for the **prayer halls**. With both on, a hall screen shows the verse twice (in the
+picture and in the panel).
+
+### Text and font
+
+* **Text**: Uthmani text of the [Tanzil Project](https://tanzil.net), Creative Commons Attribution 3.0, copying
+  allowed but **changing it is not**. Attribution and terms travel with the files:
+  [`web/public/quran/NOTICE.md`](../web/public/quran/NOTICE.md). It is derived from the reference of
+  `@tilawa/core` (`ref-v3.json`), so the tracker's word index points into the same word arrays. That reference
+  carries no pause (waqf), rub el hizb or sajdah signs, and so neither does the panel.
+* **Files**: one JSON per surah in `web/public/quran/`, downloaded when the recitation reaches that surah and
+  asked as `/quran/<n>.json?v=<content hash>`, which browsers may keep for a year. Generated, never edited by
+  hand; after a change of Tilawa's reference: `npm --prefix tools/tilawa ci && node scripts/build-quran-asset.mjs`.
+* **Font**: Amiri Quran (© The Amiri Project Authors, SIL Open Font License 1.1), from
+  `@fontsource/amiri-quran`, bundled in `/assets`: no call to a third-party service.
+* **One display-only substitution** (`displayWord` in `web/src/screen/quran.ts`, the files are untouched).
+  Tanzil writes the “open” tanween (idgham, ikhfa) as the tanween followed by a small meem
+  (`U+064B U+06ED`, `U+064C U+06ED`, `U+064D U+06E2`), which Amiri Quran draws literally and so reads as an
+  iqlab. The panel draws `U+08F0`, `U+08F1`, `U+08F2` instead, as a mushaf does. Iqlab itself is untouched.
+

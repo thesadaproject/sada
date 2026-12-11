@@ -215,8 +215,8 @@ def count_clips(ctx: Ctx, status: str) -> int:
 
 
 def khutba_or_404(ctx: Ctx, kid: int, tarawih: bool = False) -> dict:
-    """A session of the mosque. A tarawih night is a replay only (no transcript, clips, subtitles,
-    dressing): the routes of a khutba do not see it, unless `tarawih` (player, night detail)."""
+    """A session of the mosque. A tarawih is a replay with a dedicated recitation/clip view:
+    the routes of a khutba do not see it, unless `tarawih` (player, night detail)."""
     k = orm.first(ctx.conn, Khutba, Khutba.id == kid, *imam_filter(ctx))
     if not k or (k["kind"] == "tarawih" and not tarawih):
         raise NotFound()
@@ -224,10 +224,12 @@ def khutba_or_404(ctx: Ctx, kid: int, tarawih: bool = False) -> dict:
 
 
 def clip_or_404(ctx: Ctx, cid: int) -> tuple[dict, dict]:
+    """A clip of the mosque with its session. Recitation clips of a tarawih night go through the same
+    validation queue as a khutba's clips, so the session filter lets tarawih through here."""
     c = orm.first(ctx.conn, Clip, id=cid, mosque_id=ctx.mosque["id"])
     if not c:
         raise NotFound()
-    return c, khutba_or_404(ctx, c["khutba_id"])
+    return c, khutba_or_404(ctx, c["khutba_id"], tarawih=True)
 
 
 def sees_disk(ctx: Ctx) -> bool:

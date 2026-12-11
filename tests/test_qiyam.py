@@ -1,5 +1,5 @@
 """Qiyam / tahajjud at a fixed hour: planned after midnight on the night of the evening before, broadcast like a
-tarawih (no transcript, no clips), imported as the right night, and given to the Studio as a slot."""
+tarawih, imported as the right night, and given to the Studio as a slot."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def test_the_machine_waits_for_the_fixed_hour_then_broadcasts_on_the_voice():
     assert m.state == State.ARMED
     m.tick(sig(2, 31, 3.0, 60.0))
     assert m.state == State.TARAWIH and m.scene == "tarawih"  # no offset, no waiting for an after-isha time
-    assert m.live.kind == "tarawih" and not runs.produces_content({"kind": m.live.kind, "status": "live"})  # no clips
+    assert m.live.kind == "tarawih" and runs.produces_content({"kind": m.live.kind, "status": "live"})
 
 
 def _night(env, tmp_path):

@@ -246,11 +246,12 @@ def test_recitant_suivant_refuse_hors_tarawih():
     assert m.state == State.IDLE and m.records[0].reciter_marks == []
 
 
-def test_pas_de_clips_pour_les_tarawih():
+def test_les_tarawih_passent_dans_le_pipeline_de_recitation():
     m, _ = _start()
     s = m.sessions_dicts()[0]
-    assert s["kind"] == "tarawih" and not runs.produces_content(s)
+    assert s["kind"] == "tarawih" and runs.produces_content(s)
     assert runs.produces_content({"status": "done", "kind": "dars"})
+    assert not runs.produces_content({"status": "janaza", "kind": "khutba"})
 
 
 def test_une_priere_ne_se_force_pas_a_la_main():

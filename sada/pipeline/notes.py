@@ -70,11 +70,37 @@ def extractive_summary(segments: list[dict], n_points: int = 6) -> dict:
     return {"method": "extractif", "theme": "", "points": [p for _, p in pick], "rappels": []}
 
 
+def _verse_ranges(matches: list[dict], limit: int = 40) -> list[str]:
+    """Compact consecutive references by surah and bound the prompt for very long recitations."""
+    refs = sorted(
+        {
+            (int(m["surah"]), int(m["ayah"]), str(m.get("surah_name") or ""))
+            for m in matches
+            if m.get("surah") is not None and m.get("ayah") is not None
+        }
+    )
+    groups: list[tuple[int, int, int, str]] = []
+    for surah, ayah, name in refs:
+        if groups and groups[-1][0] == surah and groups[-1][2] + 1 == ayah:
+            prev_surah, first, _last, prev_name = groups[-1]
+            groups[-1] = (prev_surah, first, ayah, prev_name or name)
+        else:
+            groups.append((surah, ayah, ayah, name))
+    lines = [
+        f"- {surah}:{first}–{last} ({name})" if first != last else f"- {surah}:{first} ({name})"
+        for surah, first, last, name in groups[:limit]
+    ]
+    if len(groups) > limit:
+        lines.append(f"- … {len(groups) - limit} autres plages")
+    return lines
+
+
 def llm_summary(segments: list[dict], matches: list[dict], timeout: int = 420, log=print) -> dict | None:
     # Les extraits ne passent plus par ce prompt : ils sont choisis séparément (sada.pipeline.select).
     # La transcription allégée (sans lignes arabes ni phonétique) réduit les tokens envoyés au modèle.
     tr = "\n".join(lighten_segments(segments))
-    vs = "\n".join(f"- {m['ref']} ({m['surah_name']}) vers {fmt_t(m['start'])}" for m in matches) or "(aucun)"
+    ranges = _verse_ranges(matches)
+    vs = "\n".join(ranges) or "(aucun)"
     prompt = (
         "Voici la transcription automatique (Whisper, avec erreurs possibles) d'une khutba du vendredi, avec horodatage.\n"
         "Les passages en arabe et les citations phonétiques ont été retirés.\n"
@@ -92,10 +118,59 @@ def llm_summary(segments: list[dict], matches: list[dict], timeout: int = 420, l
     return d
 
 
+def recitation_summary(matches: list[dict]) -> dict:
+    """A factual tarawih summary from Tilawa's verse runs; never infer a sermon theme."""
+    by_surah: dict[int, dict] = {}
+    for m in matches:
+        if m.get("via") != "recitation" or m.get("surah") is None or m.get("ayah") is None:
+            continue
+        surah = int(m["surah"])
+        entry = by_surah.setdefault(surah, {"name": str(m.get("surah_name") or f"#{surah}"), "ayahs": set()})
+        entry["ayahs"].add(int(m["ayah"]))
+    # A recited surah's ayahs that only the transcript recognised (firm matches) belong to the same passage.
+    for m in matches:
+        if m.get("surah") is None or m.get("ayah") is None or m.get("confidence") not in ("sûr", "court"):
+            continue
+        if int(m["surah"]) in by_surah:
+            by_surah[int(m["surah"])]["ayahs"].add(int(m["ayah"]))
+
+    summaries = []
+    for surah, item in sorted(by_surah.items()):
+        if surah == 1:  # Al-Fatiha opens every rak'ah: its name says enough, partial ranges only reflect late locks
+            summaries.append(item["name"])
+            continue
+        ayahs = sorted(item["ayahs"])
+        ranges = []
+        first = last = ayahs[0] if ayahs else 0
+        for ayah in ayahs[1:]:
+            if ayah <= last + 2:  # one ayah missed by both detectors does not split the passage
+                last = ayah
+                continue
+            ranges.append(str(first) if first == last else f"{first}–{last}")
+            first = last = ayah
+        if ayahs:
+            ranges.append(str(first) if first == last else f"{first}–{last}")
+        summaries.append(f"{item['name']} ({', '.join(ranges)})")
+    sourates = ", ".join(summaries) or "aucune sourate identifiée"
+    return {
+        "method": "recitation",
+        "theme": f"Sourates récitées : {sourates}.",
+        "points": [],
+        "rappels": [],
+    }
+
+
 def build_notes(
-    session_label: str, segments: list[dict], matches: list[dict], meta: dict, use_llm: bool = True, log=print
+    session_label: str,
+    segments: list[dict],
+    matches: list[dict],
+    meta: dict,
+    use_llm: bool = True,
+    log=print,
+    kind: str = "khutba",
 ) -> tuple[str, dict]:
-    summ = llm_summary(segments, matches, log=log) if use_llm else None
+    is_tarawih = kind == "tarawih"
+    summ = recitation_summary(matches) if is_tarawih else (llm_summary(segments, matches, log=log) if use_llm else None)
     fallback = False
     if not summ:
         summ, fallback = extractive_summary(segments), True
@@ -115,8 +190,9 @@ def build_notes(
             if seg:
                 quotes.append((seg["start"], p))
     quotes.sort()
+    session_type = "tarawih" if is_tarawih else "khutba"
     L = [
-        f"# Notes de khutba — {session_label}",
+        f"# Notes de {session_type} — {session_label}",
         "",
         "> ⚠️ **Brouillon généré automatiquement — À VALIDER** par l'imam ou un responsable avant toute diffusion.",
         f"> Résumé : méthode **{summ.get('method')}**{' (repli : modèle indisponible)' if fallback and use_llm else ''}. "

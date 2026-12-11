@@ -18,6 +18,8 @@ export type ScreenServerState = {
   idle: IdleMode;
   poll_s: number;
   rev: number;
+  /** Whether the mosque allows paired screens to show the live numeric recitation position. */
+  recitation_screens?: boolean;
 };
 
 export type PairingChallenge = {

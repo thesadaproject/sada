@@ -105,7 +105,14 @@ def _runs(text: str) -> list[tuple[str, bool]]:
             while j < n and kinds[j] is not True:
                 j += 1
             seg = text[i:j]
-            if base_rtl and runs and runs[-1][1] and not seg.strip(" \u00a0-—·:,.;()«»"):
+            first_strong = next((k for k in range(i, j) if kinds[k] is not None), j)
+            if base_rtl and runs and runs[-1][1] and first_strong < j and first_strong > i:
+                # In an RTL paragraph, neutrals after Arabic and before Latin belong between the
+                # visual runs. Keeping them at the start of the Latin run makes the separator jump
+                # to its left when the run list is reversed (for example: "· An-Najmسورة النجم").
+                runs.append([text[i:first_strong], False])
+                runs.append([text[first_strong:j], False])
+            elif base_rtl and runs and runs[-1][1] and not seg.strip(" \u00a0-—·:,.;()«»"):
                 runs[-1][0] += seg  # neutrals between two Arabic segments
             else:
                 runs.append([seg, False])
@@ -694,14 +701,18 @@ class SceneRenderer:
         return img
 
     def render_overlays(self, overlays: dict[str, dict] | None) -> Image.Image:
-        """Composite all visible independent overlays onto one transparent 1280x720 RGBA layer."""
+        """Composite all visible independent overlays onto one transparent 1280x720 RGBA layer.
+
+        `verse` is intentionally ignored here (the server has no live recitation tracker; only Sada
+        Studio renders it when `compositing == "studio"`), and any unknown overlay key is ignored.
+        """
         px = self.px
         img = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
-        if not overlays:
+        if not isinstance(overlays, dict) or not overlays:
             return img
-        qr = overlays.get("qr") or {}
-        banner = overlays.get("banner") or {}
-        logo = overlays.get("logo") or {}
+        qr = overlays.get("qr") if isinstance(overlays.get("qr"), dict) else {}
+        banner = overlays.get("banner") if isinstance(overlays.get("banner"), dict) else {}
+        logo = overlays.get("logo") if isinstance(overlays.get("logo"), dict) else {}
         qr_visible = bool(qr.get("visible")) and bool(qr.get("url"))
         qr_corner = str(qr.get("corner") or "tr")
         qr_card = self._qr_card(qr["url"], str(qr.get("label") or "")) if qr_visible else None

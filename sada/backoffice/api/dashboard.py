@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from starlette.concurrency import run_in_threadpool
 
 from ...i18n import _
-from .. import db, live, orm, studio_service
+from .. import db, live, orm, recitation_live, studio_service
 from ..context import CtxDep, NotFound, count_clips, for_viewer, imam_filter, live_status
 from ..models import Audit, Khutba, User
 from .common import _ok
@@ -97,6 +97,8 @@ async def live_command(cmd: str, ctx: CtxDep):
         # the orchestrator answers with the state after the command (and its `rev`): no second request then
         etat = live.remember(ctx.mosque, r)
         etat = for_viewer(ctx, etat) if etat is not None else live_status(ctx, forcer=True)
+        if cmd in ("stop", "cancel") and not live.on_air(etat):
+            recitation_live.clear(ctx.mosque["id"])
         return _ok(r.get("message", "ok"), state=r.get("state"), live=etat, rev=etat.get("rev"), studio=studio)
     except live.OrchestratorError as e:
         details = {k: v for k, v in {"commande": cmd, "valeur": valeur, "erreur": str(e)}.items() if v}

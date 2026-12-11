@@ -53,6 +53,38 @@ class Media:
         return round(self.offsets[k] + pos, 1) if 0 <= k < len(self.offsets) else None
 
 
+def place_mark(s: dict, m: dict, media: Media | None) -> float | None:
+    """A mark the control room made during session `s` ({"at"} or, once the session went on in another recording,
+    {"recording", "pos"}), in s from the start of the session; None when it cannot be placed (never guessed)."""
+    at = m.get("at")
+    if at is not None:
+        return float(at)
+    start = media.start if media is not None else None
+    if media is None or start is None or m.get("recording") is None:
+        return None
+    placed = media.position(int(m["recording"]) - (s.get("recording") or 0), float(m.get("pos") or 0.0))
+    return round(max(placed - start, 0.0), 1) if placed is not None else None
+
+
+def verse_on_air(s: dict, media: Media | None = None) -> list[tuple[float, float | None]]:
+    """Spans of session `s` (s from its start; end None: to the end) where Sada Studio drew the verse subtitle on
+    air: the stream, and so the clips cut from it, already carry it."""
+    spans: list[tuple[float, float | None]] = []
+    since = None
+    for m in s.get("verse_marks") or []:
+        at = place_mark(s, m, media)
+        if at is None:
+            continue
+        if m.get("on") and since is None:
+            since = at
+        elif not m.get("on") and since is not None:
+            spans.append((since, at))
+            since = None
+    if since is not None:
+        spans.append((since, None))
+    return spans
+
+
 def indexes(data: dict, s: dict) -> list[int]:
     """Numbers of the recordings the session spans, in order (one for a run recorded before the range existed)."""
     recs = data.get("recordings") or []

@@ -858,3 +858,15 @@ def test_import_corrige_la_nature_d_une_seance_deja_importee(env):
 def test_import_garde_l_orateur_saisi(env):
     """L'orateur saisi à l'import (sessions.json) arrive dans la fiche."""
     assert _ajoute_dars(env)["speaker"] == "Mosquée Avicenne"
+
+
+def test_un_clip_de_tarawih_s_ouvre_depuis_la_file_de_validation(env):
+    """A recitation clip of a tarawih night is listed in the queue: its sheet must open, not answer 404."""
+    set_khutba(env["conn"], env["kid"], kind="tarawih")
+    c = client(env, "admin")
+    cid = clip_ids(env)[0]
+    assert c.get(f"/api/v1/clips/{cid}").status_code == 200
+    assert c.get(f"/media/clip/{cid}.mp4").status_code == 200
+    assert c.ecrire(f"/clips/{cid}/decision", {"decision": "valide"}).status_code == 200
+    # the khutba routes still do not see the night
+    assert c.get(f"/api/v1/sermons/{env['kid']}").status_code == 404

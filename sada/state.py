@@ -76,8 +76,9 @@ WAITING = (State.IDLE, State.ARMED, State.BEFORE, State.INTERMISSION)
 # back-office choices all read this one tuple.
 EXTEND_MINUTES = ("5", "15")
 
-# Live overlays (independent of the active scene): QR code, lower-third banner, mosque logo.
-OVERLAY_KINDS = ("qr", "banner", "logo")
+# Live overlays (independent of the active scene): QR code, lower-third banner, mosque logo,
+# and live recitation verse banner (state owned here; tracked and drawn by Sada Studio only).
+OVERLAY_KINDS = ("qr", "banner", "logo", "verse")
 OVERLAY_CORNERS = ("tl", "tr", "bl", "br")
 OVERLAY_URL_MAX = 512
 OVERLAY_LABEL_MAX = 60
@@ -113,6 +114,7 @@ def default_overlays() -> dict[str, dict]:
         "qr": {"visible": False, "url": "", "label": "", "corner": "tr"},
         "banner": {"visible": False, "title": "", "subtitle": ""},
         "logo": {"visible": False},
+        "verse": {"visible": False},
     }
 
 
@@ -124,7 +126,7 @@ def normalize_overlay(kind: str, patch: dict, current: dict | None = None) -> di
         raise ValueError(_("an overlay object is expected"))
     base = dict(default_overlays()[kind])
     if isinstance(current, dict):
-        base.update(current)
+        base.update({k: current[k] for k in base if k in current})
     if "visible" in patch:
         base["visible"] = bool(patch["visible"])
     if kind == "qr":
@@ -317,6 +319,9 @@ class SessionRec:
     reciters: list[str] = field(default_factory=list)  # tarawih: the night's reciters, in order
     reciter: str | None = None  # tarawih: current reciter, only when known (never guessed)
     reciter_marks: list[dict] = field(default_factory=list)  # tarawih: {"at": s from start, "name"}
+    # the verse subtitle drawn on air by Sada Studio: {"at": s from start, "on"}. Clips cut from such a stream
+    # already carry it, so the pipeline does not burn a second card over it.
+    verse_marks: list[dict] = field(default_factory=list)
 
     def event(self) -> dict | None:
         """Event carried by the session (None for an ordinary khutba); same shape as EventInstance.as_event()."""
@@ -394,6 +399,9 @@ class Machine:
         self._adhoc: SessionRec | None = None  # off-programme session about to open (see start_adhoc)
         self._adhoc_over = False  # the off-programme session just ended: its end screen hands back to the plan
         self.overlays: dict[str, dict] = default_overlays()
+        # Sada Studio composes the picture (set by the orchestrator): only then is the verse overlay drawn on air.
+        self.studio_composes = False
+        self._verse_on_air = False
         self.transition: str = DEFAULT_TRANSITION
         self.custom_scene: str | None = None
         # Which `custom:<slug>` scenes have an image the engine holds; set by the orchestrator. Nothing is known
@@ -555,6 +563,8 @@ class Machine:
         r.recording, r.start_pos = self.pos_fn()
         r.start_clock = f"{sig.now:%H:%M:%S}"
         self.live = r
+        if self._verse_on_air:
+            r.verse_marks.append({"at": 0.0, "on": True})
 
     def _close(self, sig: Signals, reason: str) -> None:
         r = self.live
@@ -987,15 +997,32 @@ class Machine:
             return _("no reciter listed for tonight")
         i = (r.reciters.index(r.reciter) + 1) % len(r.reciters) if r.reciter in r.reciters else 0
         r.reciter = r.reciters[i]
+        r.reciter_marks.append({**self._mark_here(r), "name": r.reciter})
+        return _("current reciter: {name}", name=r.reciter)
+
+    def _mark_here(self, r: SessionRec) -> dict:
+        """Where the live recording stands in session `r`: {"at": s from its start}."""
         rec, pos = self.pos_fn()
         at = pos - r.start_pos if rec == r.recording and r.start_pos is not None else None
-        mark = {"at": round(max(at, 0.0), 1) if at is not None else None, "name": r.reciter}
+        mark: dict = {"at": round(max(at, 0.0), 1) if at is not None else None}
         if at is None and r.start_pos is not None:
-            # the night went on in another recording (relaunch, signal back): the raw position is kept, the back
+            # the session went on in another recording (relaunch, signal back): the raw position is kept, the back
             # office puts it on the timeline of the assembled recording (see session_media.Media.offsets)
             mark.update(recording=rec, pos=round(pos, 1))
-        r.reciter_marks.append(mark)
-        return _("current reciter: {name}", name=r.reciter)
+        return mark
+
+    def _note_verse(self) -> None:
+        """Remember, in the open session, when the verse subtitle starts or stops being drawn on air."""
+        on = self.studio_composes and bool(self.overlays.get("verse", {}).get("visible"))
+        if on == self._verse_on_air:
+            return
+        self._verse_on_air = on
+        if self.live is not None:
+            self.live.verse_marks.append({**self._mark_here(self.live), "on": on})
+
+    def set_studio_composes(self, on: bool) -> None:
+        self.studio_composes = bool(on)
+        self._note_verse()
 
     def _janaza(self, sig, arg):
         """arg = "name" or "name|note": the record entered in the dashboard (optional fields).
@@ -1308,6 +1335,7 @@ class Machine:
         """Update one overlay independently of the active scene and automatic mode."""
         updated = normalize_overlay(kind, data, self.overlays.get(kind))
         self.overlays[kind] = updated
+        self._note_verse()
         self.touch()
         state = "on" if updated.get("visible") else "off"
         self.log(_("Overlay {kind}: {state}", kind=kind, state=state))

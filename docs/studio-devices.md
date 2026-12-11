@@ -91,7 +91,9 @@ sleep disabled); only an explicit `false` is a problem.
   "next":    {"slot_id": "…", "type": "dars", "title": "Tafsir", "starts_at": "…Z", "ends_at": "…Z", "starts_in_s": 5400},
   "slots":   [ /* the next 5 slots, same shape as `next` */ ],
   "config":  {"name": "Prayer hall PC", "mosque": {"name", "slug", "timezone"}, "heartbeat_interval_s": 30,
-              "start_margin_s": 120, "token_path": "/api/v1/live/studio/token", "whip_path": "/api/v1/live/studio/whip"},
+              "start_margin_s": 120, "recitation_screens": false,
+              "recitation_translation": "ar_fr",
+              "token_path": "/api/v1/live/studio/token", "whip_path": "/api/v1/live/studio/whip"},
   "credentials": {"device_id": "sdev_12", "device_secret": "sdev_12.…"},  // only when a rotation was requested: store it, use it from now on
   "preview": {"on": true, "expires_in": 41, "whip_path": "/api/v1/live/studio/preview/whip"}  // or null: see below
 }
@@ -99,6 +101,23 @@ sleep disabled); only an explicit `false` is a problem.
 
 `heartbeat_interval_s` drops to 5 while the web control room is open (its poll marks it watched), so a request
 for the picture is seen within seconds; it is 30 otherwise.
+
+`recitation_translation` is the mosque's subtitle preference: `"ar"` sends Arabic only, and `"ar_fr"` (the
+default) adds the French translation by Muhammad Hamidullah.
+
+### Qur'an text and translation
+
+`GET /api/v1/studio/quran/{surah}` (`surah` 1–114) returns the Uthmani word arrays from the committed
+`web/public/quran/<surah>.json` asset, with the French translation attached by ayah number:
+
+```json
+{"surah":53,"name_ar":"النجم","name_translit":"An-Najm",
+ "ayahs":[{"words":["وَالنَّجْمِ","إِذَا","هَوَىٰ"],"fr":"Par l'étoile à son déclin !"}]}
+```
+
+The route uses the paired Studio device bearer. Its strong `ETag` is content-derived; `If-None-Match` receives
+`304`, and the response is private-cacheable for one day. If alquran.cloud or its cached translation is
+unavailable, the route still serves every Arabic ayah with `fr: null`.
 
 `current.source` is `schedule` or `manual`. `current` is `null` in standby. Only one device per mosque is
 ordered `live` (the manual live's device, else the holder of the stream, else the oldest online): the others
@@ -130,6 +149,37 @@ get `standby` / `other_device`. A device displaced by an administrator gets `sta
 credential as a bearer **in addition to** the session cookie. For a device, the token is refused with
 `409 {code:"not_ordered"}` unless it is ordered `live`, and with `409 {code:"live_active"}` when another source
 holds the stream. The WHIP start/end are journaled (`studio.whip.debut|fin`, with the device name).
+
+### Overlays (`PATCH /api/v1/studio/live/overlays/{kind}`, `PATCH /api/v1/live/regie/overlays/{kind}`)
+
+Live overlays are independent of the active scene and live in the server's state (`overlays` in the status
+payload, `rev` incremented on every mutation). Supported `kind` values:
+
+| `kind` | Fields | Rendered by |
+|---|---|---|
+| `qr` | `{visible: bool, url: "https://…", label, corner: "tl"\|"tr"\|"bl"\|"br"}` | Sada Studio (when `compositing: "studio"`) or server |
+| `banner` | `{visible: bool, title, subtitle}` | Sada Studio or server |
+| `logo` | `{visible: bool}` | Sada Studio or server |
+| `verse` | `{visible: bool}` | **Sada Studio only** (live Qur'an recitation tracker; the server holds only the on/off state and draws nothing for it) |
+
+Older studios that do not know `verse` ignore it safely. Unknown `kind` values are rejected with `422`.
+
+### Live recitation position
+
+When `config.recitation_screens` is `true`, the Studio may publish the current Qur'an position:
+
+`POST /api/v1/studio/live/recitation` with the device bearer and
+`{"seq": 123, "position": {"surah": 53, "ayah": 1, "word": 4}}`, or `position: null` when no position
+is available. `seq` is a non-negative, monotonically increasing integer for that device. The position
+contains only numeric surah, ayah and word numbers (surah 1–114, valid ayah for that surah, word 1–200);
+unknown fields and invalid values are rejected with `422`.
+
+Only the device currently publishing the mosque's live, or holding its setup/rehearsal lease, may send
+positions; other paired devices receive `409 not_publishing`. Lower sequence numbers are ignored.
+The server accepts at most four updates per second per device; a five-second keepalive is sufficient.
+The latest position expires after 15 seconds without an update and is cleared when the screen routes
+observe the programme stop. The cache is process-local: a back-office restart clears it, and multiple
+back-office replicas do not share positions.
 
 ### The control room drives the studio
 
@@ -241,5 +291,5 @@ inject these variables yet (to be added in the deployment values, secret for the
 `studio.appareil.appaire|renomme|revoque|desappaire|rotation.demandee|rotation`, `studio.appairage.refuse`,
 `studio.direct.manuel.debut|fin`, `studio.direct.annonce`, `studio.creneau.arret`, `studio.reprise`,
 `studio.publication.refusee`, `studio.reglages`, `studio.alertes.preferences|desabonnement`,
-`studio.incident.ouvert|resolu`, `studio.mail.*`, plus `studio.jeton`, `studio.whip.debut|fin` and
-`studio.apercu.debut|fin` (the control room's preview).
+`studio.recitation.traduction.reglages`, `studio.incident.ouvert|resolu`, `studio.mail.*`, plus `studio.jeton`,
+`studio.whip.debut|fin` and `studio.apercu.debut|fin` (the control room's preview).

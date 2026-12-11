@@ -1,5 +1,5 @@
-"""Tarawih replays: each night its own entry (night number, reciters, chapters), playable but never
-transcribed, clipped nor translated, listed apart from the khutbas; an audio night over its slate."""
+"""Tarawih replays: each night its own entry (night number, reciters, chapters), recitation content,
+and clips, listed apart from the khutbas; an audio night over its slate."""
 
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ def test_les_tarawih_restent_hors_des_khutbas(env):
     assert "tarawih" not in kinds("") and "tarawih" not in kinds("?kind=khutba")
     assert kinds("?kind=tarawih") == {"tarawih"}
     assert all(r["kind"] != "tarawih" for r in c.get("/api/v1/dashboard").json()["recent"])
-    # the khutba routes do not see a night: no transcript, clips, subtitles nor dressing
+    # Khutba routes do not see a night; its transcript and clips live on the dedicated replay endpoint.
     assert c.get(f"/api/v1/sermons/{kid}").status_code == 404
     assert c.ecrire(f"/sermons/{kid}/clips", {"start": 0, "end": 30, "kind": "verset"}).status_code == 404
     night = c.get(f"/api/v1/tarawih/nights/{kid}").json()
@@ -86,6 +86,64 @@ def test_les_tarawih_restent_hors_des_khutbas(env):
     assert night["reciters"] == ["Imam A", "Imam B"] and night["segments"] == []
     assert c.get(f"/api/v1/tarawih/nights/{env['kid']}").status_code == 404  # a khutba is not a night
     assert c.get("/api/v1/session").json()["counts"]["tarawih"] == 1  # the navigation shows the page
+
+
+def test_une_nuit_tarawih_est_enrichie_par_le_pipeline(env):
+    _night(env)
+    m = _mosque(env)
+    importer.import_tarawih(env["conn"], m, RUN, extract_video=False, log=lambda *_: None)
+
+    output = Path(m["output_dir"]) / RUN / "session1"
+    (output / "clips").mkdir(parents=True)
+    verse = {
+        "surah": 53,
+        "ayah": 1,
+        "surah_name": "An-Najm",
+        "score": 99,
+        "start": 2.0,
+        "end": 8.0,
+        "heard": "والنجم إذا هوى",
+        "verse_text": "والنجم إذا هوى",
+        "verse_fr": "Par l'étoile à son déclin!",
+        "coverage": 1.0,
+        "ref": "53:1",
+        "confidence": "court",
+        "candidates": [],
+        "via": "recitation",
+    }
+    (output / "transcript.json").write_text(json.dumps({"segments": [], "duration": 30.0}))
+    (output / "verses.json").write_text(json.dumps([verse]))
+    (output / "notes.md").write_text("## Thème (résumé généré)\n\nSourates récitées : An-Najm (1).\n")
+    (output / "clips" / "clip1_verset_A-VALIDER.mp4").write_bytes(b"clip")
+    (output / "clips" / "manifest.json").write_text(
+        json.dumps(
+            [
+                {
+                    "idx": 1,
+                    "kind": "verset",
+                    "title": "Sourate An-Najm, verset 1",
+                    "why": "Sourate An-Najm, verset 1",
+                    "start": 2.0,
+                    "end": 9.0,
+                    "file": "clip1_verset_A-VALIDER.mp4",
+                    "video_source": str(Path(env["root"]) / "rec.mkv"),
+                    "source_offset": 0.0,
+                }
+            ]
+        )
+    )
+    importer.import_run(env["conn"], m, RUN, extract_video=False, log=lambda *_: None)
+
+    k = one(env["conn"], models.Khutba, run_id=RUN)
+    assert k["output_dir"] == str(output) and k["verses_count"] == 1
+    assert k["theme"] == "Sourates récitées : An-Najm (1)."
+    c = client(env, "admin")
+    night = c.get(f"/api/v1/tarawih/nights/{k['id']}").json()
+    assert night["summary"] == "Sourates récitées : An-Najm (1)."
+    assert [v["ref"] for v in night["verses"]] == ["53:1"]
+    assert [(clip["idx"], clip["kind"]) for clip in night["clips"]] == [(1, "verset")]
+    listed = c.get("/api/v1/sermons?kind=tarawih").json()["items"][0]
+    assert listed["clips"] == 1 and listed["verses_count"] == 1
 
 
 def test_nuit_audio_rejouee_sur_l_ecran_fixe(env, monkeypatch):

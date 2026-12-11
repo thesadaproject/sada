@@ -605,6 +605,7 @@ class Orchestrator:
         if stage is None or stage.compositing == mode:
             return
         stage.compositing = mode
+        stage.machine.set_studio_composes(mode == "studio")
         stage.shown_key = stage.overlay_key = None
         stage.machine.touch()
         log.info(

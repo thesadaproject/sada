@@ -205,6 +205,32 @@ def _store_verse_fr(cache: dict, verses: list[dict], d: dict, log) -> None:
             log(_("translation: Hamidullah excerpt not literal for {key}, full translation kept", key=key))
 
 
+def _covered_by_recitation(segment: dict, matches: list[dict]) -> bool:
+    """A segment overlapping Tilawa is not sent wholesale for free-form translation."""
+    start, end = float(segment["start"]), float(segment["end"])
+    duration = end - start
+    if duration <= 0:
+        return False
+    spans = sorted(
+        (max(start, float(m["start"])), min(end, float(m["end"])))
+        for m in matches
+        if m.get("via") == "recitation" and float(m["end"]) > start and float(m["start"]) < end
+    )
+    covered = 0.0
+    current_start = current_end = None
+    for left, right in spans:
+        if current_end is None:
+            current_start, current_end = left, right
+        elif left <= current_end:
+            current_end = max(current_end, right)
+        else:
+            covered += current_end - current_start
+            current_start, current_end = left, right
+    if current_end is not None:
+        covered += current_end - current_start
+    return covered > 0
+
+
 def translate_session(
     segments: list[dict],
     matches: list[dict],
@@ -224,9 +250,11 @@ def translate_session(
     cache_path = Path(cache_path)
     cache = json.loads(cache_path.read_text()) if cache_path.exists() else empty()
     vms = shown(matches, ambiguous=True)
-    ar = [(i, s) for i, s in enumerate(segments) if needs_fr(s["text"])]
+    ar = [(i, s) for i, s in enumerate(segments) if needs_fr(s["text"]) and not _covered_by_recitation(s, matches)]
     todo = [(i, s) for i, s in ar if _seg_key(s["text"]) not in cache["seg"]]
-    vtodo = [m for m in vms if verse_key(m) not in cache["verse_fr"]]
+    vtodo = [
+        m for m in vms if verse_key(m) not in cache["verse_fr"] and m.get("heard") and m.get("via") != "recitation"
+    ]
     if (todo or vtodo) and use_llm:
         log(
             _(

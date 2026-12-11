@@ -135,6 +135,16 @@ def test_les_ecrans_pleins_se_dessinent_avec_les_textes_personnalises():
         assert img.size == (1280, 720)
 
 
+def test_les_runs_bidi_gardent_le_separateur_entre_arabe_et_latin():
+    from sada.scenes import _runs
+
+    assert _runs("سورة النجم · An-Najm") == [
+        ("An-Najm", False),
+        (" · ", False),
+        ("سورة النجم", True),
+    ]
+
+
 def test_a_big_template_answer_is_read_whole():
     """The template answer (one page per screen, logo embedded) is far over 64 KB: it must not be cut."""
     import http.server

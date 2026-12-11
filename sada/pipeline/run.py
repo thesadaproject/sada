@@ -17,16 +17,17 @@ from pathlib import Path
 from .. import paths, runs
 from ..i18n import _
 from ..session_media import session_media
+from ..session_media import verse_on_air as on_air_spans
 from ..text import duration as fmt_t
 from . import clips as clipmod
-from . import llm
+from . import llm, recitation
 from . import notes as notemod
 from . import select as selmod
 from . import settings as reglages
 from . import transcribe as tr
 from . import translate as trmod
 from .output import SessionOutput, clip_entry
-from .quran import load_verses
+from .quran import load_uthmani_text, load_verses
 from .verses import VerseIndex, detect, review_ai, to_dicts
 
 
@@ -87,11 +88,15 @@ def process(
     arabic_retry: bool | None = None,
     logo: str | None = None,
     brand: dict | None = None,
+    kind: str = "khutba",
+    verse_on_air: list[tuple[float, float | None]] | None = None,
 ):
     """src = recording for the audio/transcription; clip_video = clean video (without overlay) for the clips.
 
     clip_video is either aligned with src (same ffmpeg process: same positions), or another video of the same
     khutba (align=True): the offset is then recovered by audio cross-correlation.
+    verse_on_air: spans (session time) where Sada Studio drew the verse subtitle on air; the verses recited there
+    are marked `on_air` and get no card in the clips, which already carry the subtitle.
     """
     o = SessionOutput(outdir)
     o.dir.mkdir(parents=True, exist_ok=True)
@@ -118,10 +123,33 @@ def process(
     )
     step("verses")
     log(_("loading the Quran + index"))
-    idx = VerseIndex(load_verses())
+    quran_verses = load_verses()
+    idx = VerseIndex(quran_verses)
     ms = to_dicts(detect(segs, idx))
     if use_llm:
         ms = review_ai(ms, log)
+    if recitation.available():
+        rec_runs = recitation.scan(wav, log)
+        if rec_runs is not None:
+            if rec_runs and nclips:
+                try:
+                    uthmani = load_uthmani_text()
+                    for verse in quran_verses:
+                        verse["text"] = uthmani.get((int(verse["surah"]), int(verse["ayah"])), verse["text"])
+                except Exception as exc:  # noqa: BLE001 — clean Quran text remains a safe fallback
+                    log(_("recitation: Uthmani text unavailable ({error})", error=exc))
+            recited = recitation.to_matches(rec_runs, quran_verses, segs)
+            before = len(ms)
+            ms = recitation.merge(ms, recited)
+            log(
+                _(
+                    "recitation: {recited} verse(s) tracked, merged with {whisper} Whisper match(es) -> {total}",
+                    recited=len(recited),
+                    whisper=before,
+                    total=len(ms),
+                )
+            )
+    ms = clipmod.mark_on_air(ms, verse_on_air or [])
     o.write(o.verses, ms)
     log(
         _(
@@ -131,7 +159,7 @@ def process(
         )
     )
     step("notes")
-    md, extra = notemod.build_notes(label, segs, ms, res, use_llm, log)
+    md, extra = notemod.build_notes(label, segs, ms, res, use_llm, log, kind=kind)
     o.notes.write_text(md, encoding="utf-8")
     log(_("notes -> {path} (summary: {method})", path=o.notes, method=extra["summary"].get("method")))
     manifest = []
@@ -142,7 +170,12 @@ def process(
     step("translate")
     wins = []
     if nclips:
-        wins = selmod.select_clips(segs, res["duration"], nclips, use_llm=use_llm, log=log)
+        recitation_wins = selmod.recitation_clips(ms, res["duration"], log=log)
+        wins = (
+            recitation_wins
+            if recitation_wins is not None
+            else selmod.select_clips(segs, res["duration"], nclips, use_llm=use_llm, log=log)
+        )
     if nclips and not wins:
         log(_("no publishable clip: nothing is edited"))
     # Traduction des deux sens : la piste `fr` couvre tout le sermon en français (paroles
@@ -271,6 +304,7 @@ def _main(argv=None):
         "--crop", help=_("9:16 crop: x=0.52,top=0,bottom=0.15 (fractions; bottom = burnt-in banner to exclude)")
     )
     ap.add_argument("--title", default=clipmod.DEFAULT_TITLE)
+    ap.add_argument("--kind", choices=("khutba", "dars", "conference", "tarawih"), default="khutba")
     ap.add_argument("--subtitle", default="", help=_("line under the clip title (e.g. mosque · date)"))
     ap.add_argument(
         "--arabic-retry",
@@ -320,7 +354,7 @@ def _main(argv=None):
     if forced:
         opts["align"] = mode == "auto"
     if a.input:
-        r = process(a.input, a.start, a.end, a.label, out / a.label, clip_video=forced or None, **opts)
+        r = process(a.input, a.start, a.end, a.label, out / a.label, clip_video=forced or None, kind=a.kind, **opts)
         print(json.dumps(r, ensure_ascii=False, indent=1))
         return
     sj = Path(a.sessions) if a.sessions else runs.latest()
@@ -347,7 +381,9 @@ def _main(argv=None):
         if not live:
             log(_("session {index} ({planned}) skipped: no recording", index=s["index"], planned=s["planned"]))
             continue
-        sopts = dict(opts, header=session_header(s, data, a)) if opts["header"] else opts
+        sopts = dict(opts, kind=s.get("kind") or "khutba")
+        if opts["header"]:
+            sopts["header"] = session_header(s, data, a)
         r = process(
             live,
             media.start,
@@ -355,6 +391,7 @@ def _main(argv=None):
             f"{runs.session_dir(s['index'])}_{s['planned'].replace(':', 'h')}",
             outdir,
             clip_video=forced or _clip_video(clean),
+            verse_on_air=on_air_spans(s, media),
             **sopts,
         )
         log(

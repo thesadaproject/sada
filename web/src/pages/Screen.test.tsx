@@ -2,6 +2,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fatiha from "../../public/quran/1.json";
 import "../i18n";
 
 const playStreamMock = vi.fn();
@@ -240,4 +241,92 @@ describe("Screen receiver page (/ecran)", () => {
     expect(screen.getByText("Mosquée Al-Nour")).toBeTruthy();
     expect(screen.getByTestId("offline-badge").textContent).toContain("Reconnexion");
   });
+
+  /** A paired screen during a live; `recitation` answers /screen/recitation, `poll` can change the state. */
+  function liveScreen(recitation: () => unknown, setting: (poll: number) => boolean = () => true) {
+    localStorage.setItem(CREDENTIAL_KEY, "sscr_5.valid");
+    let polls = 0;
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/v1/screen/state") {
+        polls += 1;
+        return Promise.resolve(jsonResponse({
+          name: "Salle",
+          mosque: { name: "Mosquée Exemple", slug: "exemple" },
+          live: true,
+          since: null,
+          audio: false,
+          idle: "black",
+          poll_s: 5,
+          rev: polls,
+          recitation_screens: setting(polls),
+        }));
+      }
+      if (url === "/api/v1/screen/recitation") return Promise.resolve(jsonResponse(recitation()));
+      if (url.startsWith("/quran/1.json?v=")) return Promise.resolve(jsonResponse(fatiha));
+      return Promise.resolve(new Response("", { status: 404 }));
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    render(
+      <MemoryRouter initialEntries={["/ecran"]}>
+        <Screen />
+      </MemoryRouter>,
+    );
+  }
+
+  const following = (position: { surah: number; ayah: number; word: number } | null) => ({
+    enabled: true,
+    live: true,
+    position,
+    age_ms: position ? 100 : null,
+  });
+  const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const videoBox = () => screen.getByTestId("video-box").className;
+
+  it("puts the recited verse beside the picture without ever remounting the player", async () => {
+    let position: { surah: number; ayah: number; word: number } | null = null;
+    liveScreen(() => following(position));
+    await tick(0);
+    const video = document.querySelector("video");
+    expect(videoBox()).toContain("w-full");
+    expect(screen.getByTestId("quran-follow").dataset.visible).toBe("false");
+
+    position = { surah: 1, ayah: 2, word: 3 };
+    await tick(1000);
+    expect(videoBox()).toContain("w-[32%]");
+    expect(screen.getByTestId("quran-follow").dataset.visible).toBe("true");
+    expect(screen.getByTestId("quran-ref").textContent).toBe("1:2");
+
+    // Ruku and sujud: the text fades, the layout is held 90 s, then the picture takes the screen back.
+    position = null;
+    await tick(1000);
+    expect(screen.getByTestId("quran-follow").dataset.visible).toBe("false");
+    await tick(89_000);
+    expect(videoBox()).toContain("w-[32%]");
+    await tick(2000);
+    expect(videoBox()).toContain("w-full");
+
+    expect(document.querySelector("video")).toBe(video);
+    expect(playStreamMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no panel and asks for no position while the mosque has not enabled it", async () => {
+    liveScreen(() => following({ surah: 1, ayah: 1, word: 1 }), () => false);
+    await tick(3000);
+    expect(screen.queryByTestId("quran-panel")).toBeNull();
+    expect(videoBox()).toContain("w-full");
+    expect(fetchMock.mock.calls.some(([u]) => u === "/api/v1/screen/recitation")).toBe(false);
+  });
+
+  it("returns to the full picture at once when the setting is turned off", async () => {
+    liveScreen(() => following({ surah: 1, ayah: 1, word: 1 }), (poll) => poll === 1);
+    await tick(1000);
+    expect(videoBox()).toContain("w-[32%]");
+    const video = document.querySelector("video");
+    await tick(4500);
+    expect(screen.queryByTestId("quran-panel")).toBeNull();
+    expect(videoBox()).toContain("w-full");
+    expect(document.querySelector("video")).toBe(video);
+    expect(playStreamMock).toHaveBeenCalledTimes(1);
+  });
 });
+
