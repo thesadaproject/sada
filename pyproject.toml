@@ -26,12 +26,12 @@ dependencies = [
   "python-multipart",
   "argon2-cffi",
   "httpx",
-  "sqlalchemy>=2.0.58",
+  "sqlalchemy>=2.0.59",
   "wordfreq>=3.1.1",
   "psycopg[binary]>=3.3.9",
-  "opentelemetry-sdk>=1.45.2",
+  "opentelemetry-sdk>=1.46.1",
   "opentelemetry-exporter-otlp-proto-http>=1.45.2",
-  "opentelemetry-instrumentation-fastapi>=0.66b2",
+  "opentelemetry-instrumentation-fastapi>=0.67b1",
   "alembic>=1.16",
 ]
 [dependency-groups]
