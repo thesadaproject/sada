@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.0-alpha.51](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.50...sada-v0.1.0-alpha.51) (2026-12-11)
+
+
+### Features
+
+* follow Quran recitation live and in post-live processing ([#196](https://github.com/thesadaproject/sada/issues/196)) ([25a395c](https://github.com/thesadaproject/sada/commit/25a395c8ea67637c1370da295ca4f8cf6c63ff3d))
+
+
+### Bug Fixes
+
+* 24 race/state bugs found with Tear models ([#189](https://github.com/thesadaproject/sada/issues/189)) ([1503e6e](https://github.com/thesadaproject/sada/commit/1503e6eb25a63e123eac1536c3261af91a675aaf))
+
 ## [0.1.0-alpha.50](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.49...sada-v0.1.0-alpha.50) (2026-12-09)
 
 
