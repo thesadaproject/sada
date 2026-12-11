@@ -281,6 +281,9 @@ def test_recitation_screen_route_returns_only_fresh_numeric_position_without_hea
     screen_devices.invalidate_recitation_setting(env["mid"])
     relay.online = True
     screen_devices._health_cache.clear()
+    # A screen that already spoke (its first authenticated call marks it seen): polled every second, this route
+    # never writes to the database.
+    update(env["conn"], models.ScreenDevice, {"last_seen_at": 1000.0}, id=sid)
     before_seen = one(env["conn"], models.ScreenDevice, id=sid)["last_seen_at"]
     recitation_live.publish(env["mid"], 123, 4, {"surah": 53, "ayah": 1, "word": 7})
 
