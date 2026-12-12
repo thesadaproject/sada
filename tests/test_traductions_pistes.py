@@ -8,7 +8,6 @@ traduction Hamidullah, jamais un modèle. Les caches sur disque évitent toute r
 from __future__ import annotations
 
 import json
-import os
 
 import pytest
 
@@ -182,14 +181,13 @@ def test_traduction_sans_modele_ne_maquille_rien(tmp_path):
 fastapi = pytest.importorskip("fastapi")
 from conftest import client, insert, one  # noqa: E402
 
-from sada.backoffice import models  # noqa: E402
+from sada.backoffice import models, traduction  # noqa: E402
 
 
 def _ecrire_etat(env, **champs) -> None:
-    from sada.pipeline.output import SessionOutput
-
-    o = SessionOutput(env["k"]["output_dir"])
-    o.translation_job.write_text(json.dumps(champs), encoding="utf-8")
+    k = _khutba(env)
+    traduction.JOB.store.ensure_row(env["conn"], k)
+    traduction.JOB.store.write(env["conn"], k, None, None, champs)
 
 
 def _khutba(env) -> dict:
@@ -255,7 +253,7 @@ def _habille(env) -> None:
 def test_api_srt_repond_pendant_la_traduction_et_dit_l_etat(env):
     env["k"] = _khutba(env)
     _habille(env)
-    _ecrire_etat(env, status="en_cours", progress=0.4, pid=os.getpid())
+    _ecrire_etat(env, status="en_cours", progress=0.4)
     c = client(env, "imam")
     fr = c.get(f"/api/v1/sermons/{env['kid']}/habillage/sous-titres/fr.srt")
     assert fr.status_code == 200
@@ -269,8 +267,8 @@ def test_api_srt_repond_pendant_la_traduction_et_dit_l_etat(env):
     assert int(ar.headers["X-Sada-Subtitles-Done"]) >= 1
     assert int(ar.headers["X-Sada-Subtitles-Total"]) > int(ar.headers["X-Sada-Subtitles-Done"])
 
-    # un « en cours » dont le processus a disparu est un échec, pas une attente éternelle
-    _ecrire_etat(env, status="en_cours", progress=0.4, pid=999999)
+    # un « en cours » dont le serveur s'est arrêté est un échec au redémarrage, pas une attente éternelle
+    traduction.recover_interrupted(env["conn"])
     etat = c.get(f"/api/v1/sermons/{env['kid']}/habillage/sous-titres").json()
     assert etat["translation"]["status"] == "echec"
 

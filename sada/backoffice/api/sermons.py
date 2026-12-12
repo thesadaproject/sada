@@ -223,7 +223,7 @@ def sermon(ctx: CtxDep, kid: int):
         # still being translated is served with the passages it already has, labelled in the menu.
         "subtitles": list(titres["passages"]),
         "subtitles_state": titres["languages"],
-        "translation": traduction.etat(k),
+        "translation": traduction.etat(ctx.conn, k),
         # Clip chosen by hand: possible only if a source video can be cut (same circuit as regeneration).
         "manual_clip": _manual_clip(ctx, k, data),
     }
@@ -233,8 +233,7 @@ def _sermon_state(ctx, k: dict, clips: list[dict]) -> dict:
     """Post-live processing of this khutba (if it came from a run) plus what its clips need."""
     processing = None
     if k.get("run_id") and k.get("session_index") is not None:
-        run_dir = db.mosque_dirs(ctx.mosque)["state"] / k["run_id"]
-        processing = traitement.lire(run_dir).get(str(k["session_index"]))
+        processing = traitement.lire(ctx.conn, ctx.mosque, k["run_id"]).get(str(k["session_index"]))
     branded = states.habillage_state(habillage.ligne(ctx.conn, k["id"]), habillage.fichier_video(k).exists())
     return states.sermon_state(processing, [states.clip_state(c) for c in clips], branded)
 
@@ -283,7 +282,7 @@ async def do_import(ctx: CtxDep):
 
 @router.get("/traitements")
 async def traitements(ctx: CtxDep):
-    items = await run_in_threadpool(traitement.liste, ctx.mosque)
+    items = await run_in_threadpool(traitement.liste, ctx.conn, ctx.mosque)
     return {"items": items, "actif": any(i["etat"] in (JobStatus.PENDING, JobStatus.RUNNING) for i in items)}
 
 
@@ -292,7 +291,7 @@ async def traitement_relancer(ctx: CtxDep):
     f = await ctx.body()
     ctx.require("assign")
     try:
-        traitement.relancer(ctx.mosque, str(f.get("run") or ""), int(f.get("session")))
+        traitement.relancer(ctx.conn, ctx.mosque, str(f.get("run") or ""), int(f.get("session")))
     except (FileNotFoundError, ValueError, TypeError) as e:
         raise Invalid(_("Retry failed: {error}", error=e)) from e
     db.audit(
@@ -356,6 +355,7 @@ async def video_import(ctx: CtxDep):
         if isinstance(e, import_video.ImportRefuse):
             raise Invalid(str(e)) from e
         raise
+    traitement.mettre_en_file(ctx.conn, ctx.mosque, run)
     if key:
         replays.confirm(ctx.conn, ctx.mosque["id"], key, run)
     db.audit(
@@ -447,6 +447,7 @@ async def video_upload_complete(uid: str, ctx: CtxDep):
         if isinstance(e, import_video.EnvoiInconnu | import_video.EnvoiDecale | import_video.ImportRefuse):
             return _envoi_erreur(e)
         raise
+    traitement.mettre_en_file(ctx.conn, ctx.mosque, run)
     if key:
         replays.confirm(ctx.conn, ctx.mosque["id"], key, run)
     db.audit(

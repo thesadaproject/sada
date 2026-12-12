@@ -1,28 +1,25 @@
 """Background jobs: one status vocabulary and one small lifecycle shared by the back-office jobs.
 
-`JobStatus` values are the French strings already stored in the database / JSON state files and read
-by the front end: they must never change.
+`JobStatus` values are the French strings already stored in the database and read by the front end:
+they must never change.
 
 `Job` is a template for "start one thing in a daemon thread and show its state":
 
 * `start` refuses a second run (state already running, or already active in this process), records
   the running state, then runs the job-specific target in a daemon thread (or inline for tests);
-* `read` returns the stored state with interruption recovery (a running state whose owner is gone
-  is reported as failed instead of running forever);
+* `read` returns the stored state;
 * `mark_ready` / `mark_failed` record the end of a run.
 
-Where the state lives is pluggable: `JsonFileStore` (one JSON file, owner = process id) or
-`DbRowStore` (one table row, interrupted runs are recovered once at boot by `recover_interrupted`).
+The state is one table row (`DbRowStore`); a run left running by a stopped server is marked failed once, at boot
+(`recover_interrupted`). Every background job of the back-office (clip regeneration, dressed video, subtitle
+translation) goes through here, and so does the post-live processing queue (`traitement`, same statuses).
 """
 
 from __future__ import annotations
 
 import enum
-import json
-import os
 import threading
 from collections.abc import Callable, Hashable
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import update
@@ -69,60 +66,15 @@ class JobStore:
         """Set the status and/or error (when not None) and the raw `extra` fields."""
         raise NotImplementedError
 
-    def is_orphan(self, row: dict) -> bool:
-        """A running state whose owner has disappeared."""
-        return False
+    def uncaught(self, ref: dict, exc: BaseException) -> None:
+        """A job's target raised without recording its end: stores that can still write do it here.
+
+        The target owns its connection, so a database store cannot record anything at this point: such a
+        job catches its own errors, and `recover_interrupted` is the safety net after a restart.
+        """
 
     def recover_interrupted(self, conn) -> None:
-        """Mark every run left running by a stopped server as failed (no-op for per-read recovery)."""
-
-
-def pid_alive(pid) -> bool:
-    try:
-        os.kill(int(pid), 0)
-    except (TypeError, ValueError, ProcessLookupError):
-        return False
-    except PermissionError:
-        return True
-    return True
-
-
-class JsonFileStore(JobStore):
-    """State in one JSON file written atomically; the owner is the process that started the run."""
-
-    def __init__(self, path_of: Callable[[dict], Path]):
-        self.path_of = path_of
-        self._lock = threading.Lock()
-
-    def read(self, conn, ref: dict) -> dict:
-        try:
-            data = json.loads(self.path_of(ref).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        return data if isinstance(data, dict) else {}
-
-    def write(self, conn, ref: dict, state: JobStatus | None, error: str | None, extra: dict) -> None:
-        fields = dict(extra)
-        if state is not None:
-            fields["status"] = state.value
-            if state is JobStatus.RUNNING:
-                fields["pid"] = os.getpid()
-        if error is not None:
-            fields["error"] = error
-        p = self.path_of(ref)
-        with self._lock:
-            data = self.read(conn, ref)
-            data.update(fields)
-            tmp = p.with_name(f".{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-            try:
-                p.parent.mkdir(parents=True, exist_ok=True)
-                tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-                tmp.replace(p)
-            except OSError:
-                tmp.unlink(missing_ok=True)
-
-    def is_orphan(self, row: dict) -> bool:
-        return not pid_alive(row.get("pid"))
+        """Mark every run left running by a stopped server as failed."""
 
 
 class DbRowStore(JobStore):
@@ -213,11 +165,8 @@ class Job:
     # -- state
 
     def read(self, conn, ref: dict) -> dict:
-        """Stored state; a run whose owner is gone is reported as failed (not persisted)."""
-        row = self.store.read(conn, ref)
-        if row.get("status") == JobStatus.RUNNING.value and self.store.is_orphan(row):
-            row = {**row, "status": JobStatus.FAILED.value, "error": _("interrupted (server stopped)")}
-        return row
+        """Stored state of the entity `ref`."""
+        return self.store.read(conn, ref)
 
     def is_running(self, conn, ref: dict) -> bool:
         return self.read(conn, ref).get("status") == JobStatus.RUNNING.value
@@ -289,8 +238,8 @@ class Job:
                 except BaseException as exc:
                     with self._lock:
                         recorded = key in self._outcomes
-                    if not recorded and isinstance(self.store, JsonFileStore):
-                        self.store.write(None, ref, JobStatus.FAILED, str(exc), {})
+                    if not recorded:
+                        self.store.uncaught(ref, exc)
                     raise
                 with self._lock:
                     failed = self._outcomes.get(key) == telemetry.ERROR

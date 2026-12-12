@@ -278,7 +278,7 @@ def etat(conn, k: dict, m: dict) -> dict:
         # La complétude de chaque langue, elle, se lit toujours : elle décide du bouton de traduction.
         "subtitles": list(sous_titres_vue["passages"]) if pret else [],
         "subtitles_state": sous_titres_vue["languages"],
-        "translation": traduction.etat(k),
+        "translation": traduction.etat(conn, k),
         "size_mb": round(video.stat().st_size / 1048576, 1) if pret else None,
         "video_v": int(video.stat().st_mtime) if pret else 0,
         "preview_ready": apercu.exists(),

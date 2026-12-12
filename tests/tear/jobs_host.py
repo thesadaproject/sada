@@ -14,10 +14,14 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+if str(ROOT / "tests") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tests"))
+
+from memory_store import MemoryStore  # noqa: E402
 
 from sada import runs, upload  # noqa: E402
 from sada.backoffice import import_video, importer  # noqa: E402
-from sada.backoffice.jobs import Job, JsonFileStore  # noqa: E402
+from sada.backoffice.jobs import Job  # noqa: E402
 from tests.tear.host_proto import AssertFailure, TearTest, serve_tests  # noqa: E402
 
 # --------------------------------------------------------------------------- 1. Job lifecycle
@@ -25,12 +29,12 @@ from tests.tear.host_proto import AssertFailure, TearTest, serve_tests  # noqa: 
 
 class JobLifecycleTest(TearTest):
     id = "job-lifecycle"
-    description = "Job.start / before_spawn / crash recovery / concurrent claim invariants"
+    description = "Job.start / before_spawn / uncaught errors / concurrent claim invariants"
     max_steps = 16
 
     def open(self, seed: int, data_dir: str, bug: str | None = None) -> None:
         self._tmp = Path(tempfile.mkdtemp(prefix="tear_job_"))
-        self.job = Job(JsonFileStore(lambda ref: self._tmp / f"{ref['id']}.json"), busy_message=lambda: "busy")
+        self.job = Job(MemoryStore(), busy_message=lambda: "busy")
         self.ref = {"id": 1}
         self.running_count = 0
         self.max_concurrent = 0
@@ -44,7 +48,6 @@ class JobLifecycleTest(TearTest):
             {"action": {"op": "start_fail_before_spawn"}, "weight": 2},
             {"action": {"op": "start_target_crash"}, "weight": 2},
             {"action": {"op": "start_concurrent_pair"}, "weight": 2},
-            {"action": {"op": "inject_dead_pid"}, "weight": 1},
             {"action": {"op": "concurrent_store_writes"}, "weight": 2},
         ]
 
@@ -122,10 +125,6 @@ class JobLifecycleTest(TearTest):
             self.max_concurrent = max(self.max_concurrent, peak[0])
             return {"results": sorted(results), "peak": peak[0]}
 
-        if op == "inject_dead_pid":
-            self.job.store.write(None, self.ref, None, None, {"status": "en_cours", "pid": 999999})
-            return {"injected": True}
-
         if op == "concurrent_store_writes":
             barrier = threading.Barrier(4)
 
@@ -145,8 +144,7 @@ class JobLifecycleTest(TearTest):
 
     def snapshot(self) -> Any:
         row = self.job.read(None, self.ref)
-        tmps = [p.name for p in self._tmp.glob("*.tmp*")]
-        return {"status": row.get("status"), "active": bool(self.job._active), "tmps": tmps}
+        return {"status": row.get("status"), "active": bool(self.job._active)}
 
     def check(self) -> None:
         if self.max_concurrent > 1:
@@ -162,9 +160,6 @@ class JobLifecycleTest(TearTest):
                 "not en_cours",
                 self.job.read(None, self.ref),
             )
-        tmps = list(self._tmp.glob("*.tmp*"))
-        if tmps:
-            raise AssertFailure("temp-file-leak", f"temp files left behind: {[p.name for p in tmps]}")
 
 
 # --------------------------------------------------------------------------- 2. Chunked video upload
