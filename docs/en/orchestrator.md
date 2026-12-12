@@ -120,3 +120,29 @@ and an interface error cuts the broadcast. Separation costs this token; it is wo
 **What if I change machine?**
 You take `data/` with you (database and token), or you let both programs recreate a fresh token on
 the new machine.
+
+## 8. Letting the orchestrator sleep outside its lives
+
+An orchestrator that runs all night does nothing: it holds a container, a relay path and, on a hosted
+plan, billed hours. The back office can now wake it **ten minutes before every slot of the agenda** and
+let it sleep **fifteen minutes after** the last one ends. It uses the same hook as a Sada Studio's setup
+mode: the back office POSTs `{"mosque": "<slug>", "action": "wake" | "sleep"}` to `SADA_SETUP_WAKE_URL`,
+and the platform does the rest (scale a deployment up or down, power a computer on, and so on).
+
+This is **opt-in**: without `SADA_AGENDA_POWER=1`, no order is ever sent and everything behaves as before.
+
+| Variable | Effect |
+| --- | --- |
+| `SADA_AGENDA_POWER=1` | wake and sleep the orchestrator around the agenda |
+| `SADA_SETUP_WAKE_URL` | the address the platform listens on for `wake` / `sleep` |
+
+Rules, in order:
+
+1. **a live on air** (manual ones included): never a sleep order;
+2. **a setup session in progress**: awake until its lease ends;
+3. **a slot**: woken `10 min` before it starts, may sleep `15 min` after it ends;
+4. **an unreadable agenda** (prayer source down, no timezone): neither a wake nor a sleep — a calendar
+   failure never cuts a live;
+5. otherwise: sleep, once (the order is not repeated).
+
+A wake is repeated every five minutes while it is still wanted: a hook that fails once does not cost a live.
