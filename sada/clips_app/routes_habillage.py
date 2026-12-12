@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..pipeline import clips as clip_engine
 from ..pipeline import habillage as hab_engine
 from . import config
 from .db import get_db
@@ -75,7 +76,7 @@ def habillage_apercu(video_id: int, db: Session = Depends(get_db)) -> dict:
     out_dir = config.settings.data_dir / "output" / f"video_{video_id}"
     out_dir.mkdir(parents=True, exist_ok=True)
     out_jpg = out_dir / "apercu.jpg"
-    brand = {"primary": m.primary_color, "accent": m.accent_color} if m else None
+    brand = clip_engine.brand_of(m.primary_color, m.accent_color) if m else None
     hab_engine.apercu(opts, v.source_path, str(out_jpg), mosquee=m.name if m else "Mosquée", brand=brand)
     return {
         "video_id": video_id,

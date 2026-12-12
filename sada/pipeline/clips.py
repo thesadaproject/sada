@@ -23,8 +23,8 @@ from ..events import KHUTBA_TITLE
 from ..i18n import _
 from ..paths import FONTS
 from ..text import AR_RUN, is_arabic, is_translit_word, reshaped_view
+from . import binaries, honorifics
 from . import glossary as glossmod
-from . import honorifics
 from .translate import segment_fr, verse_fr
 from .verses import match_for, recited_arabic, shown
 
@@ -639,7 +639,7 @@ def _pcm(path: str, start: float = 0.0, dur: float | None = None, sr: int = 8000
     import numpy as np
 
     cmd = (
-        ["ffmpeg", "-v", "error", "-ss", f"{start:.3f}", "-i", path]
+        [binaries.ffmpeg(), "-v", "error", "-ss", f"{start:.3f}", "-i", path]
         + (["-t", f"{dur:.3f}"] if dur else [])
         + ["-vn", "-ac", "1", "-ar", str(sr), "-f", "s16le", "-"]
     )
@@ -723,6 +723,12 @@ def crop_filter(crop: dict | None) -> str:
     )
 
 
+def brand_of(green: str | None, gold: str | None) -> dict | None:
+    """The `brand` the engine reads (`green`, `gold`) from a mosque's two colours; None when it set neither."""
+    brand = {k: v.strip() for k, v in (("green", green), ("gold", gold)) if (v or "").strip()}
+    return brand or None
+
+
 def render_clip(
     src: str,
     rec_offset: float,
@@ -770,7 +776,7 @@ def render_clip(
             f"afade=t=in:d=0.3,afade=t=out:st={max(0, dur - fo_a):.2f}:d={fo_a:.2f}[a]"
         )
         cmd = [
-            "ffmpeg",
+            binaries.ffmpeg(),
             "-hide_banner",
             "-loglevel",
             "error",

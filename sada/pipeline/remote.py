@@ -68,7 +68,7 @@ import httpx
 from .. import telemetry
 from ..i18n import _
 from ..text import arabic_ratio, is_arabic_char
-from . import glossary, repair
+from . import binaries, glossary, repair
 from .filesettings import FileSettings
 from .language import code_of
 from .language import measure as measure_language
@@ -309,7 +309,7 @@ def wav_duration(path: str) -> float:
 def cut(src: str, dst: Path, start: float, length: float) -> Path:
     """Extrait [start, start+length] du WAV en mp3 mono 16 kHz (petit et accepté partout)."""
     cmd = [
-        "ffmpeg",
+        binaries.ffmpeg(),
         "-hide_banner",
         "-loglevel",
         "error",
@@ -359,7 +359,7 @@ def silence_ranges(
     au lieu de ne rien dire. Mesurer la session entière coûte un ffmpeg, contre un par segment.
     """
     cmd = [
-        "ffmpeg",
+        binaries.ffmpeg(),
         "-hide_banner",
         "-nostats",
         "-i",
@@ -1006,7 +1006,7 @@ def probe(timeout: float = 90.0) -> tuple[bool, str]:
             piece = Path(work) / "test.mp3"
             subprocess.run(
                 [
-                    "ffmpeg",
+                    binaries.ffmpeg(),
                     "-hide_banner",
                     "-loglevel",
                     "error",

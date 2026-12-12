@@ -10,6 +10,7 @@ from conftest import client, one
 
 from sada import runs
 from sada.backoffice import importer, models
+from sada.pipeline import binaries
 
 RUN = "20270220_190000"
 
@@ -156,7 +157,7 @@ def test_nuit_audio_rejouee_sur_l_ecran_fixe(env, monkeypatch):
         Path(cmd[-1]).write_bytes(b"mp4")
 
     monkeypatch.setattr(importer.subprocess, "run", fake_run)
-    monkeypatch.setattr(importer, "_ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(binaries, "find_ffmpeg", lambda: "ffmpeg")
     importer.import_tarawih(env["conn"], _mosque(env), RUN, slate=b"PNG", log=lambda *a: None)
     cmd = calls[0]
     assert cmd[cmd.index("-i") + 1].endswith(".png")  # first input: the slate
@@ -174,7 +175,7 @@ def test_nuit_filmee_rejouee_avec_la_camera(env, monkeypatch):
         Path(cmd[-1]).write_bytes(b"mp4")
 
     monkeypatch.setattr(importer.subprocess, "run", fake_run)
-    monkeypatch.setattr(importer, "_ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(binaries, "find_ffmpeg", lambda: "ffmpeg")
     importer.import_tarawih(env["conn"], _mosque(env), RUN, slate=b"PNG", log=lambda *a: None)
     assert "0:v:0" in calls[0] and not any(str(x).endswith(".png") for x in calls[0])
 

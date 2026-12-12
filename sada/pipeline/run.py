@@ -346,7 +346,7 @@ def _main(argv=None):
         "nclips": nclips,
         "arabic_retry": a.arabic_retry,
         "logo": a.logo,
-        "brand": {k: v for k, v in (("green", a.brand_green), ("gold", a.brand_gold)) if v} or None,
+        "brand": clipmod.brand_of(a.brand_green, a.brand_gold),
         "crop": {k: float(v) for k, v in (kv.split("=") for kv in a.crop.split(","))} if a.crop else None,
         "header": {"title": a.title, "subtitle": a.subtitle} if a.title else None,
     }

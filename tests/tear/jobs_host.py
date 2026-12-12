@@ -22,6 +22,7 @@ from memory_store import MemoryStore  # noqa: E402
 from sada import runs, upload  # noqa: E402
 from sada.backoffice import import_video, importer  # noqa: E402
 from sada.backoffice.jobs import Job  # noqa: E402
+from sada.pipeline import binaries  # noqa: E402
 from tests.tear.host_proto import AssertFailure, TearTest, serve_tests  # noqa: E402
 
 # --------------------------------------------------------------------------- 1. Job lifecycle
@@ -555,7 +556,7 @@ class ImporterRunsTest(TearTest):
                 target_path.write_bytes(b"partial-corrupt-mp4")
                 raise KeyboardInterrupt("killed")
 
-            with mock.patch.object(importer, "_ffmpeg", return_value="/usr/bin/ffmpeg"):
+            with mock.patch.object(binaries, "find_ffmpeg", return_value="/usr/bin/ffmpeg"):
                 with mock.patch.object(importer.subprocess, "run", side_effect=fake_run):
                     try:
                         importer._extract_video(str(self.rec), 0.0, 10.0, out, log=lambda _m: None)
@@ -577,7 +578,7 @@ class ImporterRunsTest(TearTest):
                 seen_cmds.append(list(cmd))
                 Path(cmd[-1]).write_bytes(b"ok")
 
-            with mock.patch.object(importer, "_ffmpeg", return_value="/usr/bin/ffmpeg"):
+            with mock.patch.object(binaries, "find_ffmpeg", return_value="/usr/bin/ffmpeg"):
                 with mock.patch.object(importer.subprocess, "run", side_effect=fake_run):
                     res = importer._extract_video(str(self.rec), 10.0, 10.0, out, log=lambda _m: None)
             if res is not None and "-t" not in seen_cmds[0]:

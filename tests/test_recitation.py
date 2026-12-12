@@ -336,19 +336,20 @@ def test_scan_converts_non_16k_wav_with_ffmpeg(tmp_path: Path, monkeypatch: pyte
     monkeypatch.setenv("SADA_TILAWA_DIR", str(tdir))
     monkeypatch.setattr(paths, "CACHE", tmp_path / "cache")
     monkeypatch.setattr(recitation.shutil, "which", lambda name: "/fake/node" if name == "node" else None)
+    monkeypatch.setattr(recitation.binaries, "find_ffmpeg", lambda: "/fake/ffmpeg")
 
     calls: list[list[str]] = []
 
     def fake_run(cmd, **kwargs):
         calls.append(cmd)
-        if cmd[0] == "ffmpeg":
+        if cmd[0] == "/fake/ffmpeg":
             _write_wav(Path(cmd[-1]), rate=16000, channels=1, duration_s=1.0)
             return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
         return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"runs": []}), stderr="")
 
     monkeypatch.setattr(recitation.subprocess, "run", fake_run)
     assert recitation.scan(wav, log=lambda *_: None) == []
-    assert calls[0][0] == "ffmpeg"
+    assert calls[0][0] == "/fake/ffmpeg"
     assert calls[1][0] == "/fake/node"
     assert calls[1][2] != str(wav)
 

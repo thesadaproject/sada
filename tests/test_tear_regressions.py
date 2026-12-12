@@ -13,6 +13,7 @@ from memory_store import MemoryStore
 from sada import runs, upload
 from sada.backoffice import import_video, importer
 from sada.backoffice.jobs import Job, JobStatus
+from sada.pipeline import binaries
 
 # --------------------------------------------------------------------------- jobs.py
 
@@ -250,7 +251,7 @@ def test_extract_video_interrupted_does_not_leave_partial_final_file(tmp_path: P
         Path(cmd[-1]).write_bytes(b"partial-corrupt")
         raise KeyboardInterrupt("killed")
 
-    monkeypatch.setattr(importer, "_ffmpeg", lambda: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(binaries, "find_ffmpeg", lambda: "/usr/bin/ffmpeg")
     monkeypatch.setattr(importer.subprocess, "run", fake_run)
     with pytest.raises(KeyboardInterrupt):
         importer._extract_video(str(rec), 0.0, 10.0, out, log=lambda _m: None)
@@ -270,7 +271,7 @@ def test_extract_video_zero_or_negative_duration_does_not_extract_unbounded(tmp_
         called.append(cmd)
         Path(cmd[-1]).write_bytes(b"ok")
 
-    monkeypatch.setattr(importer, "_ffmpeg", lambda: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(binaries, "find_ffmpeg", lambda: "/usr/bin/ffmpeg")
     monkeypatch.setattr(importer.subprocess, "run", fake_run)
     assert importer._extract_video(str(rec), 10.0, 10.0, out, log=lambda _m: None) is None
     assert importer._extract_video(str(rec), 15.0, 10.0, out, log=lambda _m: None) is None

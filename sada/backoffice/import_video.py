@@ -19,7 +19,8 @@ from pathlib import Path
 
 from .. import runs
 from ..i18n import _
-from . import db, importer
+from ..pipeline import binaries
+from . import db
 
 EXTENSIONS = {".mp4", ".mov", ".mkv", ".m4v", ".avi", ".mts", ".webm"}
 KINDS = ("dars", "conference", "khutba")
@@ -76,18 +77,9 @@ def _run_id(dirs: dict, jour: dt.datetime, now: dt.datetime) -> str:
         t += dt.timedelta(seconds=1)
 
 
-def _ffprobe() -> str | None:
-    ff = importer._ffmpeg()
-    if ff:
-        p = Path(ff).with_name("ffprobe" + Path(ff).suffix)
-        if p.exists():
-            return str(p)
-    return shutil.which("ffprobe")
-
-
 def sonder(path: Path) -> float | None:
     """Durée en secondes si le fichier contient une piste audio ; sinon ImportRefuse."""
-    exe = _ffprobe()
+    exe = binaries.find_ffprobe()
     if not exe:
         return None  # pas de sonde : le pipeline jugera
     p = subprocess.run(

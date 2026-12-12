@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import threading
 from pathlib import Path
@@ -20,7 +19,7 @@ from sqlalchemy import select, update
 from .. import runs, session_media
 from ..events import kind_label
 from ..i18n import _
-from ..pipeline import notes
+from ..pipeline import binaries, notes
 from ..pipeline import verses as verses_mod
 from ..pipeline.output import SessionOutput
 from . import db, orm, search
@@ -31,24 +30,11 @@ def _theme(path: Path) -> str:
     return notes.theme_from_markdown(path.read_text(encoding="utf-8")) if path.exists() else ""
 
 
-def _ffmpeg() -> str | None:
-    """ffmpeg from PATH, otherwise the copy shipped next to the app (tools/bin) by the all-in-one install."""
-    exe = shutil.which("ffmpeg")
-    if exe:
-        return exe
-    # A user service does not inherit the login PATH: also look in the usual user folder.
-    for bin_ in (Path(__file__).resolve().parents[2] / "tools" / "bin", Path.home() / ".local" / "bin"):
-        for name in ("ffmpeg.exe", "ffmpeg"):
-            if (bin_ / name).exists():
-                return str(bin_ / name)
-    return None
-
-
 def _extract_video(rec: str | None, start: float | None, end: float | None, out: Path, log) -> str | None:
     """Extracts the session from the live recording (stream copy, no re-encoding) into an MP4 playable on a phone."""
     if out.exists() and out.stat().st_size > 0:
         return str(out)
-    ffmpeg = _ffmpeg()
+    ffmpeg = binaries.find_ffmpeg()
     if not rec or start is None or not Path(rec).exists() or not ffmpeg:
         log(_("video extraction impossible ({recording}): ffmpeg or recording missing", recording=rec))
         return None
@@ -248,7 +234,7 @@ def _slate_video(rec: str | None, start: float | None, end: float | None, slate:
     The camera was hidden on air, it stays hidden in the replay (its picture is never read)."""
     if out.exists() and out.stat().st_size > 0:
         return str(out)
-    ffmpeg = _ffmpeg()
+    ffmpeg = binaries.find_ffmpeg()
     if not rec or start is None or not Path(rec).exists() or not ffmpeg:
         log(_("video extraction impossible ({recording}): ffmpeg or recording missing", recording=rec))
         return None
