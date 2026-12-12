@@ -8,17 +8,18 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
+from memory_store import MemoryStore
 
 from sada import runs, upload
 from sada.backoffice import import_video, importer
-from sada.backoffice.jobs import Job, JobStatus, JsonFileStore
+from sada.backoffice.jobs import Job, JobStatus
 
 # --------------------------------------------------------------------------- jobs.py
 
 
 def test_job_before_spawn_failure_does_not_leave_running(tmp_path: Path):
     """Bug 1: Job.start left status='en_cours' when before_spawn raised."""
-    job = Job(JsonFileStore(lambda ref: tmp_path / f"{ref['id']}.json"), busy_message=lambda: "busy")
+    job = Job(MemoryStore(), busy_message=lambda: "busy")
     ref = {"id": 1}
 
     def boom():
@@ -42,8 +43,8 @@ def test_job_before_spawn_failure_does_not_leave_running(tmp_path: Path):
 
 
 def test_job_uncaught_target_exception_marks_failed(tmp_path: Path):
-    """Bug 1b: uncaught exception in target left JsonFileStore job stuck 'en_cours'."""
-    job = Job(JsonFileStore(lambda ref: tmp_path / f"{ref['id']}.json"), busy_message=lambda: "busy")
+    """Bug 1b: uncaught exception in target left the job stuck 'en_cours'."""
+    job = Job(MemoryStore(), busy_message=lambda: "busy")
     ref = {"id": 2}
 
     def crash():

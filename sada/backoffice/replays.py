@@ -259,7 +259,7 @@ def _release_lost(conn, mosque: dict, dry_run: bool, days: int) -> int:
                 lost.append((row_id, run_id))
             continue
         rd = state / run_id
-        failed = traitement.lire(rd).get("0", {}).get("etat") == JobStatus.FAILED.value
+        failed = traitement.lire(conn, mosque, run_id).get("0", {}).get("etat") == JobStatus.FAILED.value
         if not rd.is_dir() or failed:
             lost.append((row_id, run_id))
     n = 0

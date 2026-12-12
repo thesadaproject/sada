@@ -4,7 +4,7 @@ Une piste de langue X couvre tout le sermon : les caches de traduction (`transla
 `translations_ar.json`) peuvent pourtant manquer de passages — session enregistrée avant cette
 fonctionnalité, modèle indisponible pendant le pipeline, sous-titre ajouté à la main depuis. Cette
 tâche complète les caches sans jamais retraduire un segment déjà connu, et tient à jour un petit
-fichier d'état (`translation_job.json`, à côté de la transcription) que l'écran lit pour afficher
+état (table `translation_jobs`) que l'écran lit pour afficher
 « traduction en cours » plutôt qu'un fichier incomplet présenté comme fini.
 
 Les adresses .srt/.vtt ne lancent JAMAIS la tâche : elles servent ce qui existe et annoncent l'état
@@ -21,31 +21,36 @@ from ..pipeline import llm, translate, verses
 from ..pipeline import subtitles as tracks
 from ..pipeline.output import SessionOutput
 from . import db, orm
-from .jobs import Job, JobStatus, JsonFileStore, mosque_slug
-from .models import Khutba
+from .jobs import DbRowStore, Job, JobStatus, mosque_slug
+from .models import Khutba, TranslationJob
 
 STATUSES = ("", *(s.value for s in (JobStatus.RUNNING, JobStatus.READY, JobStatus.FAILED)))
 
 
-def fichier(k: dict):
-    return SessionOutput(k["output_dir"]).translation_job
+class _TranslationStore(DbRowStore):
+    def ensure_row(self, conn, ref: dict) -> None:
+        if orm.first(conn, TranslationJob, khutba_id=ref["id"]) is None:
+            conn.add(TranslationJob(mosque_id=ref["mosque_id"], khutba_id=ref["id"], updated_at=db.now_iso()))
+            conn.flush()
 
 
-#: one run per session in this process (the state file covers other processes)
+#: one run per session in this process; the row tells the other processes (and a restart) what is running
 JOB = Job(
-    JsonFileStore(fichier),
+    _TranslationStore(TranslationJob, "khutba_id", "status", "error"),
     busy_message=lambda: _("subtitles are already being translated for this video"),
     thread_name="soustitres",
 )
 
 
-def etat(k: dict) -> dict:
-    """État montrable : `{"status", "progress", "error", "started_at", "finished_at"}`.
+def recover_interrupted(conn) -> None:
+    """Traductions en cours quand le serveur s'est arrêté : un échec, pas une attente éternelle (l'écran
+    peut alors proposer de relancer)."""
+    JOB.recover_interrupted(conn)
 
-    Un « en cours » dont le processus a disparu (serveur arrêté) est un échec, pas une attente
-    éternelle : l'écran peut alors proposer de relancer.
-    """
-    e = JOB.read(None, k)
+
+def etat(conn, k: dict) -> dict:
+    """État montrable : `{"status", "progress", "error", "started_at", "finished_at"}`."""
+    e = JOB.read(conn, k)
     status = str(e.get("status") or "")
     return {
         "status": status if status in STATUSES else "",
@@ -73,7 +78,7 @@ def plan(conn, k: dict, data: dict | None = None) -> dict:
 def lancer(conn, db_path: str, k: dict, user: dict, ip=None, background: bool = True) -> dict:
     """Démarre la traduction des passages manquants ; rend l'état aussitôt."""
     JOB.start(
-        None,
+        conn,
         k,
         _traduire,
         (db_path, k["id"]),
@@ -84,7 +89,7 @@ def lancer(conn, db_path: str, k: dict, user: dict, ip=None, background: bool = 
         background=background,
         mosque=mosque_slug(conn, k.get("mosque_id")),
     )
-    return etat(k)
+    return etat(conn, k)
 
 
 def _traduire(db_path: str, kid: int, log=print) -> None:
@@ -103,7 +108,7 @@ def _traduire(db_path: str, kid: int, log=print) -> None:
         def progres(f: float) -> None:
             if f - dernier[0] >= 0.02 or f >= 1.0:
                 dernier[0] = f
-                JOB.update(None, k, progress=round(f, 3))
+                JOB.update(conn, k, progress=round(f, 3))
 
         translate.translate_tracks(
             data["segments"],
@@ -128,14 +133,14 @@ def _traduire(db_path: str, kid: int, log=print) -> None:
                 if llm.enabled()
                 else _("translation incomplete: the language model is not available")
             )
-            JOB.mark_failed(None, k, why, progress=1.0, finished_at=db.now_iso())
+            JOB.mark_failed(conn, k, why, progress=1.0, finished_at=db.now_iso())
             log("[sous-titres]", why)
         else:
-            JOB.mark_ready(None, k, progress=1.0, finished_at=db.now_iso())
+            JOB.mark_ready(conn, k, progress=1.0, finished_at=db.now_iso())
             db.audit(conn, k["mosque_id"], None, "soustitres.pret", "khutba", kid)
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         if k:
-            JOB.mark_failed(None, k, str(e)[:400], finished_at=db.now_iso())
+            JOB.mark_failed(conn, k, str(e)[:400], finished_at=db.now_iso())
     finally:
         conn.close()

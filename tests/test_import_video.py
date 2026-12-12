@@ -44,9 +44,9 @@ def test_import_cree_un_run_en_file(env, tmp_path):
     assert s["status"] == "done" and s["kind"] == "dars" and s["title"] == "Tafsir Al-Kahf" and s["session_no"] == 3
     assert 1.5 < s["end_pos"] < 2.5
     assert Path(data["recordings"][0]).exists()
-    assert traitement.lire(rd)["0"]["etat"] == "attente"
     mo = one(env["conn"], models.Mosque)
-    assert (rd, 0) in traitement.a_traiter(mo)  # pris malgré une date ancienne
+    assert traitement.lire(env["conn"], mo, rid)["0"]["etat"] == "attente"
+    assert (rd, 0) in traitement.a_traiter(env["conn"], mo)  # pris malgré une date ancienne
     assert importer.khutba_label(dict(s, index=0)).endswith("Tafsir Al-Kahf · séance 3")
 
 
@@ -132,7 +132,7 @@ def test_envoi_par_morceaux_avec_reprise(env, tmp_path):
     rd = env["root"] / "state" / rid
     data = runs.load(rd / runs.SESSIONS)
     assert Path(data["recordings"][0]).read_bytes() == vid
-    assert traitement.lire(rd)["0"]["etat"] == "attente"
+    assert traitement.lire(env["conn"], one(env["conn"], models.Mosque), rid)["0"]["etat"] == "attente"
     assert one(env["conn"], models.Audit, action="import.video")
     assert c.get(f"{UP}/{uid}").status_code == 404  # l'envoi est clos
 

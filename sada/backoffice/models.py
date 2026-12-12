@@ -241,6 +241,51 @@ habillages = sa.Table(
     sa.Column("updated_at", sa.Text, nullable=False),
 )
 
+# Post-live processing of one session (transcription, clips, import): one row per (mosque, run, session).
+# Same status vocabulary as every other job (`jobs.JobStatus`).
+processing = sa.Table(
+    "processing",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("mosque_id", sa.Integer, sa.ForeignKey("mosques.id"), nullable=False),
+    sa.Column("run_id", sa.Text, nullable=False),
+    sa.Column("session_index", sa.Integer, nullable=False),
+    sa.Column(
+        "status",
+        sa.Text,
+        sa.CheckConstraint("status IN ('attente', 'en_cours', 'termine', 'echec')"),
+        nullable=False,
+        server_default=_d("'attente'"),
+    ),
+    sa.Column("error", sa.Text),
+    sa.Column("started_at", sa.Text),
+    sa.Column("finished_at", sa.Text),
+    sa.Column("step", sa.Text),
+    sa.Column("step_at", sa.Text),
+    sa.UniqueConstraint("mosque_id", "run_id", "session_index"),
+)
+
+# Background translation of a session's subtitle tracks: same status vocabulary as the habillage and the clips.
+translation_jobs = sa.Table(
+    "translation_jobs",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("mosque_id", sa.Integer, sa.ForeignKey("mosques.id"), nullable=False),
+    sa.Column("khutba_id", sa.Integer, sa.ForeignKey("khutbas.id"), nullable=False, unique=True),
+    sa.Column(
+        "status",
+        sa.Text,
+        sa.CheckConstraint("status IN ('', 'en_cours', 'pret', 'echec')"),
+        nullable=False,
+        server_default=_d("''"),
+    ),
+    sa.Column("progress", sa.Float, nullable=False, server_default=_d("0")),
+    sa.Column("error", sa.Text, nullable=False, server_default=_d("''")),
+    sa.Column("started_at", sa.Text, nullable=False, server_default=_d("''")),
+    sa.Column("finished_at", sa.Text, nullable=False, server_default=_d("''")),
+    sa.Column("updated_at", sa.Text, nullable=False),
+)
+
 connectors = sa.Table(
     "connectors",
     metadata,
@@ -891,6 +936,14 @@ class AddedSubtitle(Base):
 
 class Habillage(Base):
     __table__ = habillages
+
+
+class Processing(Base):
+    __table__ = processing
+
+
+class TranslationJob(Base):
+    __table__ = translation_jobs
 
 
 class Connector(Base):

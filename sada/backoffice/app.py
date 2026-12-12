@@ -35,6 +35,7 @@ from . import (
     orm,
     replays,
     studio_incidents,
+    traduction,
     traitement,
 )
 from . import screens as screens_mod
@@ -154,6 +155,7 @@ def create_app(
     try:
         content.recover_interrupted(conn)
         habillage.recover_interrupted(conn)
+        traduction.recover_interrupted(conn)
     finally:
         conn.close()
 
@@ -190,7 +192,7 @@ def create_app(
             c = db.connect(db_path)
             try:
                 for m in orm.rows(c, select(Mosque).filter_by(auto_import=1)):
-                    traitement.reprendre(dict(m))
+                    traitement.reprendre(c, dict(m))
             finally:
                 c.close()
             threading.Thread(target=importer_loop, daemon=True, name="auto-import").start()

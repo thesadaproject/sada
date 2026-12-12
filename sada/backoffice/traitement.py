@@ -4,8 +4,8 @@ Le fil du back-office parcourt les runs récents de chaque mosquée en import au
 session terminée qui produit du contenu (tout sauf la Janaza) et n'a pas encore de transcription
 part dans le pipeline, une à la fois (le GPU est partagé). Le résultat est importé aussitôt.
 
-L'état se lit dans data/state/<run>/traitement.json : {"<index>": {etat, debut, fin, erreur, step, step_at}}
-(`step` : étape courante du pipeline, `step_at` : son heure de début).
+L'état est la table `processing` (une ligne par mosquée, run et session) : {"<index>": {etat, debut, fin, erreur,
+step, step_at}} (`step` : étape courante du pipeline, `step_at` : son heure de début).
 etat : attente | en_cours | termine | echec. Un échec n'est pas relancé seul : le bouton « Relancer »
 du back-office remet la session en attente.
 """
@@ -17,43 +17,66 @@ import json
 import os
 import subprocess
 import sys
-import threading
 from pathlib import Path
+
+from sqlalchemy import select, update
 
 from .. import paths, runs
 from ..i18n import _
 from ..pipeline.output import SessionOutput
-from . import db, importer
+from . import db, importer, orm
 from .jobs import JobStatus
+from .models import Processing
 
-FICHIER = "traitement.json"
+FICHIER = "traitement.json"  # the former state file: read once, then renamed
 FENETRE_H = 48  # runs plus anciens : historique, jamais traités d'office
-_verrou = threading.Lock()
+
+#: Column of the `processing` table for each key the API and the front end read.
+_COLONNES = {
+    "etat": "status",
+    "debut": "started_at",
+    "fin": "finished_at",
+    "erreur": "error",
+    "step": "step",
+    "step_at": "step_at",
+}
 
 
 def _now() -> str:
     return dt.datetime.now().isoformat(timespec="seconds")
 
 
-def lire(run_dir: Path) -> dict:
+def _adopter(conn, mosque: dict, run_dir: Path) -> None:
+    """A state file written before the table existed: its entries are kept, the file is set aside."""
+    fichier = run_dir / FICHIER
     try:
-        d = json.loads((run_dir / FICHIER).read_text(encoding="utf-8"))
-        return d if isinstance(d, dict) else {}
+        anciens = json.loads(fichier.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {}
+        return
+    for k, v in (anciens if isinstance(anciens, dict) else {}).items():
+        if str(k).isdigit() and isinstance(v, dict) and not _ligne(conn, mosque, run_dir.name, int(k)):
+            _maj(conn, mosque, run_dir.name, int(k), **{c: v.get(c) for c in _COLONNES if c in v})
+    fichier.replace(run_dir / (FICHIER + ".imported"))
 
 
-def _ecrire(run_dir: Path, etat: dict) -> None:
-    tmp = run_dir / (FICHIER + ".tmp")
-    tmp.write_text(json.dumps(etat, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(run_dir / FICHIER)
+def _ligne(conn, mosque: dict, run_id: str, idx: int) -> dict | None:
+    return orm.first(conn, Processing, mosque_id=mosque["id"], run_id=run_id, session_index=idx)
 
 
-def _maj(run_dir: Path, idx: int, **champs) -> None:
-    with _verrou:
-        etat = lire(run_dir)
-        etat[str(idx)] = {**etat.get(str(idx), {}), **champs}
-        _ecrire(run_dir, etat)
+def lire(conn, mosque: dict, run_id: str) -> dict:
+    """État de chaque session du run : `{"0": {"etat", "debut", "fin", "erreur", "step", "step_at"}}`."""
+    state = db.mosque_dirs(mosque)["state"] / run_id
+    if (state / FICHIER).exists():
+        _adopter(conn, mosque, state)
+    lignes = orm.rows(conn, select(Processing).filter_by(mosque_id=mosque["id"], run_id=run_id))
+    return {str(r["session_index"]): {k: r[c] for k, c in _COLONNES.items()} for r in lignes}
+
+
+def _maj(conn, mosque: dict, run_id: str, idx: int, **champs) -> None:
+    """Create the session's row (waiting) or change the given fields of the existing one."""
+    valeurs = {_COLONNES[k]: v for k, v in champs.items() if k != "etat" or v is not None}
+    keys = ("mosque_id", "run_id", "session_index")
+    orm.upsert(conn, Processing, keys, mosque_id=mosque["id"], run_id=run_id, session_index=idx, **valeurs)
 
 
 def _recent(run_id: str, now: dt.datetime) -> bool:
@@ -74,13 +97,13 @@ def _runs(mosque: dict):
     )
 
 
-def a_traiter(mosque: dict, now: dt.datetime | None = None) -> list[tuple[Path, int]]:
+def a_traiter(conn, mosque: dict, now: dt.datetime | None = None) -> list[tuple[Path, int]]:
     """(dossier du run, index) des sessions à passer dans le pipeline, la plus ancienne d'abord."""
     now = now or dt.datetime.now()
     out = db.mosque_dirs(mosque)["output"]
     todo = []
     for rd in _runs(mosque):
-        etat = lire(rd)
+        etat = lire(conn, mosque, rd.name)
         try:
             data = runs.load(rd / runs.SESSIONS)
         except (OSError, ValueError):
@@ -103,7 +126,18 @@ def a_traiter(mosque: dict, now: dt.datetime | None = None) -> list[tuple[Path, 
 
 def traiter(conn, mosque: dict, run_dir: Path, idx: int, log=print) -> bool:
     out = db.mosque_dirs(mosque)["output"]
-    _maj(run_dir, idx, etat=JobStatus.RUNNING.value, debut=_now(), fin=None, erreur=None, step=None, step_at=None)
+    _maj(
+        conn,
+        mosque,
+        run_dir.name,
+        idx,
+        etat=JobStatus.RUNNING.value,
+        debut=_now(),
+        fin=None,
+        erreur=None,
+        step=None,
+        step_at=None,
+    )
     log(_("{run} session {session}: processing started", run=run_dir.name, session=runs.session_number(idx)))
     cmd = [
         sys.executable,
@@ -128,25 +162,26 @@ def traiter(conn, mosque: dict, run_dir: Path, idx: int, log=print) -> bool:
         if value:
             cmd += [option, value]
     try:
-        code, sortie = _lancer(cmd, _env(mosque), run_dir, idx)
+        code, sortie = _lancer(conn, mosque, cmd, run_dir, idx)
         ok = code == 0 and SessionOutput(out / run_dir.name / runs.session_dir(idx)).is_transcribed()
         if not ok:
             raise RuntimeError(_resume_erreur(sortie, code))
         importer.import_run(conn, mosque, run_dir.name, log=log)
     except Exception as e:  # noqa: BLE001 — l'échec est montré dans le back-office
-        _maj(run_dir, idx, etat=JobStatus.FAILED.value, fin=_now(), erreur=str(e)[:300])
+        conn.rollback()
+        _maj(conn, mosque, run_dir.name, idx, etat=JobStatus.FAILED.value, fin=_now(), erreur=str(e)[:300])
         log(_("{run} session {session}: failed: {error}", run=run_dir.name, session=runs.session_number(idx), error=e))
         return False
-    _maj(run_dir, idx, etat=JobStatus.DONE.value, fin=_now(), erreur=None, step=None, step_at=None)
+    _maj(conn, mosque, run_dir.name, idx, etat=JobStatus.DONE.value, fin=_now(), erreur=None, step=None, step_at=None)
     log(_("{run} session {session}: clips ready", run=run_dir.name, session=runs.session_number(idx)))
     return True
 
 
-def _lancer(cmd: list[str], env: dict, run_dir: Path, idx: int) -> tuple[int, str]:
+def _lancer(conn, mosque: dict, cmd: list[str], run_dir: Path, idx: int) -> tuple[int, str]:
     """Run the pipeline; every stage marker it prints is recorded as the session's current step."""
     from ..pipeline.run import STEP_MARKER
 
-    env = {**env, "SADA_REPORT_STEPS": "1"}
+    env = {**_env(mosque), "SADA_REPORT_STEPS": "1"}
     tail: list[str] = []
     with subprocess.Popen(
         cmd, cwd=paths.ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
@@ -154,7 +189,7 @@ def _lancer(cmd: list[str], env: dict, run_dir: Path, idx: int) -> tuple[int, st
         for line in p.stdout or ():
             line = line.rstrip("\n")
             if line.startswith(STEP_MARKER):
-                _maj(run_dir, idx, step=line[len(STEP_MARKER) :].strip(), step_at=_now())
+                _maj(conn, mosque, run_dir.name, idx, step=line[len(STEP_MARKER) :].strip(), step_at=_now())
                 continue
             tail = (tail + [line])[-40:]
     return p.returncode, "\n".join(tail)
@@ -183,18 +218,22 @@ def _resume_erreur(sortie: str, code: int) -> str:
     return lignes[-1] if lignes else _("processing stopped (code {code})", code=code)
 
 
-def reprendre(mosque: dict) -> None:
+def reprendre(conn, mosque: dict) -> None:
     """Au démarrage : un traitement resté « en cours » a été interrompu, il repart en attente."""
     for rd in _runs(mosque):
-        for k, v in lire(rd).items():
-            if v.get("etat") == JobStatus.RUNNING:
-                _maj(rd, int(k), etat=JobStatus.PENDING.value)
+        lire(conn, mosque, rd.name)  # adopts a state file written before the table
+    conn.execute(
+        update(Processing)
+        .where(Processing.mosque_id == mosque["id"], Processing.status == JobStatus.RUNNING.value)
+        .values(status=JobStatus.PENDING.value)
+    )
+    orm.done(conn)
 
 
 def tour(conn, mosque: dict, log=print) -> int:
     """Traite toutes les sessions en attente de la mosquée. Renvoie le nombre traité."""
     n = 0
-    for rd, idx in a_traiter(mosque):
+    for rd, idx in a_traiter(conn, mosque):
         traiter(conn, mosque, rd, idx, log)
         n += 1
     return n
@@ -269,11 +308,11 @@ def embed_pending(conn, log=print, is_live=None, budget_s: float = 600.0) -> int
     return n
 
 
-def mettre_en_file(run_dir: Path, idx: int) -> None:
-    _maj(run_dir, idx, etat=JobStatus.PENDING.value, erreur=None, fin=None)
+def mettre_en_file(conn, mosque: dict, run_id: str, idx: int = 0) -> None:
+    _maj(conn, mosque, run_id, idx, etat=JobStatus.PENDING.value, erreur=None, fin=None)
 
 
-def relancer(mosque: dict, run_id: str, idx: int) -> None:
+def relancer(conn, mosque: dict, run_id: str, idx: int) -> None:
     rd = db.mosque_dirs(mosque)["state"] / run_id
     if not runs.RUN_RE.match(run_id) or not (rd / runs.SESSIONS).exists():
         raise FileNotFoundError(_("live not found"))
@@ -281,12 +320,12 @@ def relancer(mosque: dict, run_id: str, idx: int) -> None:
     s = next((s for s in data.get("sessions", []) if s.get("index") == idx), None)
     if s is None or not runs.is_done(s) or not runs.produces_content(s):
         raise ValueError(_("this session is not processed"))
-    if lire(rd).get(str(idx), {}).get("etat") == JobStatus.RUNNING:
+    if lire(conn, mosque, run_id).get(str(idx), {}).get("etat") == JobStatus.RUNNING:
         raise ValueError(_("processing already in progress"))
-    _maj(rd, idx, etat=JobStatus.PENDING.value, erreur=None, fin=None)
+    mettre_en_file(conn, mosque, run_id, idx)
 
 
-def liste(mosque: dict, limite: int = 10) -> list[dict]:
+def liste(conn, mosque: dict, limite: int = 10) -> list[dict]:
     items = []
     for rd in _runs(mosque):
         try:
@@ -294,7 +333,7 @@ def liste(mosque: dict, limite: int = 10) -> list[dict]:
         except (OSError, ValueError):
             continue
         sess = {s.get("index"): s for s in data.get("sessions", [])}
-        for k, v in sorted(lire(rd).items(), key=lambda kv: int(kv[0]), reverse=True):
+        for k, v in sorted(lire(conn, mosque, rd.name).items(), key=lambda kv: int(kv[0]), reverse=True):
             s = sess.get(int(k), {})
             items.append(
                 {

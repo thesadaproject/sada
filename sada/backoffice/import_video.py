@@ -1,7 +1,7 @@
 """Import d'une vidéo enregistrée hors direct (dars filmé par une caméra externe, par exemple).
 
 La vidéo devient un run d'une seule session terminée : data/state/<run>/sessions.json, la vidéo dans
-data/output/<run>/source/. Elle est marquée « en attente » dans traitement.json, et le fil de
+data/output/<run>/source/. Elle est marquée « en attente » (`traitement.mettre_en_file`, par l'API), et le fil de
 traitement automatique la prend comme une session de direct (transcription, extraits, import),
 quelle que soit la date de l'enregistrement.
 """
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .. import runs
 from ..i18n import _
-from . import db, importer, traitement
+from . import db, importer
 
 EXTENSIONS = {".mp4", ".mov", ".mkv", ".m4v", ".avi", ".mts", ".webm"}
 KINDS = ("dars", "conference", "khutba")
@@ -168,7 +168,6 @@ def _creer_run(mosque: dict, s: dict, dirs: dict, rid: str, dest: Path, total: i
             "source": "import",
         },
     )
-    traitement.mettre_en_file(rd, 0)
     log(_("video import {run}: {size} MB received, queued", run=rid, size=total // (1024 * 1024)))
     return rid
 

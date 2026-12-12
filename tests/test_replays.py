@@ -7,9 +7,9 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from conftest import audit_rows, client  # noqa: E402
+from conftest import audit_rows, client, one  # noqa: E402
 
-from sada.backoffice import db, events_store, importer, migrations, models, orm, replays  # noqa: E402
+from sada.backoffice import db, events_store, importer, migrations, models, orm, replays, traitement  # noqa: E402
 
 SATURDAY = dt.date(2026, 12, 5)  # the Saturday dars recorded with OBS
 NOW = dt.datetime(2026, 12, 6, 12, 0)
@@ -728,7 +728,6 @@ def test_chunked_upload_that_lost_its_session_is_dropped_with_a_409(env, tmp_pat
 
 
 def test_a_lost_video_puts_the_session_back_to_waiting(env):
-    import json
 
     _plan(env, SATURDAY_DARS)
     _sweep(env)
@@ -741,10 +740,11 @@ def test_a_lost_video_puts_the_session_back_to_waiting(env):
         assert replays.reserve(env["conn"], env["mid"], f"sam@{day}") and replays.confirm(
             env["conn"], env["mid"], f"sam@{day}", run
         )
+    mosque = one(env["conn"], models.Mosque, id=env["mid"])
     (state / "20261128_120000").mkdir(parents=True)  # processing failed
-    (state / "20261128_120000" / "traitement.json").write_text(json.dumps({"0": {"etat": "echec"}}))
+    traitement._maj(env["conn"], mosque, "20261128_120000", 0, etat="echec")
     (state / "20261121_120000").mkdir(parents=True)  # healthy: processing done
-    (state / "20261121_120000" / "traitement.json").write_text(json.dumps({"0": {"etat": "termine"}}))
+    traitement._maj(env["conn"], mosque, "20261121_120000", 0, etat="termine")
     # 2026-12-05's run directory was never created (deleted): lost as well
     res = _sweep(env)
     assert res["released"] == 2

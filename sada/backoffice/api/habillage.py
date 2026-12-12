@@ -102,7 +102,7 @@ def habillage_sous_titres_etat(kid: int, ctx: CtxDep):
     """
     k = khutba_or_404(ctx, kid)
     plan = habillage.langues(ctx.conn, k)
-    return {"languages": plan["languages"], "translation": traduction.etat(k)}
+    return {"languages": plan["languages"], "translation": traduction.etat(ctx.conn, k)}
 
 
 @router.post("/sermons/{kid}/habillage/sous-titres")

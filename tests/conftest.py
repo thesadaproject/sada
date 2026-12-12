@@ -330,6 +330,24 @@ def env(tmp_path, env_base):
     conn.close()
 
 
+@pytest.fixture
+def mosque_db(tmp_path):
+    """A fresh database with one mosque whose run folders are under `tmp_path`: `(conn, mosque dict)`."""
+    path = tmp_path / "bo.db"
+    db.init(path)
+    conn = db.connect(path)
+    mid = db.create_mosque(
+        conn,
+        "m",
+        "Mosque",
+        state_dir=str(tmp_path / "state"),
+        output_dir=str(tmp_path / "out"),
+        publish_dir=str(tmp_path / "pub"),
+    )
+    yield conn, one(conn, models.Mosque, id=mid)
+    conn.close()
+
+
 @pytest.fixture(autouse=True)
 def transcription_locale(monkeypatch, tmp_path):
     """Les tests tournent sur le moteur local, quel que soit le réglage de la machine.
