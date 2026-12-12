@@ -22,6 +22,7 @@ from .. import paths
 from ..i18n import LanguageMiddleware, _
 from ..paths import ASSETS
 from . import (
+    agenda_power,
     auth,
     branding,
     content,
@@ -227,6 +228,10 @@ def create_app(
 
         if studio_watch_s:
             threading.Thread(target=studio_watch, daemon=True, name="studio-watch").start()
+
+        # Orchestrators asleep outside the agenda (opt-in, see `SADA_AGENDA_POWER`): the same wake/sleep hook
+        # as setup mode tells the platform, so nothing new is needed on the platform's side.
+        agenda_power.start(db_path, stop)
         yield
         stop.set()
 

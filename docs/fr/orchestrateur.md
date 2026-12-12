@@ -123,3 +123,32 @@ elle vaut ce prix.
 **Et si je change de machine ?**
 Vous emportez `data/` (base et jeton) ou vous laissez les deux programmes recréer un jeton neuf sur
 la nouvelle machine.
+
+## 8. Laisser l'orchestrateur dormir hors des directs
+
+Un orchestrateur qui tourne la nuit ne fait rien : il occupe un conteneur, une ligne de relais et,
+sur une offre hébergée, des heures facturées. Depuis cette version, le back-office peut le réveiller
+**dix minutes avant chaque créneau de l'agenda** et le laisser s'endormir **quinze minutes après** la
+fin du dernier. C'est le même crochet que le mode mise au point d'un Sada Studio : le back-office envoie
+`{"mosque": "<slug>", "action": "wake" | "sleep"}` à l'adresse de `SADA_SETUP_WAKE_URL`, et la
+plateforme fait le reste (mise à l'échelle du déploiement, ordinateur allumé, etc.).
+
+C'est **facultatif** : sans `SADA_AGENDA_POWER=1`, aucun ordre n'est jamais envoyé et tout se comporte
+comme avant.
+
+| Variable | Effet |
+| --- | --- |
+| `SADA_AGENDA_POWER=1` | active le réveil et l'endormissement sur l'agenda |
+| `SADA_SETUP_WAKE_URL` | l'adresse que la plateforme écoute pour `wake` / `sleep` |
+
+Règles, dans l'ordre :
+
+1. **un direct à l'antenne** (même manuel, hors agenda) : jamais d'ordre d'endormissement ;
+2. **une mise au point en cours** : l'orchestrateur reste éveillé jusqu'à la fin du bail ;
+3. **un créneau** : réveil `10 min` avant son début, endormissement possible `15 min` après sa fin ;
+4. **un agenda illisible** (source de prières indisponible, fuseau absent) : ni réveil ni endormissement —
+   une panne de calendrier ne coupe jamais un direct ;
+5. sinon : endormissement, une seule fois (l'ordre n'est pas répété).
+
+Le réveil, lui, est répété toutes les cinq minutes tant qu'il est utile : un crochet qui échoue une fois
+ne fait pas perdre un direct.
