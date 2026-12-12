@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.0-alpha.52](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.51...sada-v0.1.0-alpha.52) (2026-12-12)
+
+
+### Features
+
+* **backoffice:** wake orchestrators around the agenda ([#203](https://github.com/thesadaproject/sada/issues/203)) ([837ce70](https://github.com/thesadaproject/sada/commit/837ce70cb425d46109b0f9da8ca6b787b915ed21))
+* **live:** draw the recited verse in the engine ([#204](https://github.com/thesadaproject/sada/issues/204)) ([ac52d8d](https://github.com/thesadaproject/sada/commit/ac52d8dc88d326b319881b53f35ccb2d7b73cc94))
+* **pipeline:** process remotely by default, with an optional GPU executor ([#201](https://github.com/thesadaproject/sada/issues/201)) ([9cd573f](https://github.com/thesadaproject/sada/commit/9cd573febe6ff69dcdd825e1376e2d7c63ab50f2))
+
 ## [0.1.0-alpha.51](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.50...sada-v0.1.0-alpha.51) (2026-12-11)
 
 
