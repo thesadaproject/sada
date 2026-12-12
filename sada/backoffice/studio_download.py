@@ -8,12 +8,12 @@ Nothing of the mosque or of the user is sent: it is an anonymous read of a publi
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import threading
 import time
-import urllib.request
+
+from .. import httpclient
 
 REPO_ENV = "SADA_STUDIO_REPO"
 DEFAULT_REPO = "thesadaproject/sada-studio"
@@ -43,11 +43,13 @@ def page() -> str:
 
 
 def _fetch(url: str) -> dict:
-    req = urllib.request.Request(
-        url, headers={"Accept": "application/vnd.github+json", "User-Agent": "sada-backoffice"}
+    return httpclient.get_json(
+        url,
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "sada-backoffice"},
+        timeout=4,
+        limit=8 << 20,
+        follow_redirects=True,
     )
-    with urllib.request.urlopen(req, timeout=4) as r:  # noqa: S310 — fixed https address
-        return json.loads(r.read().decode())
 
 
 def parse(release: dict) -> dict:

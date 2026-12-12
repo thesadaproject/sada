@@ -25,6 +25,9 @@ import tempfile
 import threading
 from pathlib import Path
 
+import httpx
+
+from .. import httpclient
 from ..i18n import _
 
 FONTS = Path(__file__).resolve().parent.parent.parent / "assets" / "fonts"
@@ -126,11 +129,12 @@ def fetch_engine(version: str | None = None, keep_zip: bool = False) -> Path:
     unpacks to about 280 MB — this is what is traded for not depending on the machine.
     """
     import io
-    import urllib.request
     import zipfile
 
-    with urllib.request.urlopen(ENGINE_VERSION_URL, timeout=60) as r:  # noqa: S310 — fixed host
-        known = json.load(r)
+    try:
+        known = httpclient.get_json(ENGINE_VERSION_URL, timeout=60, limit=8 << 20, follow_redirects=True)
+    except (httpx.HTTPError, ValueError) as e:
+        raise RenderUnavailable(_("download impossible: {error}", error=e)) from e
     if version is None:
         version = known["channels"]["Stable"]["version"]
     plateforme = _platform()
@@ -143,8 +147,10 @@ def fetch_engine(version: str | None = None, keep_zip: bool = False) -> Path:
     print(
         _("Render: downloading {engine} {version} ({platform})…", engine=ENGINE, version=version, platform=plateforme)
     )
-    with urllib.request.urlopen(url, timeout=600) as r:  # noqa: S310 — fixed host
-        blob = r.read()
+    try:
+        blob = httpclient.download(url)
+    except httpx.HTTPError as e:
+        raise RenderUnavailable(_("download impossible: {error}", error=e)) from e
     cible = EMBEDDED
     if cible.exists():
         import shutil

@@ -63,13 +63,9 @@ RETRY_MAX_S = 300.0
 
 def backoffice_up(url: str) -> bool:  # pragma: no cover (network)
     """True when the back office answers its /health."""
-    import urllib.request
+    from . import httpclient
 
-    try:
-        with urllib.request.urlopen(url.rstrip("/") + "/health", timeout=3) as r:  # noqa: S310 — configured back office
-            return r.status == 200
-    except Exception:  # noqa: BLE001
-        return False
+    return httpclient.is_up(url.rstrip("/") + "/health")
 
 
 def wait_for_backoffice(url: str, limit_s: float, probe=None, sleep=time.sleep, clock=time.monotonic) -> bool:

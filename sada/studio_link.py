@@ -16,11 +16,9 @@ The back office being unreachable never ends a live (no answer = no change).
 
 from __future__ import annotations
 
-import json
 import logging
 import threading
 import time
-import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlencode
@@ -84,39 +82,18 @@ class Announcement:
         )
 
 
-def _http_get(url: str, token: str) -> dict:  # pragma: no cover (network)
-    from .backoffice.internal import HEADER
-
-    req = urllib.request.Request(url, headers={HEADER: token})
-    with urllib.request.urlopen(req, timeout=3) as r:  # noqa: S310 — configured back office
-        return json.loads(r.read(65536))
-
-
 def fetch(backoffice_url: str, api_port: int, getter: Callable[[str, str], dict] | None = None) -> Announcement | None:
     """The current announcement, or None when the back office does not answer."""
     if not backoffice_url:
         return None
-    from .backoffice.internal import token
+    from .backoffice.internal import fetch_json, token
 
     url = backoffice_url.rstrip("/") + "/api/v1/internal/studio-live?" + urlencode({"port": api_port or 0})
     try:
-        return Announcement.parse((getter or _http_get)(url, token()) or {})
+        return Announcement.parse((getter or fetch_json)(url, token()) or {})
     except Exception as e:  # noqa: BLE001 — never a reason to touch a live
         log.debug("studio-live unreachable: %s", e)
         return None
-
-
-def _http_post(url: str, token: str, body: dict) -> dict:  # pragma: no cover (network)
-    from .backoffice.internal import HEADER
-
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(body).encode(),
-        headers={HEADER: token, "Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=3) as r:  # noqa: S310 — configured back office
-        return json.loads(r.read(65536))
 
 
 def end_live(
@@ -131,11 +108,11 @@ def end_live(
     True when the back office took note; any failure is False and never raises (the caller tries again)."""
     if not backoffice_url:
         return False
-    from .backoffice.internal import token
+    from .backoffice.internal import post_json, token
 
     url = backoffice_url.rstrip("/") + "/api/v1/internal/studio-live/end?" + urlencode({"port": api_port or 0})
     try:
-        (poster or _http_post)(url, token(), {"lost_at": lost_at, "reason": reason})
+        (poster or post_json)(url, token(), {"lost_at": lost_at, "reason": reason})
         return True
     except Exception as e:  # noqa: BLE001 — never a reason to touch the orchestrator
         log.debug("studio-live/end unreachable: %s", e)

@@ -223,19 +223,13 @@ def from_backoffice(
     """Réglage enregistré dans l'interface, ou None (rien d'actif, ou back-office injoignable)."""
     if not backoffice_url:
         return None
-    import urllib.request
     from urllib.parse import urlencode
 
-    from .backoffice.internal import HEADER, token
+    from .backoffice.internal import fetch_json, token
 
     url = backoffice_url.rstrip("/") + "/api/v1/internal/storage?" + urlencode({"port": api_port or 0})
     try:
-        if fetch:
-            data = fetch(url, token()) or {}
-        else:  # pragma: no cover (réseau)
-            req = urllib.request.Request(url, headers={HEADER: token()})
-            with urllib.request.urlopen(req, timeout=3) as r:
-                data = json.loads(r.read(65536))
+        data = (fetch or fetch_json)(url, token()) or {}
     except Exception as e:  # noqa: BLE001
         log(_("Upload: bucket settings unreachable ({error}) — uploads disabled", error=e))
         return None

@@ -6,8 +6,6 @@ applies when nothing was saved or when the back office does not answer: the live
 
 from __future__ import annotations
 
-import json
-import urllib.request
 from collections.abc import Callable
 from urllib.parse import urlencode
 
@@ -19,25 +17,17 @@ Fetch = Callable[[str, str], dict]
 MIN_FPS = 30
 
 
-def _http_get(url: str, token: str) -> dict:  # pragma: no cover (network)
-    from .backoffice.internal import HEADER
-
-    req = urllib.request.Request(url, headers={HEADER: token})
-    with urllib.request.urlopen(req, timeout=3) as r:  # noqa: S310 — configured back office
-        return json.loads(r.read(65536))
-
-
 def from_backoffice(
     backoffice_url: str, api_port: int, fetch: Fetch | None = None, log: Callable[[str], None] = lambda _m: None
 ) -> dict:
     """{width, height, fps, video_bitrate} saved for this mosque; empty dict when absent or on failure."""
     if not backoffice_url:
         return {}
-    from .backoffice.internal import token
+    from .backoffice.internal import fetch_json, token
 
     url = backoffice_url.rstrip("/") + "/api/v1/internal/stream-quality?" + urlencode({"port": api_port or 0})
     try:
-        data = (fetch or _http_get)(url, token()) or {}
+        data = (fetch or fetch_json)(url, token()) or {}
         width, height, fps, kbps = (int(data[k]) for k in ("width", "height", "fps", "video_kbps"))
     except Exception as e:  # noqa: BLE001 — any failure: keep the local setting
         log(_("Live: back-office broadcast quality unreachable ({error}) — local setting kept", error=e))

@@ -12,8 +12,6 @@ moment is left empty (never "Début à "), and an unknown {braces} stays visible
 from __future__ import annotations
 
 import datetime as dt
-import json
-import urllib.request
 
 from .i18n import _
 
@@ -155,11 +153,9 @@ MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 
 
 def _http_get(url: str, token: str) -> dict:
-    from .backoffice.internal import HEADER
+    from .backoffice.internal import fetch_json
 
-    req = urllib.request.Request(url, headers={HEADER: token})
-    with urllib.request.urlopen(req, timeout=3) as r:  # noqa: S310 — configured back office
-        return json.loads(r.read(MAX_RESPONSE_BYTES))
+    return fetch_json(url, token, limit=MAX_RESPONSE_BYTES)
 
 
 def from_backoffice(backoffice_url: str, api_port: int, fetch=None, log=None) -> dict:

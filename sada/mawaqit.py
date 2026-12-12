@@ -10,8 +10,7 @@ import re
 import time
 from pathlib import Path
 
-import requests
-
+from . import httpclient
 from .i18n import _
 from .prayers import finish as _finish
 
@@ -26,9 +25,7 @@ def _extract_conf(html: str) -> dict:
 
 
 def fetch_live(url: str, timeout: float = 15.0) -> dict:
-    r = requests.get(url, headers={"User-Agent": UA}, timeout=timeout)
-    r.raise_for_status()
-    conf = _extract_conf(r.text)
+    conf = _extract_conf(httpclient.get_text(url, headers={"User-Agent": UA}, timeout=timeout))
     return {
         "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "source": url,
@@ -42,12 +39,10 @@ def fetch_live(url: str, timeout: float = 15.0) -> dict:
     }
 
 
-def fetch_calendar(url: str, timeout: float = 15.0, get=None) -> dict:
+def fetch_calendar(url: str, timeout: float = 15.0) -> dict:
     """The year's published calendar and the mosque's coordinates, to read once (deducing the calculation
     settings of a mosque that leaves Mawaqit). Returned to the caller, never stored."""
-    r = (get or requests.get)(url, headers={"User-Agent": UA}, timeout=timeout)
-    r.raise_for_status()
-    conf = _extract_conf(r.text)
+    conf = _extract_conf(httpclient.get_text(url, headers={"User-Agent": UA}, timeout=timeout))
     cal = conf.get("calendar")
     if not isinstance(cal, list) or len(cal) != 12 or conf.get("latitude") is None or conf.get("longitude") is None:
         raise ValueError(_("The Mawaqit page does not publish a yearly calendar with coordinates."))

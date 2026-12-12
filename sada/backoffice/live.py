@@ -7,14 +7,13 @@ Mode A: the orchestrator runs on the same machine (http://127.0.0.1:8088). Mode 
 from __future__ import annotations
 
 import base64
-import json
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 
-from .. import runs
+import httpx
+
+from .. import httpclient, runs
 from ..i18n import _
 from ..state import EXTEND_MINUTES, PICKABLE_SCENES, Machine
 
@@ -33,6 +32,10 @@ _VARIED = {"extend": ("min", EXTEND_MINUTES), "scene": ("name", PICKABLE_SCENES)
 def choices(cmd: str) -> tuple:
     """Allowed values of a command, empty if it takes none."""
     return _VARIED.get(cmd, ("", ()))[1]
+
+
+#: The status of a live is a few kilobytes; a megabyte is a server gone wrong.
+ANSWER_LIMIT = 1 << 20
 
 
 class OrchestratorError(Exception):
@@ -55,23 +58,17 @@ def _call(
     if not base:
         raise OrchestratorError(_("orchestrator address not configured"))
     url = f"{base}/{path}" + (("?" + urllib.parse.urlencode(params)) if params else "")
-    if json_body is not None:
-        data = json.dumps(json_body).encode("utf-8")
-    else:
-        data = b"" if method == "POST" else None
-    req = urllib.request.Request(url, method=method, data=data)
-    if json_body is not None:
-        req.add_header("Content-Type", "application/json")
-    if mosque.get("orchestrator_token"):
-        req.add_header("X-Token", mosque["orchestrator_token"])
+    headers = {"X-Token": mosque["orchestrator_token"]} if mosque.get("orchestrator_token") else {}
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read().decode() or "{}")
-    except urllib.error.HTTPError as e:
-        if e.code == 409:
+        return httpclient.request_json(
+            method, url, headers=headers, body=json_body, timeout=timeout, limit=ANSWER_LIMIT
+        )
+    except httpx.HTTPStatusError as e:
+        code = e.response.status_code
+        if code == 409:
             raise SetupLapsed(_("setup mode is not active")) from e
-        raise OrchestratorError(_("orchestrator: HTTP error {code}", code=e.code)) from e
-    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise OrchestratorError(_("orchestrator: HTTP error {code}", code=code)) from e
+    except (httpx.HTTPError, OSError, ValueError) as e:
         raise OrchestratorError(_("orchestrator unreachable (is the live not started on this machine?)")) from e
 
 
