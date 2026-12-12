@@ -72,8 +72,8 @@ import httpx
 from .. import telemetry
 from ..i18n import _
 from ..text import arabic_ratio, is_arabic_char
-from . import executor as gpu_executor
 from . import binaries, glossary, repair
+from . import executor as gpu_executor
 from .filesettings import FileSettings
 from .language import code_of
 from .language import measure as measure_language

@@ -13,7 +13,7 @@ The speech-to-text step is the heavy one. Three executors can run it, and only t
 Nothing here turns the GPU on by itself: with no `url`, `executor()` is `None` and everything goes remote.
 
 Setting: `data/gpu.json` (or `SADA_GPU_CONFIG`), `{"url", "model", "key"}`. A mosque can have its own file,
-`data/mosques/<slug>/gpu.json` (see `backoffice.tenant_config`); the instance file is the fallback.
+`data/mosques/<slug>/gpu.json` (see the tenant config of the server); the instance file is the fallback.
 Precedence, as everywhere: environment, then file.
 
     SADA_GPU_URL    root of the OpenAI-compatible API of the GPU executor  (default: none = no GPU)
