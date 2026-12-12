@@ -301,4 +301,10 @@ def studio_live(request: Request, conn: ConnDep, port: int = 0):
     known, source = studio_publisher.editor(conn, mosque)
     if known:
         out["publisher"] = source
+    # the verse the publishing Studio is reciting, so the engine can draw it: numbers only, never text
+    from ..recitation_live import current as recitation
+
+    live_position = recitation(mid)
+    if live_position and live_position.get("position"):
+        out["recitation"] = live_position["position"]
     return out

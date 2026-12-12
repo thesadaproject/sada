@@ -133,7 +133,7 @@ class Recorder:
         self.moments.append((scene, moment))
         return scene
 
-    def render_overlays(self, overlays):
+    def render_overlays(self, overlays, verse=None):
         return overlays
 
 

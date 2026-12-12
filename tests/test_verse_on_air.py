@@ -1,5 +1,7 @@
-"""The verse subtitle drawn on air by Sada Studio is remembered per session, so the clips cut from that stream (which
-already carries it) do not burn a second verse card over it."""
+"""The verse subtitle drawn on air is remembered per session, so the clips cut from that stream (which already
+carries it) do not burn a second verse card over it.
+
+The engine draws it now, whoever composes the picture: the mark follows the overlay's visibility alone."""
 
 import datetime as dt
 from pathlib import Path
@@ -23,8 +25,7 @@ def test_the_session_remembers_when_the_verse_subtitle_is_drawn_on_air():
     where = {"v": (0, 100.0)}
     m = _tarawih(where)
     sig = Signals(now=DAY.replace(hour=20, minute=10), t=10.0, voice_run=60.0, silence_run=0.0)
-    m.set_overlay("verse", {"visible": True})  # before the live, and the server composes: nothing drawn yet
-    m.set_studio_composes(True)
+    m.set_overlay("verse", {"visible": True})  # before the live: nothing on air yet
     m.command("tarawih", sig)
     where["v"] = (0, 160.0)
     m.set_overlay("verse", {"visible": False})
@@ -32,7 +33,7 @@ def test_the_session_remembers_when_the_verse_subtitle_is_drawn_on_air():
     m.set_overlay("banner", {"visible": True, "title": "Tarawih"})  # another overlay changes nothing
     m.set_overlay("verse", {"visible": True})
     where["v"] = (1, 12.0)
-    m.set_studio_composes(False)  # the server takes the picture back: the verse is no longer drawn
+    m.set_overlay("verse", {"visible": False})  # the reciter stopped: the verse leaves the picture
     assert m.live.verse_marks == [
         {"at": 0.0, "on": True},
         {"at": 60.0, "on": False},
@@ -41,11 +42,21 @@ def test_the_session_remembers_when_the_verse_subtitle_is_drawn_on_air():
     ]
 
 
-def test_a_server_composed_live_records_nothing():
+def test_a_verse_never_shown_leaves_no_mark():
     m = _tarawih({"v": (0, 100.0)})
     m.command("tarawih", Signals(now=DAY.replace(hour=20, minute=10), t=10.0, voice_run=60.0, silence_run=0.0))
-    m.set_overlay("verse", {"visible": True})
     assert m.live.verse_marks == []
+    m.set_overlay("verse", {"visible": True})
+    assert m.live.verse_marks == [{"at": 0.0, "on": True}]
+
+
+def test_who_composes_the_picture_no_longer_decides_whether_the_verse_is_on_air():
+    m = _tarawih({"v": (0, 100.0)})
+    m.command("tarawih", Signals(now=DAY.replace(hour=20, minute=10), t=10.0, voice_run=60.0, silence_run=0.0))
+    m.set_studio_composes(True)
+    m.set_overlay("verse", {"visible": True})
+    m.set_studio_composes(False)  # the engine composes: the verse is still drawn, the mark stays
+    assert m.live.verse_marks == [{"at": 0.0, "on": True}]
 
 
 def test_on_air_spans_are_placed_on_the_session_timeline():
