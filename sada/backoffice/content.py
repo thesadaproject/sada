@@ -10,8 +10,6 @@ from __future__ import annotations
 import copy
 import json
 import math
-import os
-import shutil
 import traceback
 from pathlib import Path
 
@@ -19,11 +17,11 @@ from sqlalchemy import delete, func, select, update
 
 from ..events import header_title
 from ..i18n import _
+from ..pipeline import binaries, translate, verses
 from ..pipeline import clips as clipmod
-from ..pipeline import translate, verses
 from ..pipeline.output import SessionOutput
 from ..text import is_arabic
-from . import db, importer, orm
+from . import db, orm
 from .jobs import DbRowStore, Job, JobStatus
 from .models import AddedSubtitle, Clip, Correction, Khutba, Mosque
 
@@ -323,12 +321,8 @@ def remove_subtitle(conn, k: dict, sid: int, user: dict, ip=None) -> int:
 
 
 def can_regenerate(clip: dict) -> tuple[bool, str]:
-    exe = importer._ffmpeg()
-    if not exe:
+    if not binaries.find_ffmpeg():
         return False, _("ffmpeg not found on this machine")
-    if not shutil.which("ffmpeg"):
-        # A user service does not inherit the login PATH; the render calls ffmpeg by name.
-        os.environ["PATH"] = str(Path(exe).parent) + os.pathsep + os.environ.get("PATH", "")
     if not clip.get("video_source") or not Path(clip["video_source"]).exists():
         return False, _("clip source video not found")
     if clip.get("source_offset") is None:
@@ -358,7 +352,7 @@ def _render(db_path: str, clip_id: int, log=print) -> None:
         data = load(conn, k)
         ver = c["version"] + 1
         # Même identité que le clip d'origine : logo et couleurs de la mosquée quand ils existent.
-        brand = {k: m[f"brand_{k}"] for k in ("green", "gold") if (m[f"brand_{k}"] or "").strip()}
+        brand = clipmod.brand_of(m["brand_green"], m["brand_gold"])
         logo = None
         if (m.get("logo_path") or "").strip():
             from . import branding
@@ -381,7 +375,7 @@ def _render(db_path: str, clip_id: int, log=print) -> None:
             json.loads(c["crop"]) if c["crop"] else None,
             log,
             logo=logo,
-            brand=brand or None,
+            brand=brand,
             # bornes choisies par un humain : rendues telles quelles
             trim_tail=not (c.get("origin") == "manuel" or c.get("bounds_by")),
         )

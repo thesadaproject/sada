@@ -21,6 +21,7 @@ import wave
 from pathlib import Path
 
 from .. import paths
+from . import binaries
 from .arabic import normalize
 
 MIN_NODE_VERSION = (20, 12)
@@ -149,7 +150,7 @@ def scan(wav: str | Path, log=print) -> list[dict] | None:
             scan_wav = Path(tmp_dir.name) / "audio16k.wav"
             subprocess.run(
                 [
-                    "ffmpeg",
+                    binaries.ffmpeg(),
                     "-hide_banner",
                     "-loglevel",
                     "error",

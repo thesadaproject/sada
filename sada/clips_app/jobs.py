@@ -15,6 +15,11 @@ from .models import Clip, Habillage, Job, Mosque, Video, utcnow_iso
 _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="sada-clips-job")
 
 
+def _brand(mosque: Mosque | None) -> dict | None:
+    """The mosque's two colours as the engine reads them (the engine's `green` and `gold`)."""
+    return clip_engine.brand_of(mosque.primary_color, mosque.accent_color) if mosque else None
+
+
 def serialize_job(j: Job) -> dict:
     return {
         "id": j.id,
@@ -50,7 +55,7 @@ def _run_habillage_job(job_id: int) -> None:
         out_dir = config.settings.data_dir / "output" / f"video_{video.id}"
         out_dir.mkdir(parents=True, exist_ok=True)
         out_mp4 = out_dir / f"habillage_job_{job_id}.mp4"
-        brand = {"primary": mosque.primary_color, "accent": mosque.accent_color} if mosque else None
+        brand = _brand(mosque)
 
         def _on_progress(pct: float, *_args) -> None:
             try:
@@ -118,7 +123,7 @@ def _run_clip_job(job_id: int) -> None:
         out_dir.mkdir(parents=True, exist_ok=True)
         ass_path = out_dir / f"clip_{clip.id}_job_{job_id}.ass"
         out_mp4 = out_dir / f"clip_{clip.id}_job_{job_id}.mp4"
-        brand = {"primary": mosque.primary_color, "accent": mosque.accent_color} if mosque else None
+        brand = _brand(mosque)
         header = {
             "title": clip.title or video.title,
             "mosquee": mosque.name if mosque else "Mosquée",

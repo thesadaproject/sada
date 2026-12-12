@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .. import telemetry
 from ..i18n import _
-from . import glossary, repair, settings
+from . import binaries, glossary, repair, settings
 from .language import measure as measure_language
 
 
@@ -80,7 +80,7 @@ def free_vram_mb() -> int | None:
 
 
 def extract_audio(src: str, dst: str, start: float = 0.0, end: float | None = None) -> str:
-    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{start:.2f}"]
+    cmd = [binaries.ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{start:.2f}"]
     if end is not None:
         cmd += ["-t", f"{end - start:.2f}"]
     cmd += ["-i", src, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", dst]
