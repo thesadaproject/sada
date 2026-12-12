@@ -20,5 +20,8 @@
  "Unknown transcription provider.": "مزوّد نسخ غير معروف.",
  "The transcription address must start with http:// or https://.": "يجب أن يبدأ عنوان النسخ بـ http:// أو https://.",
  "The model is required for a custom address.": "النموذج مطلوب لعنوان مخصّص.",
- "Transcription saved. The pipeline applies it at the next run.": "حُفظ إعداد النسخ. تطبّقه المعالجة عند التشغيل التالي."
+ "Transcription saved. The pipeline applies it at the next run.": "حُفظ إعداد النسخ. تطبّقه المعالجة عند التشغيل التالي.",
+ "No transcription key: Settings → Transcription (or set a GPU executor, or SADA_TRANSCRIPTION_MODE=local).": "لا يوجد مفتاح للنسخ: الإعدادات ← النسخ (أو اضبط منفّذ GPU، أو SADA_TRANSCRIPTION_MODE=local).",
+ "The GPU executor address must start with http:// or https://.": "يجب أن يبدأ عنوان منفّذ GPU بـ http:// أو https://.",
+ "GPU executor saved. The pipeline applies it at the next run.": "تم حفظ منفّذ GPU. تطبّقه المعالجة عند التشغيل التالي."
 }

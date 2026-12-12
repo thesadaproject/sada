@@ -20,5 +20,8 @@
  "Unknown transcription provider.": "Fournisseur de transcription inconnu.",
  "The transcription address must start with http:// or https://.": "L'adresse de transcription doit commencer par http:// ou https://.",
  "The model is required for a custom address.": "Le modèle est requis pour une adresse personnalisée.",
- "Transcription saved. The pipeline applies it at the next run.": "Transcription enregistrée. Le pipeline l'applique au prochain traitement."
+ "Transcription saved. The pipeline applies it at the next run.": "Transcription enregistrée. Le pipeline l'applique au prochain traitement.",
+ "No transcription key: Settings → Transcription (or set a GPU executor, or SADA_TRANSCRIPTION_MODE=local).": "Aucune clé de transcription : Réglages → Transcription (ou configurez un exécuteur GPU, ou SADA_TRANSCRIPTION_MODE=local).",
+ "The GPU executor address must start with http:// or https://.": "L'adresse de l'exécuteur GPU doit commencer par http:// ou https://.",
+ "GPU executor saved. The pipeline applies it at the next run.": "Exécuteur GPU enregistré. Le pipeline l'applique au prochain traitement."
 }

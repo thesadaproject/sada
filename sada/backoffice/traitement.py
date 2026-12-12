@@ -2,7 +2,11 @@
 
 Le fil du back-office parcourt les runs récents de chaque mosquée en import automatique. Toute
 session terminée qui produit du contenu (tout sauf la Janaza) et n'a pas encore de transcription
-part dans le pipeline, une à la fois (le GPU est partagé). Le résultat est importé aussitôt.
+part dans le pipeline, une à la fois. Le résultat est importé aussitôt.
+
+Où le calcul tourne ne dépend pas de ce module : le pipeline transcrit à distance par défaut, et ne passe par un
+GPU que si un exécuteur GPU est configuré (`pipeline.executor`, voir `tenant_config`). Qui lance `tour` non plus :
+le fil du serveur, ou la commande `python -m sada.backoffice worker`, lancée à la demande (cron, Job, PC GPU).
 
 L'état est la table `processing` (une ligne par mosquée, run et session) : {"<index>": {etat, debut, fin, erreur,
 step, step_at}} (`step` : étape courante du pipeline, `step_at` : son heure de début).
@@ -125,20 +129,46 @@ def a_traiter(conn, mosque: dict, now: dt.datetime | None = None) -> list[tuple[
     return sorted(todo, key=lambda t: (t[0].name, t[1]))
 
 
-def traiter(conn, mosque: dict, run_dir: Path, idx: int, log=print) -> bool:
-    out = db.mosque_dirs(mosque)["output"]
-    _maj(
-        conn,
-        mosque,
-        run_dir.name,
-        idx,
-        etat=JobStatus.RUNNING.value,
-        debut=_now(),
-        fin=None,
-        erreur=None,
-        step=None,
-        step_at=None,
+def inline() -> bool:
+    """Does the server itself run the post-live processing? (`SADA_PROCESSING`: `inline` by default, or `worker`.)
+
+    With `worker`, the server only queues the sessions and `python -m sada.backoffice worker` runs them when asked
+    (a cron, a Kubernetes Job, the mosque's GPU PC): the heavy work leaves the process that serves the pages.
+    """
+    return os.environ.get("SADA_PROCESSING", "inline").strip().lower() != "worker"
+
+
+def _claim(conn, mosque: dict, run_id: str, idx: int) -> bool:
+    """Take the session for this process; False when another one (server thread or worker) already runs it."""
+    if _ligne(conn, mosque, run_id, idx) is None:
+        _maj(conn, mosque, run_id, idx)  # creates the row, waiting
+    res = conn.execute(
+        update(Processing)
+        .where(
+            Processing.mosque_id == mosque["id"],
+            Processing.run_id == run_id,
+            Processing.session_index == idx,
+            Processing.status != JobStatus.RUNNING.value,
+        )
+        .values(
+            status=JobStatus.RUNNING.value,
+            started_at=_now(),
+            finished_at=None,
+            error=None,
+            step=None,
+            step_at=None,
+        )
     )
+    orm.done(conn)
+    return res.rowcount == 1
+
+
+def traiter(conn, mosque: dict, run_dir: Path, idx: int, log=print) -> bool | None:
+    """Run the pipeline on one session: True when its clips are ready, False when it failed, None when another
+    process (the server's thread or a worker) already runs it."""
+    out = db.mosque_dirs(mosque)["output"]
+    if not _claim(conn, mosque, run_dir.name, idx):
+        return None
     log(_("{run} session {session}: processing started", run=run_dir.name, session=runs.session_number(idx)))
     cmd = [
         sys.executable,
@@ -235,8 +265,8 @@ def tour(conn, mosque: dict, log=print) -> int:
     """Traite toutes les sessions en attente de la mosquée. Renvoie le nombre traité."""
     n = 0
     for rd, idx in a_traiter(conn, mosque):
-        traiter(conn, mosque, rd, idx, log)
-        n += 1
+        if traiter(conn, mosque, rd, idx, log) is not None:  # None: another process took it
+            n += 1
     return n
 
 

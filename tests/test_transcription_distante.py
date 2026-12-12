@@ -179,7 +179,7 @@ def test_meme_forme_que_la_transcription_locale(monkeypatch, serveur, tmp_path):
     monkeypatch.setattr(faster_whisper, "WhisperModel", _Model)
     monkeypatch.setattr(T, "pick_model", lambda prefer, log: ("tiny", "cpu", "int8"))
     monkeypatch.setenv("SADA_TRANSCRIPTION_CONFIG", str(tmp_path / "absent.json"))
-    monkeypatch.delenv("SADA_TRANSCRIPTION_MODE", raising=False)
+    monkeypatch.setenv("SADA_TRANSCRIPTION_MODE", "local")  # explicit: remote is the default
     local = T.transcribe(str(wav), str(tmp_path / "local.json"), "cpu", log=lambda *_: None, arabic_retry=False)
     assert local["segments"][0]["text"] == "Bonjour tout le monde."
 
@@ -404,7 +404,7 @@ def test_le_local_ecrit_les_memes_cles_de_reprise(monkeypatch, tmp_path):
     from sada.pipeline import transcribe as T
 
     monkeypatch.setenv("SADA_TRANSCRIPTION_CONFIG", str(tmp_path / "absent.json"))
-    monkeypatch.delenv("SADA_TRANSCRIPTION_MODE", raising=False)
+    monkeypatch.setenv("SADA_TRANSCRIPTION_MODE", "local")
     monkeypatch.setattr(faster_whisper, "WhisperModel", _Model)
     monkeypatch.setattr(T, "pick_model", lambda prefer, log: ("tiny", "cpu", "int8"))
     wav = _wav(tmp_path / "audio.wav", 15.0)
@@ -484,14 +484,15 @@ def test_cle_absente_de_la_requete_et_erreur_http_relayee(monkeypatch, serveur, 
     assert _Handler.seen[0]["auth"] is None  # pas d'en-tête vide, pas de clé inventée
 
 
-def test_mode_local_par_defaut_ne_part_pas_sur_le_reseau(monkeypatch, serveur, tmp_path):
+def test_mode_local_explicite_ne_part_pas_sur_le_reseau(monkeypatch, serveur, tmp_path):
     import faster_whisper
 
     from sada.pipeline import transcribe as T
 
     monkeypatch.setenv("SADA_TRANSCRIPTION_CONFIG", str(tmp_path / "absent.json"))
-    for nom in ("SADA_TRANSCRIPTION_MODE", "SADA_TRANSCRIPTION_URL", "SADA_TRANSCRIPTION_MODEL"):
+    for nom in ("SADA_TRANSCRIPTION_URL", "SADA_TRANSCRIPTION_MODEL", "SADA_GPU_URL"):
         monkeypatch.delenv(nom, raising=False)
+    monkeypatch.setenv("SADA_TRANSCRIPTION_MODE", "local")
     monkeypatch.setattr(faster_whisper, "WhisperModel", _Model)
     monkeypatch.setattr(_Info, "duration", 15.0)
     monkeypatch.setattr(T, "pick_model", lambda prefer, log: ("tiny", "cpu", "int8"))
@@ -519,7 +520,7 @@ def test_le_reglage_ne_renvoie_jamais_la_cle(env, monkeypatch, tmp_path):
     ):
         monkeypatch.delenv(nom, raising=False)
     c = client(env, "admin")
-    assert c.get("/api/v1/platform/settings").json()["transcription"]["mode"] == "local"  # défaut : local
+    assert c.get("/api/v1/platform/settings").json()["transcription"]["mode"] == "distant"  # défaut : distant
 
     r = c.ecrire(
         "/platform/transcription",

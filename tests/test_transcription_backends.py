@@ -21,6 +21,8 @@ def test_registry_covers_every_mode():
 def test_backend_name_follows_remote_setting(monkeypatch, tmp_path):
     monkeypatch.setenv("SADA_TRANSCRIPTION_CONFIG", str(tmp_path / "none.json"))
     monkeypatch.delenv("SADA_TRANSCRIPTION_MODE", raising=False)
+    assert transcribe.backend_name() == "distant"  # remote is the default; local is an explicit choice
+    monkeypatch.setenv("SADA_TRANSCRIPTION_MODE", "local")
     assert transcribe.backend_name() == "local"
     monkeypatch.setenv("SADA_TRANSCRIPTION_MODE", "distant")
     assert transcribe.backend_name() == "distant"

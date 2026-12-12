@@ -169,9 +169,11 @@ export default function PlatformSettings() {
       const mo = { enabled: r.model?.enabled ? "1" : "0", url: r.model?.url ?? "", model: r.model?.model ?? "",
                    protocol: r.model?.protocol ?? "" };
       // The key never comes back from the API: the field starts empty, and empty means "keep it".
-      const tr = { mode: r.transcription?.mode === "distant" ? "distant" : "local",
+      // Remote is the default everywhere; a GPU executor is an option, never assumed.
+      const tr = { mode: r.transcription?.mode === "local" ? "local" : "distant",
                    provider: r.transcription?.provider ?? "groq", url: r.transcription?.url ?? "",
-                   model: r.transcription?.model ?? "", key: "" };
+                   model: r.transcription?.model ?? "", key: "",
+                   gpu_url: r.transcription?.gpu?.url ?? "", gpu_model: r.transcription?.gpu?.model ?? "", gpu_key: "" };
       setD(r); setStockage(st); setDossiers(dos); setAdresse(r.public_url ?? ""); setModele(mo); setTx(tr);
       setInitial({ replays: JSON.stringify(st), folders: JSON.stringify(dos), public_url: r.public_url ?? "",
                    model: JSON.stringify(mo), transcription: JSON.stringify(tr) });
@@ -374,7 +376,7 @@ export default function PlatformSettings() {
         <div>
           <span className="mb-1 block text-[0.9rem] font-semibold">{t("settings.transcriptionMode")}</span>
           <Segmented
-            items={[{ cle: "local", label: t("settings.transcriptionLocal") }, { cle: "distant", label: t("settings.transcriptionDistant") }]}
+            items={[{ cle: "distant", label: t("settings.transcriptionDistant") }, { cle: "local", label: t("settings.transcriptionLocal") }]}
             base="plateforme-transcription" label={t("settings.transcriptionMode")} valeur={tx.mode}
             onChange={(c) => { setTx((x) => ({ ...x, mode: c })); setMsg(null); setEssaiTx(null); }} />
           <p className="m-0 max-w-[72ch] text-[0.84rem] leading-[1.5] text-muted">
@@ -416,6 +418,27 @@ export default function PlatformSettings() {
             <p className="m-0 text-[0.85rem] text-muted">
               {prixTx !== null ? t("settings.transcriptionCost", { price: prix(prixTx) }) : t("settings.transcriptionCostUnknown")}
             </p>
+            <fieldset className="grid gap-3.5 rounded-md border border-line p-3.5">
+              <legend className="px-1.5 text-[0.9rem] font-semibold">{t("settings.transcriptionGpu")}</legend>
+              <p className="m-0 max-w-[80ch] text-[0.84rem] leading-[1.5] text-muted">{t("settings.transcriptionGpuHelp")}</p>
+              <Field label={t("settings.transcriptionGpuUrl")} aide={t("settings.transcriptionGpuUrlHelp")}>
+                <input className={`${inputClass} font-mono text-[0.88rem]`} value={tx.gpu_url} inputMode="url" spellCheck={false}
+                  autoComplete="off" placeholder="https://gpu.exemple.org/v1" onChange={majTx("gpu_url")} />
+              </Field>
+              {tx.gpu_url.trim() !== "" && (
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <Field label={t("settings.transcriptionGpuModel")}>
+                    <input className={inputClass} value={tx.gpu_model} spellCheck={false} placeholder="large-v3"
+                      onChange={majTx("gpu_model")} />
+                  </Field>
+                  <Field label={t("settings.transcriptionGpuKey")} aide={t("settings.transcriptionKeyHelp")}>
+                    <input className={inputClass} type="password" value={tx.gpu_key} spellCheck={false}
+                      placeholder={d.transcription?.gpu?.has_key ? t("settings.transcriptionKeySet") : ""}
+                      autoComplete="new-password" onChange={majTx("gpu_key")} />
+                  </Field>
+                </div>
+              )}
+            </fieldset>
             <div className="flex flex-wrap items-center gap-3">
               <Bulle texte={t("settings.transcriptionTestSave")} actif={modifie}>
                 <Btn type="button" variante="ghost" disabled={modifie || essaiTx?.etat === "cours"}
@@ -428,9 +451,11 @@ export default function PlatformSettings() {
           </>
         )}
         <p className="m-0 text-[0.85rem] text-muted">
-          {d.transcription?.mode === "distant"
-            ? t("settings.transcriptionNow", { label: d.transcription?.label })
-            : t("settings.transcriptionNowLocal")}
+          {d.transcription?.executor === "local"
+            ? t("settings.transcriptionNowLocal")
+            : d.transcription?.executor === "gpu"
+              ? t("settings.transcriptionNowGpu", { label: d.transcription?.label })
+              : t("settings.transcriptionNow", { label: d.transcription?.label })}
         </p>
       </div>
     ),

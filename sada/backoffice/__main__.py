@@ -5,6 +5,7 @@
     python -m sada.backoffice mosque --slug ma-mosquee [--name ...] [--orchestrator-url ...]  # créer / configurer
     python -m sada.backoffice import [--run 20261106_220224] [--no-video]
     python -m sada.backoffice replays [--mosque ma-mosquee]  # planned sessions without a video (retroactive pass)
+    python -m sada.backoffice worker [--mosque ma-mosquee] [--embed]  # process the waiting sessions once, then exit
     python -m sada.backoffice serve [--host 0.0.0.0] [--port 8090]
 
 The password is asked on the keyboard (never as an argument); for a script: --password-stdin.
@@ -111,6 +112,17 @@ def main(argv=None) -> int:
         "--dry-run",
         action="store_true",
         help=_("only count, per mosque, the sessions that would be marked; write nothing"),
+    )
+
+    w = sub.add_parser(
+        "worker", help=_("process the sessions waiting for their post-live processing once, then exit (on demand)")
+    )
+    w.add_argument("--mosque", help=_("slug of one mosque (default: all of them)"))
+    w.add_argument("--embed", action="store_true", help=_("also compute the semantic vectors (never during a live)"))
+    w.add_argument(
+        "--recover",
+        action="store_true",
+        help=_("first put back to waiting the sessions left running by a stopped worker (no other worker running)"),
     )
 
     x = sub.add_parser("search-index", help=_("index the imported sermons for the search (backfill)"))
@@ -240,6 +252,19 @@ def main(argv=None) -> int:
                         cleared=res["cleared"] + res["removed"] + res["released"],
                     )
                 )
+        elif args.cmd == "worker":
+            from . import traitement
+
+            mosques = (
+                [_mosque(conn, args.mosque)] if args.mosque else orm.rows(conn, select(Mosque).order_by(Mosque.id))
+            )
+            for mo in map(dict, mosques):
+                if args.recover:
+                    traitement.reprendre(conn, mo)
+                done = traitement.tour(conn, mo, log=lambda msg: print("[traitement]", msg, flush=True))
+                print(_("{mosque}: {count} session(s) processed.", mosque=mo["slug"], count=done))
+            if args.embed:
+                traitement.embed_pending(conn, log=lambda msg: print("[traitement]", msg, flush=True))
         elif args.cmd == "search-index":
             from . import search, traitement
 

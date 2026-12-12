@@ -19,9 +19,10 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from ...i18n import _
+from ...pipeline import executor as gpu_executor
 from ...pipeline import llm
 from ...pipeline import remote as remote_transcription
-from .. import auth, db, instance, orm, storage
+from .. import auth, db, instance, orm, storage, tenant_config
 from .. import dirs as dirs_mod
 from ..context import Invalid, NotFound, PreCtxDep
 from ..models import Mosque
@@ -333,7 +334,11 @@ async def transcription_save(ctx: PreCtxDep):
     key = str(f.get("key") or "").strip()
     if key == db.MASK:  # mask sent back as is: the stored key stays
         key = ""
-    vue = remote_transcription.save_config(mode=mode, provider=provider, url=url, model=model, key=key)
+    gpu = _gpu_fields(f) if "gpu_url" in f else None  # validated before anything is written
+    remote_transcription.save_config(mode=mode, provider=provider, url=url, model=model, key=key)
+    if gpu:  # the optional GPU executor of the instance: an empty address switches it off
+        gpu_executor.save_config(**gpu)
+    vue = remote_transcription.view()
     db.audit(
         ctx.conn,
         _audit_mosque(ctx),
@@ -344,8 +349,56 @@ async def transcription_save(ctx: PreCtxDep):
         fournisseur=provider,
         modele=vue["model"],
         cle=vue["has_key"],
+        gpu=vue["gpu"]["enabled"],
     )
     return _ok(_("Transcription saved. The pipeline applies it at the next run."), transcription=vue)
+
+
+def _gpu_fields(f: dict, prefix: str = "gpu_") -> dict:
+    """The GPU executor fields of a form, validated: an empty address is valid (it switches the option off)."""
+    url = str(f.get(f"{prefix}url") or "").strip().rstrip("/")
+    if url and not re.match(r"^https?://", url):
+        raise Invalid(_("The GPU executor address must start with http:// or https://."))
+    key = str(f.get(f"{prefix}key") or "").strip()
+    if key == db.MASK:  # mask sent back as is: the stored key stays
+        key = ""
+    return {"url": url, "model": str(f.get(f"{prefix}model") or "").strip(), "key": key}
+
+
+@router.get("/platform/mosques/{mid}/gpu")
+def mosque_gpu(mid: int, ctx: PreCtxDep):
+    """The GPU executor of one mosque, or the instance's when it has none of its own (key never sent)."""
+    _require(ctx)
+    m = orm.first(ctx.conn, Mosque, id=mid)
+    if not m:
+        raise NotFound()
+    return {"mosque": m["slug"], "gpu": gpu_executor.view(tenant_config.read_path(m, "gpu"))}
+
+
+@router.put("/platform/mosques/{mid}/gpu")
+async def mosque_gpu_save(mid: int, ctx: PreCtxDep):
+    """GPU executor of one mosque: a mosque's own PC, or a GPU server shared by a group of mosques.
+
+    Optional: a mosque without one processes remote. An empty address switches it off for this mosque.
+    Set by the operator only, because the server itself calls this address.
+    """
+    _require(ctx)
+    f = await ctx.body()
+    m = orm.first(ctx.conn, Mosque, id=mid)
+    if not m:
+        raise NotFound()
+    vue = gpu_executor.save_config(**_gpu_fields(f, prefix=""), path=tenant_config.write_path(m, "gpu"))
+    db.audit(
+        ctx.conn,
+        m["id"],
+        ctx.user["id"],
+        "gpu.configure",
+        ip=ctx.ip,
+        actif=vue["enabled"],
+        modele=vue["model"],
+        cle=vue["has_key"],
+    )
+    return _ok(_("GPU executor saved. The pipeline applies it at the next run."), gpu=vue)
 
 
 @router.post("/platform/transcription/test")

@@ -350,15 +350,19 @@ def mosque_db(tmp_path):
 
 @pytest.fixture(autouse=True)
 def transcription_locale(monkeypatch, tmp_path):
-    """Les tests tournent sur le moteur local, quel que soit le réglage de la machine.
+    """Les tests tournent sur le moteur local (explicite), quel que soit le réglage de la machine.
 
     Sans cela, un poste configuré pour la transcription distante (`SADA_TRANSCRIPTION_MODE`, ou un
-    `data/transcription.json` de production) enverrait les fichiers de test à un vrai fournisseur.
-    Les tests du distant posent eux-mêmes leurs variables.
+    `data/transcription.json` de production) enverrait les fichiers de test à un vrai fournisseur, et un
+    exécuteur GPU (`SADA_GPU_*`) en recevrait. Le défaut du produit est le distant : les tests qui le vérifient
+    retirent `SADA_TRANSCRIPTION_MODE` eux-mêmes (voir `test_remote_first.py`) ; les tests du distant posent leurs
+    variables.
     """
-    for name in [k for k in os.environ if k.startswith("SADA_TRANSCRIPTION_")]:
+    for name in [k for k in os.environ if k.startswith(("SADA_TRANSCRIPTION_", "SADA_GPU_"))]:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("SADA_TRANSCRIPTION_CONFIG", str(tmp_path / "transcription-absent.json"))
+    monkeypatch.setenv("SADA_GPU_CONFIG", str(tmp_path / "gpu-absent.json"))
+    monkeypatch.setenv("SADA_TRANSCRIPTION_MODE", "local")
 
 
 def _drop_test_schemas() -> None:

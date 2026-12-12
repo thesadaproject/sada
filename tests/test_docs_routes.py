@@ -21,7 +21,13 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
 
 def test_chaque_document_a_sa_page(client: TestClient):
-    for url in ("/docs", "/docs/ecrans-mode-emploi", "/docs/orchestrateur", "/docs/agent-gabarit-ecrans"):
+    for url in (
+        "/docs",
+        "/docs/ecrans-mode-emploi",
+        "/docs/orchestrateur",
+        "/docs/agent-gabarit-ecrans",
+        "/docs/traitement",
+    ):
         r = client.get(url)
         assert r.status_code == 200, url
         assert r.headers["content-type"].startswith("text/html"), url
