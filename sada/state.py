@@ -1013,7 +1013,7 @@ class Machine:
 
     def _note_verse(self) -> None:
         """Remember, in the open session, when the verse subtitle starts or stops being drawn on air."""
-        on = self.studio_composes and bool(self.overlays.get("verse", {}).get("visible"))
+        on = bool(self.overlays.get("verse", {}).get("visible"))  # the engine draws it in both modes
         if on == self._verse_on_air:
             return
         self._verse_on_air = on

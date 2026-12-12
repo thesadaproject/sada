@@ -23,9 +23,7 @@ from __future__ import annotations
 
 import json
 import math
-import os
 import re
-import shutil
 import subprocess
 import tempfile
 import threading
@@ -37,6 +35,7 @@ from pathlib import Path
 from ..i18n import _
 from ..paths import FONTS
 from ..text import is_arabic
+from . import binaries
 from . import clips as clipmod
 
 # ------------------------------------------------------------------ options
@@ -192,35 +191,9 @@ def taille_sortie(w: int, h: int) -> tuple[int, int]:
     return cote, max(2, round(cote * h / w / 2) * 2)
 
 
-def _ffprobe() -> str | None:
-    env_exe = os.getenv("SADA_CLIPS_FFPROBE") or os.getenv("SADA_FFPROBE")
-    if env_exe and Path(env_exe).is_file():
-        return env_exe
-    exe = shutil.which("ffprobe")
-    if exe:
-        return exe
-    for bin_ in (Path(__file__).resolve().parents[2] / "tools" / "bin", Path.home() / ".local" / "bin"):
-        for name in ("ffprobe.exe", "ffprobe"):
-            if (bin_ / name).exists():
-                return str(bin_ / name)
-    return None
-
-
-def ffmpeg() -> str:
-    env_exe = os.getenv("SADA_CLIPS_FFMPEG") or os.getenv("SADA_FFMPEG")
-    if env_exe and Path(env_exe).is_file():
-        return env_exe
-    from ..backoffice.importer import _ffmpeg
-
-    exe = _ffmpeg()
-    if not exe:
-        raise RuntimeError(_("ffmpeg not found on this machine."))
-    return exe
-
-
 def sonder(src: str) -> Cadre:
     """Dimensions (rotation du téléphone comprise), cadence, durée et présence du son de la source."""
-    exe = _ffprobe()
+    exe = binaries.find_ffprobe()
     if not exe:
         raise RuntimeError(_("ffprobe not found on this machine."))
     p = subprocess.run(
@@ -798,7 +771,7 @@ def _entree(src: str, debut: float, duree: float) -> list[str]:
 
 def commande(o: dict, src: str, out: str, fc: str, extra: list[str], c: Chrono, debut: float = 0.0) -> list[str]:
     return [
-        ffmpeg(),
+        binaries.ffmpeg(),
         "-hide_banner",
         "-loglevel",
         "error",
@@ -921,7 +894,7 @@ class Plan:
 
 
 def _flux_video(src: str) -> dict:
-    exe = _ffprobe()
+    exe = binaries.find_ffprobe()
     if not exe:
         raise RuntimeError(_("ffprobe not found on this machine."))
     p = subprocess.run(
@@ -935,7 +908,7 @@ def _flux_video(src: str) -> dict:
 
 def _paquets(src: str, debut: float, fin: float | None) -> list[tuple[int, bool]]:
     """(pts, image clé) des paquets vidéo, dans l'ordre de décodage ; [] si un pts manque."""
-    exe = _ffprobe()
+    exe = binaries.find_ffprobe()
     if not exe:
         return []
     zone = []
@@ -1062,10 +1035,9 @@ def _segment(o: dict, cadre: Cadre, mosquee, brand, lg, p, td: Path, nom: str, i
 
 def _verifier_sortie(out: str, n: int) -> None:
     """Sortie lisible d'un bout à l'autre : n images, décodage croissant, aucun saut d'affichage."""
-    exe = _ffprobe()
     p = subprocess.run(
         [
-            exe or "ffprobe",
+            binaries.ffprobe(),
             "-v",
             "error",
             "-select_streams",
@@ -1119,7 +1091,7 @@ def _rendre_segments(o, src, part: Path, mosquee, brand, logo, cadre: Cadre, pla
         fc, extra = _segment(oo, cc, mosquee, brand, lg, p, tdp, nom, {"[0:v]": k, **images})
         extra = [x.replace("{fond}", fond).replace("{logo}", lg or "") for x in extra]
         return [
-            ffmpeg(), "-hide_banner", "-loglevel", "error", "-nostats", "-y",
+            binaries.ffmpeg(), "-hide_banner", "-loglevel", "error", "-nostats", "-y",
             # deux images de marge à l'entrée : le filtre fps perd la dernière en fin de flux ; trim coupe juste
             "-ss", f"{float(depart - pas / 4):.6f}", "-t", f"{float((k + 2) * pas):.6f}", "-i", src_abs, *extra,
             "-filter_complex", fc, "-map", "[v]", "-frames:v", str(n_sortie),
@@ -1131,7 +1103,7 @@ def _rendre_segments(o, src, part: Path, mosquee, brand, logo, cadre: Cadre, pla
     o_queue = {**o, "intro_on": False, "lower_on": False, "outro_s": demi(n_o) if n_o else o["outro_s"]}
     n_tete, n_queue = n_i + plan.n_tete, plan.n_queue + n_o
     milieu = [
-        ffmpeg(), "-hide_banner", "-loglevel", "error", "-nostats", "-y",
+        binaries.ffmpeg(), "-hide_banner", "-loglevel", "error", "-nostats", "-y",
         "-ss", f"{float(plan.k1 + pas / 4):.6f}", "-i", src_abs, "-map", "0:v:0", "-c", "copy",
         "-frames:v", str(plan.n_milieu), "-f", "mpegts", "-progress", "pipe:1", "milieu.ts",
     ]  # fmt: skip
@@ -1160,7 +1132,7 @@ def _rendre_segments(o, src, part: Path, mosquee, brand, logo, cadre: Cadre, pla
     fa.append("".join(morceaux) + f"concat=n={len(morceaux)}:v=0:a=1[ca]")
     entree_son = ["-ss", f"{float(plan.debut):.6f}", "-t", f"{v + 1:.6f}", "-i", src_abs] if cadre.audio else []
     son = [
-        ffmpeg(), "-hide_banner", "-loglevel", "error", "-nostats", "-y", *entree_son,
+        binaries.ffmpeg(), "-hide_banner", "-loglevel", "error", "-nostats", "-y", *entree_son,
         "-filter_complex", ";".join(fa), "-map", "[ca]", "-t", f"{total:.6f}",
         "-c:a", "aac", "-b:a", "160k", "-f", "mp4", "-progress", "pipe:1", "son.m4a",
     ]  # fmt: skip
@@ -1187,7 +1159,7 @@ def _rendre_segments(o, src, part: Path, mosquee, brand, logo, cadre: Cadre, pla
         liste += [f"file {nom}.ts", f"duration {float(k * pas):.6f}"]
     (tdp / "segments.ffconcat").write_text("\n".join(liste) + "\n", encoding="utf-8")
     assemble = [
-        ffmpeg(), "-hide_banner", "-loglevel", "error", "-nostats", "-y",
+        binaries.ffmpeg(), "-hide_banner", "-loglevel", "error", "-nostats", "-y",
         "-f", "concat", "-safe", "0", "-i", "segments.ffconcat", "-i", "son.m4a",
         "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-movflags", "+faststart",
         "-progress", "pipe:1", str(part.resolve()),
@@ -1313,7 +1285,7 @@ def apercu(
         sel = "+".join(f"eq(n\\,{i})" for i in images)
         fc = fc[: -len("[v]")] + f",select='{sel}'[v]"
         cmd = [
-            ffmpeg(),
+            binaries.ffmpeg(),
             "-hide_banner",
             "-loglevel",
             "error",

@@ -27,6 +27,7 @@ from sqlalchemy import select, update
 
 from .. import paths, runs
 from ..i18n import _
+from ..pipeline import binaries
 from ..pipeline.output import SessionOutput
 from . import db, importer, orm
 from .jobs import JobStatus
@@ -237,7 +238,7 @@ def _env(mosque: dict | None = None) -> dict:
         env.update(tenant_config.pipeline_env(mosque))
         # labels the pipeline's telemetry (LLM and transcription calls) with the mosque
         env["SADA_MOSQUE_SLUG"] = mosque.get("slug") or ""
-    exe = importer._ffmpeg()
+    exe = binaries.find_ffmpeg()
     if exe:
         env["PATH"] = str(Path(exe).parent) + os.pathsep + env.get("PATH", "")
     return env

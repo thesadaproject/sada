@@ -157,11 +157,12 @@ payload, `rev` incremented on every mutation). Supported `kind` values:
 
 | `kind` | Fields | Rendered by |
 |---|---|---|
-| `qr` | `{visible: bool, url: "https://…", label, corner: "tl"\|"tr"\|"bl"\|"br"}` | Sada Studio (when `compositing: "studio"`) or server |
+| `qr` | `{visible: bool, url: "https://…", label, corner: "tl"\|"tr"\|"bl"\|"br"}` | Server |
 | `banner` | `{visible: bool, title, subtitle}` | Sada Studio or server |
 | `logo` | `{visible: bool}` | Sada Studio or server |
-| `verse` | `{visible: bool}` | **Sada Studio only** (live Qur'an recitation tracker; the server holds only the on/off state and draws nothing for it) |
+| `verse` | `{visible: bool, translation?: bool}` | Server (see `sada/verset.py`): the Studio reports the numeric position `{surah, ayah, word}` on `POST /studio/live/recitation`, the engine draws the verse |
 
+The Studio never sends the verse's text: only its position, which the back office validates (surah, ayah and word ranges).
 Older studios that do not know `verse` ignore it safely. Unknown `kind` values are rejected with `422`.
 
 ### Live recitation position

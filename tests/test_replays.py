@@ -9,7 +9,8 @@ pytest.importorskip("fastapi")
 
 from conftest import audit_rows, client, one  # noqa: E402
 
-from sada.backoffice import db, events_store, importer, migrations, models, orm, replays, traitement  # noqa: E402
+from sada.backoffice import db, events_store, migrations, models, orm, replays, traitement  # noqa: E402
+from sada.pipeline import binaries  # noqa: E402
 
 SATURDAY = dt.date(2026, 12, 5)  # the Saturday dars recorded with OBS
 NOW = dt.datetime(2026, 12, 6, 12, 0)
@@ -244,7 +245,7 @@ def test_deleting_the_entry_clears_its_occurrences(env):
 
 
 def _video(tmp_path) -> bytes:
-    ff = importer._ffmpeg()
+    ff = binaries.find_ffmpeg()
     if not ff:
         pytest.skip("ffmpeg absent")
     out = tmp_path / "v.mp4"

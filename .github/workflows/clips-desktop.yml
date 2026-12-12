@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'sada/clips_app/**'
+      - 'sada/pipeline/binaries.py'
       - 'sada/pipeline/clips.py'
       - 'sada/pipeline/habillage.py'
       - 'sada/paths.py'

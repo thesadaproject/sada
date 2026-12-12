@@ -9,12 +9,13 @@ from conftest import client, one
 
 from sada import runs
 from sada.backoffice import importer, models, traitement
+from sada.pipeline import binaries
 
 URL = "/api/v1/imports/video"
 
 
 def _video(tmp_path: Path, son: bool = True) -> bytes:
-    ff = importer._ffmpeg()
+    ff = binaries.find_ffmpeg()
     if not ff:
         pytest.skip("ffmpeg absent")
     out = tmp_path / ("v.mp4" if son else "muet.mp4")
