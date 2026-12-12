@@ -163,7 +163,7 @@ class FakeRenderer:
     def content(self, scene, moment):
         return scene
 
-    def render_overlays(self, overlays):
+    def render_overlays(self, overlays, verse=None):
         return overlays
 
 

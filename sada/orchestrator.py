@@ -616,6 +616,9 @@ class Orchestrator:
     #: the picture back after this long without any publisher, never on a blip that would flash its slate on air.
     STUDIO_GONE_S = 20.0
     _studio_gone_since: float | None = None
+    #: the verse being recited, as the publishing Studio reported it (`studio_link.Announcement.recitation`).
+    #: The engine draws it: the Studio only captures and pushes, it no longer composes the picture.
+    _recitation: dict | None = None
     _signal_lost = False  # the encoder is on the reconnection screen (see _follow_signal)
 
     def _follow_editor(self, ann, now: float | None = None) -> None:
@@ -623,6 +626,7 @@ class Orchestrator:
 
         Another editor that is clearly there (OBS, the control room) takes over at once. Nobody, or a publisher the
         back office cannot name, takes over from the Studio only once it lasted `STUDIO_GONE_S`."""
+        self._recitation = getattr(ann, "recitation", None) if ann is not None else None
         mode = getattr(ann, "compositing", None) if ann is not None else None
         if mode is None:
             return
@@ -707,10 +711,10 @@ class Orchestrator:
                 want_mic = spec.mic and not m.mic_muted
                 if want_mic != enc.mic_on:
                     enc.mic(want_mic)
-        ov_key = json.dumps(m.overlays, sort_keys=True)
+        ov_key = json.dumps([m.overlays, self._recitation], sort_keys=True)
         if ov_key != stage.overlay_key:
             stage.overlay_key = ov_key
-            enc.set_overlay(self.renderer.render_overlays(m.overlays))
+            enc.set_overlay(self.renderer.render_overlays(m.overlays, self._recitation))
 
     def _template_active(self) -> bool:
         """The mosque imported a template: its screens replace the background during a run (see Encoder)."""
