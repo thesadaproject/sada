@@ -250,5 +250,8 @@
   "now": "désormais",
   "This session has just been attached to another video.": "Cette séance vient d'être rattachée à une autre vidéo.",
   "This session is no longer in the state this action needs.": "Cette séance n'est plus dans l'état requis par cette action.",
-  "The check could not run: the mosque's time zone is invalid.": "La vérification n'a pas pu s'exécuter : le fuseau horaire de la mosquée est invalide."
+  "The check could not run: the mosque's time zone is invalid.": "La vérification n'a pas pu s'exécuter : le fuseau horaire de la mosquée est invalide.",
+  "process the sessions waiting for their post-live processing once, then exit (on demand)": "traiter une fois les sessions en attente de leur traitement d'après-direct, puis s'arrêter (à la demande)",
+  "first put back to waiting the sessions left running by a stopped worker (no other worker running)": "remettre d'abord en attente les sessions laissées « en cours » par un worker arrêté (aucun autre worker en cours)",
+  "{mosque}: {count} session(s) processed.": "{mosque} : {count} session(s) traitée(s)."
 }

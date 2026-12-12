@@ -1,7 +1,7 @@
 """Transcription distante : API compatible OpenAI `/audio/transcriptions`.
 
-Pour les mosquées sans carte graphique : l'audio part chez un fournisseur (Groq, OpenAI, ou toute
-adresse compatible), qui rend des segments et des mots horodatés. Le résultat a **la même forme**
+C'est le défaut partout : aucune carte graphique n'est présumée. L'audio part chez un fournisseur (Groq,
+OpenAI, ou toute adresse compatible), qui rend des segments et des mots horodatés. Le résultat a **la même forme**
 que celui de Whisper local (`transcribe.transcribe`) : `model`, `device`, `compute_type`,
 `language` (code ISO-639-1, mesuré sur toute la durée), `language_probability`, `duration`,
 `elapsed_s`, `hotwords`, `segments` (avec `words`), et les mêmes clés de reprise que le local —
@@ -21,7 +21,7 @@ Réglage : `data/transcription.json` (ou `SADA_TRANSCRIPTION_CONFIG`), écrit pa
 sur le modèle de `data/llm.json` : `{"mode", "provider", "url", "model", "key"}`. La priorité reste
 celle du reste du projet : environnement, puis fichier, puis défaut.
 
-    SADA_TRANSCRIPTION_MODE    local | distant            (défaut : local)
+    SADA_TRANSCRIPTION_MODE    distant | local            (défaut : distant ; `local` = Whisper dans ce processus)
     SADA_TRANSCRIPTION_PROVIDER groq | openai | custom     (défaut : groq)
     SADA_TRANSCRIPTION_URL     racine de l'API compatible  (défaut : celle du fournisseur)
     SADA_TRANSCRIPTION_MODEL   nom du modèle               (défaut : celui du fournisseur)
@@ -30,6 +30,10 @@ celle du reste du projet : environnement, puis fichier, puis défaut.
     SADA_TRANSCRIPTION_LANGUAGE langue imposée (code ISO, défaut : détection par morceau)
     SADA_TRANSCRIPTION_CHUNK_S durée visée d'un morceau, en secondes (défaut : 180)
     SADA_REMOTE_CONTEXT_PROMPT off | texte        (défaut : exemple de cours, voir CONTEXT_PROMPT)
+
+Option GPU (facultative, jamais présumée) : `pipeline.executor` — l'adresse d'un exécuteur GPU (PC d'une
+mosquée, ou serveur GPU partagé) remplace le fournisseur pour la mosquée ou l'instance qui la configure ; sans
+elle, tout reste à distance, chez le fournisseur.
 
 Un cours qui alterne le français et l'arabe par phrases courtes est le cas difficile : sans aide,
 Whisper garde la langue d'une citation pour la phrase suivante (français « traduit » en lettres
@@ -68,6 +72,7 @@ import httpx
 from .. import telemetry
 from ..i18n import _
 from ..text import arabic_ratio, is_arabic_char
+from . import executor as gpu_executor
 from . import glossary, repair
 from .filesettings import FileSettings
 from .language import code_of
@@ -75,8 +80,12 @@ from .language import measure as measure_language
 from .settings import arabic_retry_enabled
 
 CONFIG_KEYS = ("mode", "provider", "url", "model", "key")
+#: The remote provider is the default everywhere; `local` (Whisper in this process) is an explicit choice.
+DEFAULT_MODE = "distant"
 MODES = ("local", "distant")
 CUSTOM = "custom"
+#: Provider name of the optional GPU executor (see `executor.py`): never read from a file, only derived.
+GPU = "gpu"
 
 # Envoi : mp3 mono 16 kHz à 48 kbit/s, morceaux nettement sous les 25 Mo des API (Groq, OpenAI).
 BYTES_PER_SECOND = 6000
@@ -118,6 +127,12 @@ MAX_BACKOFF_S = 30.0
 EPS = 0.05
 
 DEFAULT_TIMEOUT_S = 600.0
+
+
+def _no_key() -> str:
+    return _(
+        "No transcription key: Settings → Transcription (or set a GPU executor, or SADA_TRANSCRIPTION_MODE=local)."
+    )
 
 
 class TranscriptionError(RuntimeError):
@@ -171,8 +186,17 @@ class Settings:
     def distant(self) -> bool:
         return self.mode == "distant"
 
+    @property
+    def executor(self) -> str:
+        """Who runs the transcription: `remote` (the provider, the default), `gpu` (the configured GPU executor) or `local`."""
+        if not self.distant:
+            return "local"
+        return "gpu" if self.provider == GPU else "remote"
+
     def label(self) -> str:
         """Nom court de la méthode (journal du pipeline, écran de réglages)."""
+        if self.provider == GPU:
+            return f"GPU · {self.model}"
         return f"{PROVIDERS[self.provider].label} · {self.model}" if self.provider in PROVIDERS else self.model
 
 
@@ -180,8 +204,8 @@ def _text(value, default: str = "") -> str:
     return str(value).strip() if value is not None else default
 
 
-def settings() -> Settings:
-    """Réglage effectif : environnement, puis fichier, puis le défaut du fournisseur."""
+def provider_settings() -> Settings:
+    """Le fournisseur distant réglé : environnement, puis fichier, puis le défaut du fournisseur (sans GPU)."""
     cfg = config()
     provider = (
         _text(os.environ.get("SADA_TRANSCRIPTION_PROVIDER")) or _text(cfg.get("provider")) or DEFAULT_PROVIDER
@@ -189,15 +213,27 @@ def settings() -> Settings:
     if provider not in PROVIDERS and provider != CUSTOM:
         provider = DEFAULT_PROVIDER
     preset = PROVIDERS.get(provider)
-    mode = (_text(os.environ.get("SADA_TRANSCRIPTION_MODE")) or _text(cfg.get("mode")) or "local").lower()
+    mode = (_text(os.environ.get("SADA_TRANSCRIPTION_MODE")) or _text(cfg.get("mode")) or DEFAULT_MODE).lower()
     url = _text(os.environ.get("SADA_TRANSCRIPTION_URL")) or _text(cfg.get("url")) or (preset.url if preset else "")
     model = (
         _text(os.environ.get("SADA_TRANSCRIPTION_MODEL")) or _text(cfg.get("model")) or (preset.model if preset else "")
     )
     key = _text(os.environ.get("SADA_TRANSCRIPTION_KEY")) or _text(cfg.get("key"))
     return Settings(
-        mode=mode if mode in MODES else "local", provider=provider, url=url.rstrip("/"), model=model, key=key
+        mode=mode if mode in MODES else DEFAULT_MODE, provider=provider, url=url.rstrip("/"), model=model, key=key
     )
+
+
+def settings() -> Settings:
+    """Réglage effectif. Distant par défaut ; l'exécuteur GPU, s'il est configuré, remplace le fournisseur.
+
+    Le mode `local` (explicite) n'est jamais dérouté vers un GPU distant : c'est Whisper dans ce processus.
+    """
+    base = provider_settings()
+    gpu = None if base.mode == "local" else gpu_executor.executor()
+    if gpu is None:
+        return base
+    return Settings(mode=base.mode, provider=GPU, url=gpu.url, model=gpu.model, key=gpu.key)
 
 
 def enabled() -> bool:
@@ -213,7 +249,7 @@ def save_config(*, mode: str, provider: str, url: str = "", model: str = "", key
     """
     data = {
         **config(),
-        "mode": mode if mode in MODES else "local",
+        "mode": mode if mode in MODES else DEFAULT_MODE,
         "provider": provider,
         "url": url.strip(),
         "model": model.strip(),
@@ -229,16 +265,18 @@ def save_config(*, mode: str, provider: str, url: str = "", model: str = "", key
 
 def view() -> dict:
     """Ce que l'écran Réglages montre : jamais la clé, seulement « définie / non définie »."""
-    s = settings()
+    s = provider_settings()  # the provider fields of the screen: the GPU executor has its own block
     preset = PROVIDERS.get(s.provider)
     return {
         "mode": s.mode,
+        "executor": settings().executor,
+        "gpu": gpu_executor.view(),
         "provider": s.provider,
         "url": s.url if (s.provider == CUSTOM or s.url != (preset.url if preset else "")) else "",
         "model": s.model,
         "has_key": bool(s.key),
-        "label": s.label(),
-        "price_per_hour": preset.price_per_hour if preset else None,
+        "label": settings().label(),
+        "price_per_hour": preset.price_per_hour if preset and settings().executor == "remote" else None,
         "providers": [
             {"key": k, "label": p.label, "url": p.url, "model": p.model, "price_per_hour": p.price_per_hour}
             for k, p in PROVIDERS.items()
@@ -885,6 +923,8 @@ def transcribe(
         raise TranscriptionError(_("No distant transcription address: Settings → Transcription."))
     if not s.model:
         raise TranscriptionError(_("No distant transcription model: Settings → Transcription."))
+    if s.provider in PROVIDERS and not s.key:
+        raise TranscriptionError(_no_key())
     # A forced language (argument, else environment) is sent with every chunk and skips the
     # per-chunk guess that turns French into Arabic letters after an Arabic quotation.
     _warn_environment(log)
@@ -1000,6 +1040,8 @@ def probe(timeout: float = 90.0) -> tuple[bool, str]:
         return False, _("No distant transcription address: Settings → Transcription.")
     if not s.model:
         return False, _("No distant transcription model: Settings → Transcription.")
+    if s.provider in PROVIDERS and not s.key:
+        return False, _no_key()
     t0 = time.time()
     try:
         with tempfile.TemporaryDirectory(prefix="sada-remote-test-") as work:

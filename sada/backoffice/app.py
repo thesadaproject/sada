@@ -126,6 +126,14 @@ DOCUMENTS = (
         "resume_fr": "les clips, le dossier publié, et l'envoi facultatif vers un compartiment S3 ou R2",
         "resume_en": "clips, the published folder, and the optional upload to an S3 or R2 bucket",
     },
+    {
+        "slug": "traitement",
+        "slug_en": "processing",
+        "titre_fr": "Traitement d'après-direct : distant par défaut, GPU facultatif",
+        "titre_en": "Post-live processing: remote by default, GPU optional",
+        "resume_fr": "où se fait le gros calcul, comment brancher une carte graphique si on en a une, et la commande worker",
+        "resume_en": "where the heavy work runs, how to point it at a GPU if you have one, and the worker command",
+    },
 )
 
 
@@ -150,6 +158,7 @@ def create_app(
             studio_watch_s = 60.0
     db.init(db_path)
     stop = threading.Event()
+    processing_inline = traitement.inline()  # False: a `worker` command runs the sessions, not this server
 
     conn = db.connect(db_path)
     try:
@@ -167,13 +176,15 @@ def create_app(
             for m in orm.rows(conn, select(Mosque).filter_by(auto_import=1)):
                 m = dict(m)
                 try:
-                    traitement.tour(conn, m, log=lambda msg: print("[traitement]", msg, flush=True))
+                    if processing_inline:
+                        traitement.tour(conn, m, log=lambda msg: print("[traitement]", msg, flush=True))
                     importer.scan(conn, m, log=lambda msg: print("[import]", msg, flush=True))
                     replays.sweep(conn, m, full=full_sweep, log=lambda msg: print("[import]", msg, flush=True))
                 except Exception as e:  # noqa: BLE001
                     conn.rollback()
                     print(_("[import] error:"), m.get("slug"), e, flush=True)
-            traitement.embed_pending(conn, log=lambda msg: print("[traitement]", msg, flush=True))
+            if processing_inline:
+                traitement.embed_pending(conn, log=lambda msg: print("[traitement]", msg, flush=True))
         except Exception as e:  # noqa: BLE001
             conn.rollback()
             print(_("[import] error:"), e, flush=True)
@@ -192,7 +203,8 @@ def create_app(
             c = db.connect(db_path)
             try:
                 for m in orm.rows(c, select(Mosque).filter_by(auto_import=1)):
-                    traitement.reprendre(c, dict(m))
+                    if processing_inline:  # with a worker, a running session may be the worker's own
+                        traitement.reprendre(c, dict(m))
             finally:
                 c.close()
             threading.Thread(target=importer_loop, daemon=True, name="auto-import").start()
