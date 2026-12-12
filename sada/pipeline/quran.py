@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import json
 
-import requests
-
+from .. import httpclient
 from ..paths import CACHE
 from .arabic import normalize
 
@@ -16,9 +15,7 @@ def _get(edition: str) -> dict:
     p = CACHE / f"{edition}.json"
     if not p.exists():
         CACHE.mkdir(parents=True, exist_ok=True)
-        r = requests.get(f"https://api.alquran.cloud/v1/quran/{edition}", timeout=60)
-        r.raise_for_status()
-        p.write_bytes(r.content)
+        p.write_bytes(httpclient.download(f"https://api.alquran.cloud/v1/quran/{edition}", timeout=60))
     return json.loads(p.read_text())["data"]["surahs"]
 
 

@@ -1,7 +1,7 @@
 """Real publication to Facebook, YouTube and Instagram.
 
 Nothing happens without credentials: no destination, no network call. Every call goes through
-`SESSION` (a `requests.Session`) and every wait through `SLEEP`, so the tests exercise the whole
+`SESSION` (an `httpx.Client`) and every wait through `SLEEP`, so the tests exercise the whole
 protocol against a fake session instead of mocking our own code.
 
 Deliberately small: one function per network, returning the public address of what was published,
@@ -16,9 +16,9 @@ import shutil
 import time
 from pathlib import Path
 
-import requests
+import httpx
 
-from .. import runs
+from .. import httpclient, runs
 from ..events import header_title
 from ..i18n import _
 from . import db
@@ -29,7 +29,7 @@ GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
 YOUTUBE_UPLOAD = "https://www.googleapis.com/upload/youtube/v3/videos"
 
 UPLOAD_TIMEOUT_S = 1800  # a clip is tens of megabytes on a mosque's connection
-SESSION = requests.Session()
+SESSION = httpx.Client(headers={"User-Agent": httpclient.USER_AGENT}, follow_redirects=False)
 SLEEP = time.sleep
 POLL_ATTEMPTS = 24  # Instagram transcodes: up to two minutes of polling
 POLL_DELAY_S = 5.0
@@ -183,7 +183,7 @@ def youtube(item, settings: dict) -> str:
         SESSION.post(
             f"{YOUTUBE_UPLOAD}?uploadType=resumable&part=snippet,status",
             headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=UTF-8"},
-            data=json.dumps(body),
+            content=json.dumps(body),
             timeout=60,
         ),
         _("opening the YouTube upload"),
@@ -193,7 +193,7 @@ def youtube(item, settings: dict) -> str:
         raise PublishError(_("opening the YouTube upload: upload address missing from the response"))
     with Path(item.clip["file_path"]).open("rb") as f:
         d = _json(
-            SESSION.put(where, data=f, headers={"Content-Type": "video/mp4"}, timeout=UPLOAD_TIMEOUT_S),
+            SESSION.put(where, content=f, headers={"Content-Type": "video/mp4"}, timeout=UPLOAD_TIMEOUT_S),
             _("sending the video to YouTube"),
         )
     if not d.get("id"):

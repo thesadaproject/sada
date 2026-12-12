@@ -34,7 +34,7 @@ import json
 import os
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cached_property, partial
 from pathlib import Path
 
 from .i18n import _
@@ -482,19 +482,13 @@ def from_backoffice(backoffice_url: str, api_port: int, fetch=None, log=None) ->
     log = log or (lambda _m: None)
     if not backoffice_url:
         return None
-    import urllib.request
     from urllib.parse import urlencode
 
-    from .backoffice.internal import HEADER, token
-
-    def _get(url: str, tok: str) -> dict:  # pragma: no cover (network)
-        req = urllib.request.Request(url, headers={HEADER: tok})
-        with urllib.request.urlopen(req, timeout=3) as r:  # noqa: S310 — configured back office
-            return json.loads(r.read(1 << 20))
+    from .backoffice.internal import fetch_json, token
 
     url = backoffice_url.rstrip("/") + "/api/v1/internal/events?" + urlencode({"port": api_port or 0})
     try:
-        items = ((fetch or _get)(url, token()) or {}).get("events")
+        items = ((fetch or partial(fetch_json, limit=1 << 20))(url, token()) or {}).get("events")
     except Exception as e:  # noqa: BLE001
         log(_("Programme: back office unreachable ({error}), local file used", error=e))
         return None

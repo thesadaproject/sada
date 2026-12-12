@@ -1,4 +1,4 @@
-"""Real publication to the three networks, exercised end to end against a fake HTTP session.
+"""Real publication to the three networks, exercised end to end against a fake httpx client.
 
 No network: `social.SESSION` and `social.SLEEP` are replaced. What is checked is the protocol we send
 (addresses, methods, credentials, form fields, file body, polling) and how a refusal is reported.
@@ -41,8 +41,8 @@ class FakeSession:
 
     def _answer(self, method, url, **kw):
         # file handles are closed as soon as the caller returns: the bytes are read now
-        if "data" in kw and hasattr(kw["data"], "read"):
-            kw["data"] = kw["data"].read()
+        if "content" in kw and hasattr(kw["content"], "read"):
+            kw["content"] = kw["content"].read()
         if "files" in kw:
             kw["files"] = {k: (v[0], v[1].read(), v[2]) for k, v in kw["files"].items()}
         self.calls.append(SimpleNamespace(method=method, url=url, **kw))
@@ -141,7 +141,7 @@ def test_facebook_erreur_de_l_api_reprise_telle_quelle(item, monkeypatch):
 def test_youtube_oauth_puis_envoi_resumable(item, monkeypatch):
     def init(method, url, **kw):
         assert "uploadType=resumable" in url and kw["headers"]["Authorization"] == "Bearer AT"
-        body = json.loads(kw["data"])
+        body = json.loads(kw["content"])
         assert body["snippet"]["title"].startswith("Khutba du vendredi — Mosquée Exemple")
         assert len(body["snippet"]["title"]) <= 100
         assert body["status"] == {"privacyStatus": "unlisted", "selfDeclaredMadeForKids": False}
@@ -157,7 +157,7 @@ def test_youtube_oauth_puis_envoi_resumable(item, monkeypatch):
     assert token_call.data["grant_type"] == "refresh_token" and token_call.data["refresh_token"] == "rt"
     assert upload_init.method == "POST"
     assert put.method == "PUT" and put.url == "https://upload.example/session/1"
-    assert put.headers["Content-Type"] == "video/mp4" and put.data[:4] == b"\x00\x00\x00\x18"
+    assert put.headers["Content-Type"] == "video/mp4" and put.content[:4] == b"\x00\x00\x00\x18"
 
 
 def test_youtube_refus_du_jeton(item, monkeypatch):

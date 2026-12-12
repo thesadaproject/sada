@@ -23,12 +23,12 @@ import re
 import shutil
 import subprocess
 import time
-import urllib.error
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from .. import telemetry
+import httpx
+
+from .. import httpclient, telemetry
 from ..config import pick
 from ..i18n import _
 from .filesettings import FileSettings
@@ -169,27 +169,23 @@ RATE_LIMIT_RETRIES = 8
 RATE_LIMIT_MAX_WAIT = 90.0
 
 
-def _retry_after(err: urllib.error.HTTPError, attempt: int) -> float:
+def _retry_after(response: httpx.Response, attempt: int) -> float:
     """Délai demandé par le serveur (`retry-after`), sinon un recul exponentiel borné."""
     try:
-        wait = float(err.headers.get("retry-after") or 0)
+        wait = float(response.headers.get("retry-after") or 0)
     except (TypeError, ValueError):
         wait = 0.0
     return min(RATE_LIMIT_MAX_WAIT, max(wait, 2.0 * 2**attempt))
 
 
 def _post(url: str, body: dict, headers: dict, timeout: int) -> dict:
-    # Sans User-Agent propre, urllib se présente en « Python-urllib » : Cloudflare (Groq, entre autres) répond 403.
-    data = json.dumps(body).encode()
     for attempt in range(RATE_LIMIT_RETRIES + 1):
-        req = urllib.request.Request(url, data=data, headers={"User-Agent": "sada/1.0", **headers}, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                return json.loads(r.read().decode())
-        except urllib.error.HTTPError as e:
-            if e.code != 429 or attempt == RATE_LIMIT_RETRIES:
-                raise
-            time.sleep(_retry_after(e, attempt))
+        response = httpx.post(url, json=body, headers={"User-Agent": httpclient.USER_AGENT, **headers}, timeout=timeout)
+        if response.status_code == 429 and attempt < RATE_LIMIT_RETRIES:
+            time.sleep(_retry_after(response, attempt))
+            continue
+        response.raise_for_status()
+        return response.json()
     raise AssertionError("unreachable")
 
 

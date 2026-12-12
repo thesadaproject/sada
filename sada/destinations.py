@@ -9,8 +9,6 @@ the back office being up.
 
 from __future__ import annotations
 
-import json
-import urllib.request
 from collections.abc import Callable
 from urllib.parse import urlencode
 
@@ -19,25 +17,17 @@ from .i18n import _
 Fetch = Callable[[str, str], dict]
 
 
-def _http_get(url: str, token: str) -> dict:  # pragma: no cover (network)
-    from .backoffice.internal import HEADER
-
-    req = urllib.request.Request(url, headers={HEADER: token})
-    with urllib.request.urlopen(req, timeout=3) as r:
-        return json.loads(r.read(65536))
-
-
 def from_backoffice(
     backoffice_url: str, api_port: int, fetch: Fetch | None = None, log: Callable[[str], None] = lambda _m: None
 ) -> list[str]:
     """Enabled destinations saved in the interface; empty list when there is nothing or on failure."""
     if not backoffice_url:
         return []
-    from .backoffice.internal import token
+    from .backoffice.internal import fetch_json, token
 
     url = backoffice_url.rstrip("/") + "/api/v1/internal/live-targets?" + urlencode({"port": api_port or 0})
     try:
-        data = (fetch or _http_get)(url, token()) or {}
+        data = (fetch or fetch_json)(url, token()) or {}
     except Exception as e:  # noqa: BLE001 — any failure: keep the local setting
         log(_("Live: back-office destinations unreachable ({error}) — local setting kept", error=e))
         return []

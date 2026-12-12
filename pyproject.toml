@@ -5,7 +5,6 @@ version = "0.1.0"
 description = "Sadā: automatic live streaming of the Friday khutba, with an AI pipeline for transcripts, Qur'an verses, translations and clips"
 requires-python = ">=3.10"
 dependencies = [
-  "requests",
   "boto3",
   "webrtcvad-wheels",
   "opencv-python-headless",

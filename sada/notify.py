@@ -8,11 +8,10 @@ in the log ("dry run") and the rest of the live is unaffected.
 from __future__ import annotations
 
 import datetime as dt
-import json
-import urllib.request
 from collections.abc import Callable
+from functools import partial
 
-from . import telemetry
+from . import httpclient, telemetry
 from .i18n import _, translate
 from .state import Machine, State
 
@@ -45,10 +44,7 @@ def message_for(state: State, m: Machine) -> str | None:
 
 
 def _http_post(url: str, payload: dict) -> None:  # pragma: no cover (network)
-    data = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=5) as r:
-        r.read(1)
+    httpclient.send_json(url, payload)
 
 
 class Channel:
@@ -186,19 +182,13 @@ def _backoffice_settings(backoffice_url: str, api_port, fetch: Callable[[str, st
         return None
     from urllib.parse import urlencode
 
-    from .backoffice.internal import token
+    from .backoffice.internal import fetch_json, token
 
     url = backoffice_url.rstrip("/") + "/api/v1/internal/notification-settings?" + urlencode({"port": api_port or 0})
     try:
-        return (fetch or _http_get)(url, token()) or None
+        return (fetch or partial(fetch_json, limit=4096))(url, token()) or None
     except Exception:
         return None
-
-
-def _http_get(url: str, token: str) -> dict:  # pragma: no cover (network)
-    req = urllib.request.Request(url, headers={"X-Internal-Token": token})
-    with urllib.request.urlopen(req, timeout=3) as r:
-        return json.loads(r.read(4096))
 
 
 def from_settings(row: dict | None, log: Callable[[str], None] = print) -> Notifier:

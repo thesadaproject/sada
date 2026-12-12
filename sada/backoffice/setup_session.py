@@ -18,17 +18,15 @@ The answer is protocol data only (states, numbers): the application writes its o
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 
 from sqlalchemy import delete, select
 
+from .. import httpclient
 from . import internal, live, live_watch, orm
 from .models import Mosque, SetupLease
 
@@ -94,13 +92,6 @@ def leases(conn, now: float | None = None) -> list[dict]:
 _LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """The hook carries the internal token: a redirect must never carry it somewhere else."""
-
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
 def _hook_allowed(url: str) -> bool:
     """https only; plain http is for a loopback host (development, tests)."""
     parts = urllib.parse.urlsplit(url)
@@ -111,16 +102,10 @@ def _post_hook(url: str, slug: str, action: str) -> None:
     if not _hook_allowed(url):
         log.warning("setup %s hook for %s not sent: the address must be https", action, slug)
         return
-    body = json.dumps({"mosque": slug, "action": action}).encode()
-    req = urllib.request.Request(
-        url,
-        data=body,
-        method="POST",
-        headers={"Content-Type": "application/json", internal.HEADER: internal.local_token()},
-    )
-    try:
-        with urllib.request.build_opener(_NoRedirect).open(req, timeout=3):  # noqa: S310 — operator-configured address
-            pass
+    try:  # the hook carries the internal token: a redirect is an error, never followed
+        httpclient.send_json(
+            url, {"mosque": slug, "action": action}, headers={internal.HEADER: internal.local_token()}, timeout=3
+        )
     except Exception as e:  # noqa: BLE001 — a platform hook that fails must never fail the setup
         log.warning("setup %s hook for %s failed: %s", action, slug, e)
 

@@ -18,7 +18,7 @@ from pathlib import Path
 
 from sqlalchemy import select, update
 
-from .. import paths
+from .. import httpclient, paths
 from . import orm
 from .models import Mosque
 
@@ -53,6 +53,16 @@ def local_token(path: str | Path | None = None) -> str:
     with os.fdopen(fd, "w") as f:
         f.write(secrets.token_urlsafe(32))
     return p.read_text().strip()
+
+
+def fetch_json(url: str, tok: str, *, timeout: float = 3.0, limit: int = httpclient.DEFAULT_LIMIT) -> dict:
+    """GET of an internal route of the back office, as the orchestrator and the other local processes make it."""
+    return httpclient.get_json(url, headers={HEADER: tok}, timeout=timeout, limit=limit)
+
+
+def post_json(url: str, tok: str, body: dict, *, timeout: float = 3.0) -> dict:
+    """POST of a JSON body to an internal route of the back office."""
+    return httpclient.post_json(url, body, headers={HEADER: tok}, timeout=timeout)
 
 
 def check(given: str | None, path: str | Path | None = None) -> bool:

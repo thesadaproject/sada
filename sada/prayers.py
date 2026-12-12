@@ -13,7 +13,7 @@ Anything not published is absent or empty: nothing is invented.
 
 from __future__ import annotations
 
-import json
+from functools import partial
 
 from .i18n import _
 
@@ -32,19 +32,13 @@ def from_backoffice(backoffice_url: str, api_port: int, fetch=None, log=None) ->
     log = log or (lambda _m: None)
     if not backoffice_url:
         return None
-    import urllib.request
     from urllib.parse import urlencode
 
-    from .backoffice.internal import HEADER, token
-
-    def _get(u: str, tok: str) -> dict:  # pragma: no cover (network)
-        req = urllib.request.Request(u, headers={HEADER: tok})
-        with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310 — configured back office
-            return json.loads(r.read(1 << 20))
+    from .backoffice.internal import fetch_json, token
 
     u = backoffice_url.rstrip("/") + "/api/v1/internal/times?" + urlencode({"port": api_port or 0})
     try:
-        d = (fetch or _get)(u, token()) or {}
+        d = (fetch or partial(fetch_json, timeout=20.0, limit=1 << 20))(u, token()) or {}
     except Exception as e:  # noqa: BLE001
         log(_("Times: back office unreachable ({error}), local cache used", error=e))
         return None
