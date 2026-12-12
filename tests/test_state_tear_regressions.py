@@ -158,7 +158,7 @@ def test_orchestrator_fresh_rev_matches_status_rev_after_signal_lost_end():
     o.machine.custom_known = o._custom_scenes.__contains__
     o.renderer = SimpleNamespace(
         content=lambda sc, moment: Image.new("RGBA", (16, 16), (0, 0, 0, 0)),
-        render_overlays=lambda ov: Image.new("RGBA", (16, 16), (0, 0, 0, 0)),
+        render_overlays=lambda ov, verse=None: Image.new("RGBA", (16, 16), (0, 0, 0, 0)),
     )
     o.notifier = SimpleNamespace(notify_state=lambda st, m: None)
     o.telemetry = SimpleNamespace(state_changed=lambda a, b: None)
@@ -245,7 +245,7 @@ def test_orchestrator_clears_offair_scene_when_live_starts_via_tick():
     o.machine.custom_known = o._custom_scenes.__contains__
     o.renderer = SimpleNamespace(
         content=lambda sc, moment: Image.new("RGBA", (16, 16), (0, 0, 0, 0)),
-        render_overlays=lambda ov: Image.new("RGBA", (16, 16), (0, 0, 0, 0)),
+        render_overlays=lambda ov, verse=None: Image.new("RGBA", (16, 16), (0, 0, 0, 0)),
     )
     o.notifier = SimpleNamespace(notify_state=lambda st, m: None)
     o.telemetry = SimpleNamespace(state_changed=lambda a, b: None)
