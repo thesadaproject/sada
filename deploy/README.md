@@ -181,6 +181,50 @@ SRT   srt://<server-ip>:8890?streamid=publish:live/<slug>:<slug>:<stream key>
 `./deploy/up.sh` chains every step (`plan`, `infra`, `cluster`, `deps`, `image`, `app`,
 `status`, `all`); settings come from the environment or `deploy/deploy.env`.
 
+## WebRTC media (ICE): IPv4, IPv6 and the Tailscale fallback
+
+Sada Studio publishes with WHIP. The signalling goes through the back office (HTTPS, IPv4 and IPv6
+via Cloudflare) but the media is UDP to the receiver's ICE port (8189). The addresses the relay
+announces are `receiver.webrtc.additionalHosts` in the `sada-gitops` HelmRelease:
+
+| Candidate | Reached by |
+|---|---|
+| `178.105.12.4` | every client with a working IPv4 (klipper ServiceLB + kube-proxy) |
+| `100.91.56.105` | tailnet members only: fallback when the access network blackholes IPv4 (iPhone personal hotspot: IPv4 times out, IPv6 works) |
+| the node's public IPv6 | clients on an IPv6-only access network |
+
+### Why the IPv6 path is not just a firewall rule
+
+Hetzner only attaches a primary IPv6 while the server is **powered off**, and this k3s is
+single-stack IPv4: neither kube-proxy nor klipper bind the node's IPv6 address, and a packet cannot
+be DNATed from IPv6 to IPv4. Two things are therefore needed:
+
+1. a primary IPv6 on the node (Hetzner API, server stopped for about a minute);
+2. the address in the OS plus `sada-webrtc6-relay.service` (socat, installed by `playbook.yml`):
+   one forked child per peer relays the UDP datagrams to the IPv4 ServiceLB port.
+
+Activation, once, with no live running (`kubectl -n sada exec deploy/backoffice -- python -c ...`
+on `/status`, see the sada-infra skill):
+
+```sh
+hcloud server shutdown sada-app          # required by Hetzner to change the primary IPs
+hcloud primary-ip assign sada-app-ipv6 --server sada-app
+hcloud server poweron sada-app
+
+ansible-playbook -i deploy/ansible/inventory.ini deploy/ansible/playbook.yml \
+  -e sada_ipv6_address=2a01:4f8:c016:9621::1
+```
+
+Then add `"2a01:4f8:c016:9621::1"` to `receiver.webrtc.additionalHosts` in `sada-gitops`
+(`clusters/prod/sada/helmrelease.yaml`) and let Flux reconcile.
+
+Check: `ip -6 addr show eth0`, `systemctl status sada-webrtc6-relay`, `ping6` from an IPv6 host,
+and the WHIP SDP answer (it lists one `a=candidate` per announced host, port 8189).
+
+The Hetzner firewall already accepts UDP 8189 in IPv6 (`http_cidrs` defaults to `0.0.0.0/0` and
+`::/0`); media confidentiality comes from DTLS-SRTP and the publish authorisation, not from the
+port being closed.
+
 ## Checking it without creating anything
 
 ```sh

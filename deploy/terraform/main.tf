@@ -142,7 +142,12 @@ resource "hcloud_server" "sada" {
 
   public_net {
     ipv4_enabled = true
-    ipv6_enabled = false
+    # WebRTC media (Studio WHIP, control-room monitors) must also be reachable over IPv6: some
+    # operator networks (iPhone personal hotspot) blackhole IPv4 entirely. Hetzner cannot add a
+    # primary IPv6 to a running server, so on the current node it was assigned once through the
+    # API while the server was off (see deploy/README.md, "WebRTC media (ICE)"). This flag keeps
+    # a rebuilt server consistent.
+    ipv6_enabled = true
   }
 
   # The image name resolves to the latest build: do not rebuild the server (and lose the
