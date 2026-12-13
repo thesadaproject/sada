@@ -12,6 +12,9 @@
     k3s_channel: stable
     k3s_config_dir: /etc/rancher/k3s
     k3s_storage_path: /var/lib/rancher/k3s/storage
+    # ICE media port published by the receiver Service (Helm value receiver.webrtc.udpPort) and
+    # relayed from IPv6 to IPv4 by sada-webrtc6-relay.service.
+    sada_webrtc_udp_port: 8189
 
   tasks:
     - name: Wait for cloud-init to finish
@@ -236,6 +239,57 @@
       retries: 12
       delay: 10
       until: storage_class.rc == 0
+
+    # --- Public IPv6 for WebRTC media (optional) ---------------------------
+    # The ICE media port is served by klipper/kube-proxy on the node's public IPv4 only, because
+    # this cluster is single-stack IPv4. When the node has a public IPv6 (see deploy/README.md,
+    # "WebRTC media (ICE)": Hetzner needs the server powered off to assign it), this block
+    # configures the address in the OS and relays IPv6 datagrams to the IPv4 ServiceLB port.
+    # No-op while sada_ipv6_address is empty.
+    - name: Install the netplan drop-in carrying the public IPv6 address
+      ansible.builtin.copy:
+        dest: /etc/netplan/60-sada-ipv6.yaml
+        mode: "0600"
+        content: |
+          network:
+            version: 2
+            ethernets:
+              eth0:
+                addresses:
+                  - {{ sada_ipv6_address }}/64
+                routes:
+                  - to: default
+                    via: fe80::1
+      register: ipv6_netplan
+      when: sada_ipv6_address | default('') | length > 0
+
+    - name: Apply netplan
+      ansible.builtin.command: netplan apply
+      when: ipv6_netplan is changed
+
+    - name: Install socat for the IPv6 to IPv4 UDP relay
+      ansible.builtin.apt:
+        name: socat
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      when: sada_ipv6_address | default('') | length > 0
+
+    - name: Install the WebRTC media relay unit
+      ansible.builtin.template:
+        src: templates/sada-webrtc6-relay.service.j2
+        dest: /etc/systemd/system/sada-webrtc6-relay.service
+        mode: "0644"
+      register: webrtc6_relay_unit
+      when: sada_ipv6_address | default('') | length > 0
+
+    - name: Enable and start the WebRTC media relay
+      ansible.builtin.systemd:
+        name: sada-webrtc6-relay.service
+        enabled: true
+        state: "{{ 'restarted' if webrtc6_relay_unit is changed else 'started' }}"
+        daemon_reload: "{{ webrtc6_relay_unit is changed }}"
+      when: sada_ipv6_address | default('') | length > 0
 
     # --- Kubeconfig, locally ---------------------------------------------
     - name: Create the local kubeconfig directory

@@ -1,0 +1,19 @@
+[Unit]
+Description=Sada WebRTC media relay (public IPv6 to k3s ServiceLB on IPv4)
+Documentation=https://github.com/thesadaproject/sada/blob/main/deploy/README.md
+After=network-online.target k3s.service
+Wants=network-online.target
+
+[Service]
+# k3s is single-stack IPv4: the ICE UDP port is only served on the node's public IPv4 (klipper
+# ServiceLB + kube-proxy DNAT). IPv6 clients therefore need one relayed datagram per peer, which
+# socat does with one forked child per source address. -T reaps peers idle for 10 minutes.
+ExecStart=/usr/bin/socat -T600 UDP6-LISTEN:{{ sada_webrtc_udp_port }},fork,reuseaddr,bind=[{{ sada_ipv6_address }}] UDP4:{{ sada_public_ip }}:{{ sada_webrtc_udp_port }}
+Restart=always
+RestartSec=2
+DynamicUser=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target
