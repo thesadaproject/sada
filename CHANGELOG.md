@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.53](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.52...sada-v0.1.0-alpha.53) (2026-12-16)
+
+
+### Bug Fixes
+
+* **monitoring:** quote YAML strings in Grafana alerting provisioning templates ([#212](https://github.com/thesadaproject/sada/issues/212)) ([5328b42](https://github.com/thesadaproject/sada/commit/5328b42bcd642c0f891790504a1f35c96a77340f))
+
 ## [0.1.0-alpha.52](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.51...sada-v0.1.0-alpha.52) (2026-12-12)
 
 
