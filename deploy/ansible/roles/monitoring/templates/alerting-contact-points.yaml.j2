@@ -1,0 +1,14 @@
+# Managed by Ansible (deploy/ansible/roles/monitoring).
+# The Discord webhook URL is read at runtime from the mounted secret file, never stored in Git.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: Discord #sada-alertes
+    receivers:
+      - uid: sada-discord-alertes
+        type: discord
+        disableResolveMessage: false
+        settings:
+          url: $__file{/run/secrets/discord_alertes_webhook}
+          use_discord_username: false

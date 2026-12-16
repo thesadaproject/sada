@@ -52,9 +52,16 @@ Note: with `autogroup:member` replace by the owner's user/devices if the tailnet
 
 ## Hardening in this role
 - Container egress: persisted `DOCKER-USER` rules (`/usr/local/sbin/sada-docker-egress`, run as
-  `ExecStartPost` of docker) drop forwarded traffic from Docker bridges except to other bridges and
-  `100.64.0.0/10`. The Collector and Grafana therefore cannot phone home or exfiltrate over the
-  internet (Docker pulls run from the host and are unaffected). IPv6 is not enabled in Docker.
+  `ExecStartPost` of docker) drop forwarded traffic from Docker bridges except to other bridges,
+  `100.64.0.0/10`, and outbound TCP 443 (`monitoring_egress_allow_https: true`) when Grafana sends
+  alerting webhooks (Discord). Phone-home stays disabled in Grafana configuration; set
+  `monitoring_egress_allow_https: false` to block all non-tailnet egress. IPv6 is not enabled in
+  Docker.
+- Alerting (provisioning-as-code): pass `-e monitoring_discord_webhook_file=~/.config/...` to copy
+  the webhook URL to `secrets/discord_alertes_webhook` (`0400`, uid `472`, mounted at
+  `/run/secrets/discord_alertes_webhook`) and provision the Discord contact point via `$__file{}`
+  plus the disk usage rule (`monitoring_disk_alert_threshold`, default 80 % on `/` and
+  `/mnt/sada-data`).
 - Collector: `transform/allowlist` deletes every attribute key not in the allowlists
   (`monitoring_otel_resource_keys`, `monitoring_otel_signal_keys`), blanks span status messages, and
   exemplars are not exposed (no OpenMetrics, Prometheus without exemplar storage).

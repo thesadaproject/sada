@@ -98,6 +98,9 @@ services:
       GF_LIVE_ALLOWED_ORIGINS: "http://{{ monitoring_ts_ip }}:3000"
     volumes:
       - ./secrets/grafana_admin_password:/run/secrets/grafana_admin_password:ro
+{% if monitoring_discord_webhook_file | length > 0 %}
+      - ./secrets/discord_alertes_webhook:/run/secrets/discord_alertes_webhook:ro
+{% endif %}
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana-dashboards:ro
       - ./data/grafana:/var/lib/grafana

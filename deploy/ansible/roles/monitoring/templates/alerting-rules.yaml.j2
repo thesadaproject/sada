@@ -1,0 +1,60 @@
+# Managed by Ansible (deploy/ansible/roles/monitoring).
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: sada-disk
+    folder: Sadā
+    interval: 1m
+    rules:
+      - uid: sada-disk-usage-high
+        title: "Disque sada-app > {{ monitoring_disk_alert_threshold }} %"
+        condition: C
+        for: 5m
+        noDataState: NoData
+        execErrState: Alerting
+        labels:
+          severity: warning
+          host: sada-app
+        annotations:
+          summary: "{% raw %}Disque {{ $labels.mountpoint }} ({{ $labels.device }}) sur sada-app > {% endraw %}{{ monitoring_disk_alert_threshold }}{% raw %} % ({{ printf "%.1f" $values.A.Value }} %){% endraw %}"
+          description: "{% raw %}Utilisation disque superieure a {% endraw %}{{ monitoring_disk_alert_threshold }}{% raw %} % sur sada-app ({{ $labels.mountpoint }}, {{ $labels.device }}). Verifier /mnt/sada-data (recordings/, output/) et /.{% endraw %}"
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: >-
+                label_replace(label_replace(100 * container_fs_usage_bytes{id="/",device=~"/dev/sda1|/dev/sdb"} / container_fs_limit_bytes{id="/",device=~"/dev/sda1|/dev/sdb"},"mountpoint","/","device","/dev/sda1"),"mountpoint","/mnt/sada-data","device","/dev/sdb")
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: C
+              datasource:
+                type: __expr__
+                uid: __expr__
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params:
+                      - {{ monitoring_disk_alert_threshold }}
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    type: last
+                    params: []

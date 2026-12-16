@@ -1,0 +1,12 @@
+# Managed by Ansible (deploy/ansible/roles/monitoring).
+apiVersion: 1
+
+policies:
+  - orgId: 1
+    receiver: Discord #sada-alertes
+    group_by:
+      - grafana_folder
+      - alertname
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h

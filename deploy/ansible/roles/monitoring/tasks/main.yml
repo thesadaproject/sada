@@ -165,6 +165,9 @@
       $IPT -A DOCKER-USER -i docker0 -o docker0 -j RETURN
       $IPT -A DOCKER-USER -i br-+ -d {{ monitoring_egress_allowed_cidr }} -j RETURN
       $IPT -A DOCKER-USER -i docker0 -d {{ monitoring_egress_allowed_cidr }} -j RETURN
+      {% if monitoring_egress_allow_https %}
+      $IPT -A DOCKER-USER -i br-+ -p tcp --dport 443 -j RETURN
+      {% endif %}
       $IPT -A DOCKER-USER -i br-+ -j DROP
       $IPT -A DOCKER-USER -i docker0 -j DROP
       $IPT -A DOCKER-USER -j RETURN
@@ -194,6 +197,7 @@
     - { path: "{{ monitoring_dir }}/secrets", mode: "0700" }
     - { path: "{{ monitoring_dir }}/grafana/provisioning/datasources" }
     - { path: "{{ monitoring_dir }}/grafana/provisioning/dashboards" }
+    - { path: "{{ monitoring_dir }}/grafana/provisioning/alerting" }
     - { path: "{{ monitoring_dir }}/grafana/dashboards" }
     - { path: "{{ monitoring_dir }}/data/prometheus", owner: "65534" }
     - { path: "{{ monitoring_dir }}/data/tempo", owner: "10001" }
@@ -235,6 +239,17 @@
   no_log: true
   notify: Recreate the stack
 
+- name: Discord alerting webhook on the VM (readable by the grafana uid only)
+  ansible.builtin.copy:
+    dest: "{{ monitoring_dir }}/secrets/discord_alertes_webhook"
+    content: "{{ lookup('ansible.builtin.file', monitoring_discord_webhook_file | expanduser) | trim }}"
+    owner: "472"
+    group: "472"
+    mode: "0400"
+  when: monitoring_discord_webhook_file | length > 0
+  no_log: true
+  notify: Recreate the stack
+
 - name: Configuration files
   ansible.builtin.template:
     src: "{{ item.src }}"
@@ -247,6 +262,25 @@
     - { src: tempo.yaml.j2, dest: tempo.yaml }
     - { src: datasources.yaml.j2, dest: grafana/provisioning/datasources/datasources.yaml }
     - { src: dashboards-provider.yaml.j2, dest: grafana/provisioning/dashboards/sada.yaml }
+  notify: Recreate the stack
+
+- name: Grafana alerting provisioning (Discord contact point and notification policy)
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ monitoring_dir }}/{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - { src: alerting-contact-points.yaml.j2, dest: grafana/provisioning/alerting/contact-points.yaml }
+    - { src: alerting-policies.yaml.j2, dest: grafana/provisioning/alerting/policies.yaml }
+  when: monitoring_discord_webhook_file | length > 0
+  notify: Recreate the stack
+
+- name: Grafana alerting provisioning (disk usage alert rule)
+  ansible.builtin.template:
+    src: alerting-rules.yaml.j2
+    dest: "{{ monitoring_dir }}/grafana/provisioning/alerting/alert-rules.yaml"
+    mode: "0644"
+  when: monitoring_kubelet_targets | length > 0
   notify: Recreate the stack
 
 - name: Dashboards (versioned in the repository)
