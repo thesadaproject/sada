@@ -6,13 +6,22 @@ monitoring_image_tempo: grafana/tempo:2.10.10
 monitoring_image_grafana: grafana/grafana:13.2.6
 
 monitoring_dir: /opt/sada-monitoring
-# Docker bridges may only reach other bridges and the tailnet (CGNAT range), nothing else.
+# Docker bridges may only reach other bridges, the tailnet (CGNAT range), and optionally HTTPS (443)
+# for Grafana outbound alerting webhooks (Discord). Set monitoring_egress_allow_https to false to
+# block all non-tailnet container egress.
 monitoring_egress_allowed_cidr: 100.64.0.0/10
+monitoring_egress_allow_https: true
 monitoring_tailscale_hostname: sada-monitoring
 # Local secret files (operator's machine).
 # Env SADA_TS_AUTHKEY wins, else this file (looked up only when needed). Single-use key.
 monitoring_tailscale_authkey_file: ~/.config/sada-deploy/tailscale_authkey
 monitoring_grafana_password_file: ~/.config/sada-deploy/grafana_admin_password
+# Optional local path to the Discord alerting webhook URL (0600, never committed).
+# When set, Ansible copies it to secrets/discord_alertes_webhook (0400, uid 472) and provisions
+# the Grafana contact point + default notification policy using $__file{/run/secrets/...}.
+monitoring_discord_webhook_file: ""
+# Disk usage alert threshold (%) for / and /mnt/sada-data on sada-app (requires kubelet scraping).
+monitoring_disk_alert_threshold: 80
 
 # Retention (bounded).
 monitoring_prometheus_retention_time: 30d
