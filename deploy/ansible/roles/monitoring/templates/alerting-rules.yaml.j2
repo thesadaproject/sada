@@ -17,8 +17,8 @@ groups:
           severity: warning
           host: sada-app
         annotations:
-          summary: "{% raw %}Disque {{ $labels.mountpoint }} ({{ $labels.device }}) sur sada-app > {% endraw %}{{ monitoring_disk_alert_threshold }}{% raw %} % ({{ printf "%.1f" $values.A.Value }} %){% endraw %}"
-          description: "{% raw %}Utilisation disque superieure a {% endraw %}{{ monitoring_disk_alert_threshold }}{% raw %} % sur sada-app ({{ $labels.mountpoint }}, {{ $labels.device }}). Verifier /mnt/sada-data (recordings/, output/) et /.{% endraw %}"
+          summary: '{% raw %}Disque {{ $labels.mountpoint }} ({{ $labels.device }}) sur sada-app > {% endraw %}{{ monitoring_disk_alert_threshold }}{% raw %} % ({{ printf "%.1f" $values.A.Value }} %){% endraw %}'
+          description: '{% raw %}Utilisation disque superieure a {% endraw %}{{ monitoring_disk_alert_threshold }}{% raw %} % sur sada-app ({{ $labels.mountpoint }}, {{ $labels.device }}). Verifier /mnt/sada-data (recordings/, output/) et /.{% endraw %}'
         data:
           - refId: A
             relativeTimeRange:
