@@ -448,11 +448,6 @@ def export_csv_range(conn, mosque: dict, start: dt.date, end: dt.date) -> str:
     return out.getvalue()
 
 
-def export_csv(conn, mosque: dict, year: int) -> str:
-    """The year's effective times as a CSV the import reads back (a computed year turns into a manual one)."""
-    return export_csv_range(conn, mosque, dt.date(year, 1, 1), dt.date(year, 12, 31))
-
-
 # ------------------------------------------------------------------ month view, state, public payload
 
 

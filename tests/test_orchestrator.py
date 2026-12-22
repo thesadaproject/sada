@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 from sada import events as events_mod
 from sada import orchestrator as orch
+from sada import orchestrator_plan
 from sada.state import Machine, MachineParams, Signals, State
 
 D = dt.date(2026, 11, 14)  # Saturday
@@ -85,7 +86,7 @@ def orchestrator(down):
 def test_back_office_down_then_up_replans_the_day(monkeypatch):
     down = [True]
     o = orchestrator(down)
-    monkeypatch.setattr(orch.prayers, "from_backoffice", lambda *a, **k: o.fetched_times(*a, **k))
+    monkeypatch.setattr(orchestrator_plan.prayers, "from_backoffice", lambda *a, **k: o.fetched_times(*a, **k))
     monkeypatch.setattr(orch.events_mod, "from_backoffice", lambda *a, **k: o.fetched_program(*a, **k))
     assert o.machine.sessions == [at(12, 30), at(13, 30)]  # the fallback, until tomorrow
 
@@ -172,7 +173,7 @@ def test_midnight_plans_the_new_day_then_refreshes_its_times(monkeypatch):
     down = [False]
     o = orchestrator(down)
     o._stale = False
-    monkeypatch.setattr(orch.prayers, "from_backoffice", lambda *a, **k: o.fetched_times(*a, **k))
+    monkeypatch.setattr(orchestrator_plan.prayers, "from_backoffice", lambda *a, **k: o.fetched_times(*a, **k))
     monkeypatch.setattr(orch.events_mod, "from_backoffice", lambda *a, **k: o.fetched_program(*a, **k))
     o._plan_day = D - dt.timedelta(days=1)
     o.machine.records[0].status = "done"  # yesterday's session, played
@@ -240,7 +241,7 @@ def live_orchestrator(up, fetches):
 def test_live_config_is_fetched_once_the_back_office_answers(monkeypatch):
     up, fetches = [False], []
     o = live_orchestrator(up, fetches)
-    monkeypatch.setattr(orch, "backoffice_up", lambda url: up[0])
+    monkeypatch.setattr(orchestrator_plan, "backoffice_up", lambda url: up[0])
     o._retry_live_config()
     o._live_thread.join(10)
     assert not o._live_ready and o.cfg.rtmp_urls == []  # still down: nothing applied, still stale
@@ -268,7 +269,7 @@ def test_live_config_retry_is_off_when_the_back_office_was_reached():
 
 
 def _midnight(monkeypatch, tmp_path, recordings, status):
-    monkeypatch.setattr(orch.prayers, "from_backoffice", lambda *a, **k: None)
+    monkeypatch.setattr(orchestrator_plan.prayers, "from_backoffice", lambda *a, **k: None)
     monkeypatch.setattr(orch.events_mod, "from_backoffice", lambda *a, **k: None)
     o = orchestrator([True])
     o.cfg.state_dir = str(tmp_path)

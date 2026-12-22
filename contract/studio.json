@@ -1,0 +1,366 @@
+{
+  "template": {
+    "screens": [
+      "avant",
+      "priere",
+      "entracte",
+      "termine",
+      "janaza",
+      "dars_fin"
+    ],
+    "banners": [
+      "khutba",
+      "dars"
+    ],
+    "variables": [
+      "heure",
+      "date",
+      "jour",
+      "cours",
+      "titre",
+      "mosquee",
+      "ligne2",
+      "arabe",
+      "orateur",
+      "serie",
+      "seance",
+      "logo",
+      "decompte"
+    ]
+  },
+  "scene_kinds": {
+    "avant": "full",
+    "khutba": "banner",
+    "priere": "full",
+    "entracte": "full",
+    "termine": "full",
+    "janaza": "full",
+    "dars": "banner",
+    "dars_fin": "full",
+    "tarawih": "full",
+    "tarawih_video": "banner"
+  },
+  "countdown": [
+    {
+      "seconds": -5,
+      "text": "00:00"
+    },
+    {
+      "seconds": 0,
+      "text": "00:00"
+    },
+    {
+      "seconds": 59,
+      "text": "00:59"
+    },
+    {
+      "seconds": 60,
+      "text": "01:00"
+    },
+    {
+      "seconds": 299,
+      "text": "04:59"
+    },
+    {
+      "seconds": 3599,
+      "text": "59:59"
+    },
+    {
+      "seconds": 3600,
+      "text": "1 h 00"
+    },
+    {
+      "seconds": 3909,
+      "text": "1 h 05"
+    },
+    {
+      "seconds": 86399,
+      "text": "23 h 59"
+    },
+    {
+      "seconds": 86400,
+      "text": "1 j 00 h"
+    },
+    {
+      "seconds": 86459,
+      "text": "1 j 00 h"
+    },
+    {
+      "seconds": 280859,
+      "text": "3 j 06 h"
+    }
+  ],
+  "transition": {
+    "modes": [
+      "fade",
+      "cut"
+    ],
+    "out_s": 0.45,
+    "background_s": 0.8,
+    "in_start_s": 0.35,
+    "in_s": 0.7,
+    "total_s": 1.05,
+    "slide_x": 36,
+    "slide_y": 18,
+    "enter_banner": [
+      {
+        "t": 0.0,
+        "alpha": 0.0,
+        "dx": -36.0,
+        "dy": 0.0
+      },
+      {
+        "t": 0.1,
+        "alpha": 0.0,
+        "dx": -36.0,
+        "dy": 0.0
+      },
+      {
+        "t": 0.35,
+        "alpha": 0.0,
+        "dx": -36.0,
+        "dy": 0.0
+      },
+      {
+        "t": 0.4,
+        "alpha": 0.199344,
+        "dx": -28.8,
+        "dy": 0.0
+      },
+      {
+        "t": 0.5,
+        "alpha": 0.514942,
+        "dx": -17.5,
+        "dy": 0.0
+      },
+      {
+        "t": 0.75,
+        "alpha": 0.921283,
+        "dx": -2.8,
+        "dy": 0.0
+      },
+      {
+        "t": 0.8,
+        "alpha": 0.954446,
+        "dx": -1.6,
+        "dy": 0.0
+      },
+      {
+        "t": 1.0,
+        "alpha": 0.999636,
+        "dx": -0.0,
+        "dy": 0.0
+      }
+    ],
+    "enter_full": [
+      {
+        "t": 0.0,
+        "alpha": 0.0,
+        "dx": 0.0,
+        "dy": 18.0
+      },
+      {
+        "t": 0.1,
+        "alpha": 0.0,
+        "dx": 0.0,
+        "dy": 18.0
+      },
+      {
+        "t": 0.35,
+        "alpha": 0.0,
+        "dx": 0.0,
+        "dy": 18.0
+      },
+      {
+        "t": 0.4,
+        "alpha": 0.199344,
+        "dx": 0.0,
+        "dy": 14.4
+      },
+      {
+        "t": 0.5,
+        "alpha": 0.514942,
+        "dx": 0.0,
+        "dy": 8.7
+      },
+      {
+        "t": 0.75,
+        "alpha": 0.921283,
+        "dx": 0.0,
+        "dy": 1.4
+      },
+      {
+        "t": 0.8,
+        "alpha": 0.954446,
+        "dx": 0.0,
+        "dy": 0.8
+      },
+      {
+        "t": 1.0,
+        "alpha": 0.999636,
+        "dx": 0.0,
+        "dy": 0.0
+      }
+    ]
+  },
+  "slug": {
+    "accepted": [
+      "dev",
+      "ma-mosquee",
+      "mosquee-2",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    "refused": [
+      "",
+      "Mosquee",
+      "ma_mosquee",
+      "ma mosquee",
+      "mosquée",
+      "a/b",
+      "a?b=1",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ]
+  },
+  "display_word": [
+    {
+      "word": "دًۭى",
+      "shown": "دࣰى"
+    },
+    {
+      "word": "ةٌۭ",
+      "shown": "ةࣱ"
+    },
+    {
+      "word": "ءٍۢ",
+      "shown": "ءࣲ"
+    },
+    {
+      "word": "مٌۢ",
+      "shown": "مٌۢ"
+    },
+    {
+      "word": "عًۢا",
+      "shown": "عًۢا"
+    },
+    {
+      "word": "جٍۭ",
+      "shown": "جٍۭ"
+    }
+  ],
+  "surahs": [
+    [1, "الفاتحة", "Al-Faatiha", "The Opening", "L'Ouverture", 7],
+    [2, "البقرة", "Al-Baqara", "The Cow", "La Vache", 286],
+    [3, "آل عمران", "Aal-i-Imraan", "The Family of Imraan", "La Famille d'Imran", 200],
+    [4, "النساء", "An-Nisaa", "The Women", "Les Femmes", 176],
+    [5, "المائدة", "Al-Maaida", "The Table", "La Table servie", 120],
+    [6, "الأنعام", "Al-An'aam", "The Cattle", "Les Bestiaux", 165],
+    [7, "الأعراف", "Al-A'raaf", "The Heights", "Al-A'raf", 206],
+    [8, "الأنفال", "Al-Anfaal", "The Spoils of War", "Le Butin", 75],
+    [9, "التوبة", "At-Tawba", "The Repentance", "Le Repentir", 129],
+    [10, "يونس", "Yunus", "Jonas", "Jonas", 109],
+    [11, "هود", "Hud", "Hud", "Hud", 123],
+    [12, "يوسف", "Yusuf", "Joseph", "Joseph", 111],
+    [13, "الرعد", "Ar-Ra'd", "The Thunder", "Le Tonnerre", 43],
+    [14, "إبراهيم", "Ibrahim", "Abraham", "Abraham", 52],
+    [15, "الحجر", "Al-Hijr", "The Rock", "Al-Hijr", 99],
+    [16, "النحل", "An-Nahl", "The Bee", "Les Abeilles", 128],
+    [17, "الإسراء", "Al-Israa", "The Night Journey", "Le Voyage nocturne", 111],
+    [18, "الكهف", "Al-Kahf", "The Cave", "La Caverne", 110],
+    [19, "مريم", "Maryam", "Mary", "Marie", 98],
+    [20, "طه", "Taa-Haa", "Taa-Haa", "Ta-Ha", 135],
+    [21, "الأنبياء", "Al-Anbiyaa", "The Prophets", "Les Prophètes", 112],
+    [22, "الحج", "Al-Hajj", "The Pilgrimage", "Le Pèlerinage", 78],
+    [23, "المؤمنون", "Al-Muminoon", "The Believers", "Les Croyants", 118],
+    [24, "النور", "An-Noor", "The Light", "La Lumière", 64],
+    [25, "الفرقان", "Al-Furqaan", "The Criterion", "Le Discernement", 77],
+    [26, "الشعراء", "Ash-Shu'araa", "The Poets", "Les Poètes", 227],
+    [27, "النمل", "An-Naml", "The Ant", "Les Fourmis", 93],
+    [28, "القصص", "Al-Qasas", "The Stories", "Le Récit", 88],
+    [29, "العنكبوت", "Al-Ankaboot", "The Spider", "L'Araignée", 69],
+    [30, "الروم", "Ar-Room", "The Romans", "Les Romains", 60],
+    [31, "لقمان", "Luqman", "Luqman", "Luqman", 34],
+    [32, "السجدة", "As-Sajda", "The Prostration", "La Prosternation", 30],
+    [33, "الأحزاب", "Al-Ahzaab", "The Clans", "Les Coalisés", 73],
+    [34, "سبإ", "Saba", "Sheba", "Saba", 54],
+    [35, "فاطر", "Faatir", "The Originator", "Le Créateur", 45],
+    [36, "يس", "Yaseen", "Yaseen", "Ya-Sin", 83],
+    [37, "الصافات", "As-Saaffaat", "Those drawn up in Ranks", "Les Rangés", 182],
+    [38, "ص", "Saad", "The letter Saad", "Sad", 88],
+    [39, "الزمر", "Az-Zumar", "The Groups", "Les Groupes", 75],
+    [40, "غافر", "Ghafir", "The Forgiver", "Le Pardonneur", 85],
+    [41, "فصلت", "Fussilat", "Explained in detail", "Les Versets détaillés", 54],
+    [42, "الشورى", "Ash-Shura", "Consultation", "La Consultation", 53],
+    [43, "الزخرف", "Az-Zukhruf", "Ornaments of gold", "L'Ornement", 89],
+    [44, "الدخان", "Ad-Dukhaan", "The Smoke", "La Fumée", 59],
+    [45, "الجاثية", "Al-Jaathiya", "Crouching", "L'Agenouillée", 37],
+    [46, "الأحقاف", "Al-Ahqaf", "The Dunes", "Al-Ahqaf", 35],
+    [47, "محمد", "Muhammad", "Muhammad", "Muhammad", 38],
+    [48, "الفتح", "Al-Fath", "The Victory", "La Victoire éclatante", 29],
+    [49, "الحجرات", "Al-Hujuraat", "The Inner Apartments", "Les Appartements", 18],
+    [50, "ق", "Qaaf", "The letter Qaaf", "Qaf", 45],
+    [51, "الذاريات", "Adh-Dhaariyat", "The Winnowing Winds", "Qui éparpillent", 60],
+    [52, "الطور", "At-Tur", "The Mount", "At-Tur", 49],
+    [53, "النجم", "An-Najm", "The Star", "L'Étoile", 62],
+    [54, "القمر", "Al-Qamar", "The Moon", "La Lune", 55],
+    [55, "الرحمن", "Ar-Rahmaan", "The Beneficent", "Le Tout Miséricordieux", 78],
+    [56, "الواقعة", "Al-Waaqia", "The Inevitable", "L'Événement", 96],
+    [57, "الحديد", "Al-Hadid", "The Iron", "Le Fer", 29],
+    [58, "المجادلة", "Al-Mujaadila", "The Pleading Woman", "La Discussion", 22],
+    [59, "الحشر", "Al-Hashr", "The Exile", "L'Exode", 24],
+    [60, "الممتحنة", "Al-Mumtahana", "She that is to be examined", "L'Éprouvée", 13],
+    [61, "الصف", "As-Saff", "The Ranks", "Le Rang", 14],
+    [62, "الجمعة", "Al-Jumu'a", "Friday", "Le Vendredi", 11],
+    [63, "المنافقون", "Al-Munaafiqoon", "The Hypocrites", "Les Hypocrites", 11],
+    [64, "التغابن", "At-Taghaabun", "Mutual Disillusion", "La Grande Perte", 18],
+    [65, "الطلاق", "At-Talaaq", "Divorce", "Le Divorce", 12],
+    [66, "التحريم", "At-Tahrim", "The Prohibition", "L'Interdiction", 12],
+    [67, "الملك", "Al-Mulk", "The Sovereignty", "La Royauté", 30],
+    [68, "القلم", "Al-Qalam", "The Pen", "La Plume", 52],
+    [69, "الحاقة", "Al-Haaqqa", "The Reality", "Celle qui montre la vérité", 52],
+    [70, "المعارج", "Al-Ma'aarij", "The Ascending Stairways", "Les Voies d'ascension", 44],
+    [71, "نوح", "Nooh", "Noah", "Noé", 28],
+    [72, "الجن", "Al-Jinn", "The Jinn", "Les Djinns", 28],
+    [73, "المزمل", "Al-Muzzammil", "The Enshrouded One", "L'Enveloppé", 20],
+    [74, "المدثر", "Al-Muddaththir", "The Cloaked One", "Le Revêtu d'un manteau", 56],
+    [75, "القيامة", "Al-Qiyaama", "The Resurrection", "La Résurrection", 40],
+    [76, "الإنسان", "Al-Insaan", "Man", "L'Homme", 31],
+    [77, "المرسلات", "Al-Mursalaat", "The Emissaries", "Les Envoyés", 50],
+    [78, "النبإ", "An-Naba", "The Announcement", "La Nouvelle", 40],
+    [79, "النازعات", "An-Naazi'aat", "Those who drag forth", "Les Anges qui arrachent les âmes", 46],
+    [80, "عبس", "Abasa", "He frowned", "Il s'est renfrogné", 42],
+    [81, "التكوير", "At-Takwir", "The Overthrowing", "L'Obscurcissement", 29],
+    [82, "الانفطار", "Al-Infitaar", "The Cleaving", "La Rupture", 19],
+    [83, "المطففين", "Al-Mutaffifin", "Defrauding", "Les Fraudeurs", 36],
+    [84, "الانشقاق", "Al-Inshiqaaq", "The Splitting Open", "La Déchirure", 25],
+    [85, "البروج", "Al-Burooj", "The Constellations", "Les Constellations", 22],
+    [86, "الطارق", "At-Taariq", "The Morning Star", "L'Astre nocturne", 17],
+    [87, "الأعلى", "Al-A'laa", "The Most High", "Le Très-Haut", 19],
+    [88, "الغاشية", "Al-Ghaashiya", "The Overwhelming", "L'Enveloppante", 26],
+    [89, "الفجر", "Al-Fajr", "The Dawn", "L'Aube", 30],
+    [90, "البلد", "Al-Balad", "The City", "La Cité", 20],
+    [91, "الشمس", "Ash-Shams", "The Sun", "Le Soleil", 15],
+    [92, "الليل", "Al-Lail", "The Night", "La Nuit", 21],
+    [93, "الضحى", "Ad-Dhuhaa", "The Morning Hours", "Le Jour montant", 11],
+    [94, "الشرح", "Ash-Sharh", "The Consolation", "L'Ouverture de la poitrine", 8],
+    [95, "التين", "At-Tin", "The Fig", "Le Figuier", 8],
+    [96, "العلق", "Al-Alaq", "The Clot", "L'Adhérence", 19],
+    [97, "القدر", "Al-Qadr", "The Power, Fate", "La Destinée", 5],
+    [98, "البينة", "Al-Bayyina", "The Evidence", "La Preuve", 8],
+    [99, "الزلزلة", "Az-Zalzala", "The Earthquake", "La Secousse", 8],
+    [100, "العاديات", "Al-Aadiyaat", "The Chargers", "Les Coursiers", 11],
+    [101, "القارعة", "Al-Qaari'a", "The Calamity", "Le Fracas", 11],
+    [102, "التكاثر", "At-Takaathur", "Competition", "La Course aux richesses", 8],
+    [103, "العصر", "Al-Asr", "The Declining Day, Epoch", "Le Temps", 3],
+    [104, "الهمزة", "Al-Humaza", "The Traducer", "Les Calomniateurs", 9],
+    [105, "الفيل", "Al-Fil", "The Elephant", "L'Éléphant", 5],
+    [106, "قريش", "Quraish", "Quraysh", "Quraych", 4],
+    [107, "الماعون", "Al-Maa'un", "Almsgiving", "L'Ustensile", 7],
+    [108, "الكوثر", "Al-Kawthar", "Abundance", "L'Abondance", 3],
+    [109, "الكافرون", "Al-Kaafiroon", "The Disbelievers", "Les Infidèles", 6],
+    [110, "النصر", "An-Nasr", "Divine Support", "Le Secours", 3],
+    [111, "المسد", "Al-Masad", "The Palm Fibre", "Les Fibres", 5],
+    [112, "الإخلاص", "Al-Ikhlaas", "Sincerity", "Le Monothéisme pur", 4],
+    [113, "الفلق", "Al-Falaq", "The Dawn", "L'Aube naissante", 5],
+    [114, "الناس", "An-Naas", "Mankind", "Les Hommes", 6]
+  ]
+}

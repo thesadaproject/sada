@@ -338,9 +338,7 @@ def _values(conn, mosque: dict, ecran: str, moment: scenes.Moment) -> dict[str, 
     if variables.get("logo"):
         variables["logo"] = branding.data_url(mosque)  # the studio loads nothing from the network
     antenne._variables = variables
-    values = {name: "" for name in gabarit.VARIABLES}
-    values.update({k: v or "" for k, v in antenne.valeurs(ecran, moment).items() if k in values})
-    return values
+    return antenne.valeurs(ecran, moment)
 
 
 def _iso(mosque: dict, t: dt.datetime) -> str:

@@ -462,9 +462,6 @@ def ass_header(gold: str = GOLD, panel: str = PANEL) -> str:
     )
 
 
-ASS_HEADER = ass_header()
-
-
 def drop_translit_runs(words: list[dict], run: int = 2) -> list[dict]:
     """Retire les suites d’au moins `run` mots d'arabe écrit en lettres latines.
 

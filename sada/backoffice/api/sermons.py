@@ -339,6 +339,25 @@ def _release_replay(ctx, key: str) -> None:
         replays.release(ctx.conn, ctx.mosque["id"], key)
 
 
+def _video_received(ctx, meta: dict, key: str, run: str):
+    """The video is complete: queued for processing, attached to its planned session, journaled."""
+    traitement.mettre_en_file(ctx.conn, ctx.mosque, run)
+    if key:
+        replays.confirm(ctx.conn, ctx.mosque["id"], key, run)
+    db.audit(
+        ctx.conn,
+        ctx.mosque["id"],
+        ctx.user["id"],
+        "import.video",
+        ip=ctx.ip,
+        run=run,
+        type=meta.get("kind") or "dars",
+        titre=meta.get("title") or "",
+        session=key or None,
+    )
+    return _ok(_("Video received: processing starts, follow it on the dashboard."), run=run)
+
+
 @router.post("/imports/video")
 async def video_import(ctx: CtxDep):
     """Vidéo enregistrée hors direct, envoyée brute (pas de multipart : plusieurs Go en flux)."""
@@ -355,21 +374,7 @@ async def video_import(ctx: CtxDep):
         if isinstance(e, import_video.ImportRefuse):
             raise Invalid(str(e)) from e
         raise
-    traitement.mettre_en_file(ctx.conn, ctx.mosque, run)
-    if key:
-        replays.confirm(ctx.conn, ctx.mosque["id"], key, run)
-    db.audit(
-        ctx.conn,
-        ctx.mosque["id"],
-        ctx.user["id"],
-        "import.video",
-        ip=ctx.ip,
-        run=run,
-        type=meta.get("kind") or "dars",
-        titre=meta.get("title") or "",
-        session=key or None,
-    )
-    return _ok(_("Video received: processing starts, follow it on the dashboard."), run=run)
+    return _video_received(ctx, meta, key, run)
 
 
 def _envoi_erreur(e: Exception):
@@ -447,21 +452,7 @@ async def video_upload_complete(uid: str, ctx: CtxDep):
         if isinstance(e, import_video.EnvoiInconnu | import_video.EnvoiDecale | import_video.ImportRefuse):
             return _envoi_erreur(e)
         raise
-    traitement.mettre_en_file(ctx.conn, ctx.mosque, run)
-    if key:
-        replays.confirm(ctx.conn, ctx.mosque["id"], key, run)
-    db.audit(
-        ctx.conn,
-        ctx.mosque["id"],
-        ctx.user["id"],
-        "import.video",
-        ip=ctx.ip,
-        run=run,
-        type=meta.get("kind") or "dars",
-        titre=meta.get("title") or "",
-        session=key or None,
-    )
-    return _ok(_("Video received: processing starts, follow it on the dashboard."), run=run)
+    return _video_received(ctx, meta, key, run)
 
 
 @router.post("/sermons/{kid}/speaker")

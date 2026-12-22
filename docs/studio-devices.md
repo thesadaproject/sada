@@ -294,3 +294,11 @@ inject these variables yet (to be added in the deployment values, secret for the
 `studio.publication.refusee`, `studio.reglages`, `studio.alertes.preferences|desabonnement`,
 `studio.recitation.traduction.reglages`, `studio.incident.ouvert|resolu`, `studio.mail.*`, plus `studio.jeton`,
 `studio.whip.debut|fin` and `studio.apercu.debut|fin` (the control room's preview).
+
+## Values the studio reproduces
+
+The studio composes the picture itself, so it keeps its own copy of the template variables, scene kinds, transition
+timing, countdown format, slug rule and surah names. [`contract/studio.json`](../contract/studio.json) holds them as
+data, generated from the engine's code by `python -m sada.studio_contract` (a test fails when it is out of date).
+`sada-studio` tests its own code against a copy of that file, and its CI fails when the copy differs from the one on
+`main` here. To change one of these values: merge it here first, then run `npm run contract:update` in `sada-studio`.

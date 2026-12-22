@@ -71,13 +71,11 @@ def check(endpoint: str, bucket: str, region: str, prefix: str, access_key: str)
     }
 
 
-def platform_view() -> dict:
-    """The platform's bucket as the screen shows it: the secret key stays masked."""
-    r = instance.platform_storage()
+def _shown(r: dict, scope: str) -> dict:
+    """A stored bucket as the screen shows it: the secret key stays masked."""
     secret = str(r.get("secret_key") or "")
     return {
-        # One bucket for every mosque: the screen adds that the folder is completed by the slug.
-        "scope": "platform",
+        "scope": scope,
         "endpoint": str(r.get("endpoint") or ""),
         "region": str(r.get("region") or REGION_DEFAULT),
         "bucket": str(r.get("bucket") or ""),
@@ -87,25 +85,18 @@ def platform_view() -> dict:
         "enabled": bool(r.get("enabled")),
         "configured": bool(r.get("bucket") and r.get("access_key") and secret),
     }
+
+
+def platform_view() -> dict:
+    """The platform's bucket, one for every mosque: the screen adds that the folder is completed by the slug."""
+    return _shown(instance.platform_storage(), "platform")
 
 
 def view(conn, mosque_id: int) -> dict:
-    """Ce que montre l'écran : la clé secrète est masquée."""
+    """The bucket that applies to this mosque: its own, or the platform's when hosted."""
     if auth.hosted():
         return platform_view()
-    r = orm.first(conn, Storage, mosque_id=mosque_id) or {}
-    secret = r.get("secret_key") or ""
-    return {
-        "scope": "mosque",
-        "endpoint": str(r.get("endpoint") or ""),
-        "region": str(r.get("region") or REGION_DEFAULT),
-        "bucket": str(r.get("bucket") or ""),
-        "access_key": str(r.get("access_key") or ""),
-        "secret_key": db.MASK if secret else "",
-        "prefix": str(r.get("prefix") or PREFIX_DEFAULT),
-        "enabled": bool(r.get("enabled")),
-        "configured": bool(r.get("bucket") and r.get("access_key") and secret),
-    }
+    return _shown(orm.first(conn, Storage, mosque_id=mosque_id) or {}, "mosque")
 
 
 def _cleaned(payload: dict, before: dict) -> tuple[dict, str, int]:

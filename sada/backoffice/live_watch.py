@@ -31,6 +31,8 @@ RELAY_API_PORT = 9997
 # is forwarded, so the proxy can never be walked to another path.
 HLS_FILE = re.compile(r"^[A-Za-z0-9_-]{1,80}\.(m3u8|ts|mp4|m4s)$")
 WHEP_SESSION = re.compile(r"^[A-Za-z0-9-]{8,80}$")
+MAX_SDP = 64 * 1024  # an offer, or an ICE fragment, forwarded to the relay
+ICE_TYPE = "application/trickle-ice-sdpfrag"
 _RELAY_PATH = re.compile(r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$")
 HLS_TYPES = {
     "m3u8": "application/vnd.apple.mpegurl",

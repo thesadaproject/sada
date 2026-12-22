@@ -139,14 +139,6 @@ def content_words(text: str) -> list[str]:
     return [w for w in norm_fr(text).split() if w not in GENERIC]
 
 
-def fr_ratio(text: str) -> float:
-    """Share of content words in a text: very low for « patience is a virtue » with no Quranic subject."""
-    words = re.findall(r"[a-zA-ZÀ-ÿ']+", text or "")
-    if not words:
-        return 0.0
-    return sum(1 for w in words if norm_fr(w)) / len(words)
-
-
 class FrenchIndex:
     """Index of the French translations: content-word windows of each verse."""
 

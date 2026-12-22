@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .. import paths
 from .. import screens as base
+from ..gabarit_antenne import BANDEAUX, ECRANS, VARIABLES
 from ..i18n import _
 
 # The repository's data folder; tests point this elsewhere.
@@ -56,30 +57,7 @@ def view(mosque: dict) -> dict:
     }
 
 
-ECRANS = ("avant", "priere", "entracte", "termine", "janaza", "dars_fin")
-
-# Le bandeau du direct (scènes khutba et dars) est optionnel : un gabarit à six écrans reste
-# valide, et le moteur dessine alors son propre bandeau.
-BANDEAUX = ("khutba", "dars")
 CONNUS = ECRANS + BANDEAUX
-
-
-VARIABLES = (
-    "heure",
-    "date",
-    "jour",
-    "cours",
-    "titre",
-    "mosquee",
-    "ligne2",
-    "arabe",
-    "orateur",
-    "serie",
-    "seance",
-    "logo",
-    # intermission countdown, in the engine's format (scenes._countdown); empty on the other screens
-    "decompte",
-)
 
 
 def remplir(page: str, valeurs: dict[str, str]) -> str:
@@ -101,15 +79,6 @@ def lire(mosque: dict) -> str:
     if not f.is_file():
         return ""
     return f.read_text(encoding="utf-8", errors="replace")
-
-
-def page_antenne(mosque: dict, ecran: str, valeurs: dict[str, str]) -> str:
-    """Le document que le moteur doit afficher : écran voulu visible, textes de la mosquée posés.
-
-    C'est le même traitement que l'aperçu, appliqué au fichier conservé — l'antenne et l'aperçu ne
-    peuvent donc pas diverger : ce sont les mêmes octets.
-    """
-    return remplir(pour_ecran(lire(mosque), ecran), valeurs)
 
 
 def pour_ecran(page: str, ecran: str) -> str:

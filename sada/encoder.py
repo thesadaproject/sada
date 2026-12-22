@@ -86,12 +86,6 @@ def setup_zmq_port(cfg) -> int:
     return live + span
 
 
-ZMQ_ADDR = f"tcp://127.0.0.1:{ZMQ_APORT}"
-ZMQ_ESC = _zmq_esc(ZMQ_APORT)
-ZMQ_VPORTS = zmq_ports()[1]
-ZMQ_VADDRS = [f"tcp://127.0.0.1:{p}" for p in ZMQ_VPORTS]
-
-
 def write_png_atomic(img: Image.Image, path: str) -> None:
     tmp = f"{path}.tmp.png"
     img.save(tmp, "PNG", compress_level=1)

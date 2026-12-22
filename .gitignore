@@ -1,4 +1,7 @@
 data/
+# local copies of data/ (database, internal token, recordings) and worktrees: never versioned
+/data.*/
+/.worktrees/
 # le navigateur de rendu est téléchargé, jamais versionné (≈ 280 Mo)
 vendor/chromium/
 .venv/
@@ -34,6 +37,7 @@ packages/ui/storybook-static/
 packages/ui/captures/
 /node_modules/
 packages/ui/node_modules/
+packages/public/node_modules/
 packages/public/dist/
 graphify-out/
 

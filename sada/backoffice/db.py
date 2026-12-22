@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -156,7 +157,25 @@ def update_mosque(conn, mosque_id: int, **vals) -> None:
         orm.done(conn)
 
 
+#: The slug goes in stream addresses, folder names, service names and the announcement read by the receivers, which
+#: refuse any other form (`isValidMosqueSlug` in sada-studio, see studio_contract.py).
+SLUG_MAX = 64
+SLUG_RE = re.compile(r"[a-z0-9]+(?:-+[a-z0-9]+)*")
+
+
+def valid_slug(slug: str) -> bool:
+    return len(slug) <= SLUG_MAX and SLUG_RE.fullmatch(slug) is not None
+
+
 def create_mosque(conn, slug: str, name: str, **fields) -> int:
+    if not valid_slug(slug):
+        raise ValueError(
+            _(
+                "invalid slug: {slug} (lowercase letters without accents, digits and hyphens, {max} characters at most)",
+                slug=slug,
+                max=SLUG_MAX,
+            )
+        )
     m = models.Mosque(slug=slug, name=name, created_at=now_iso(), **fields)
     conn.add(m)
     conn.flush()
