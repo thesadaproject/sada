@@ -482,7 +482,7 @@ export const en: typeof fr = {
     tabs: { mosque: "Mosque", prayer: "Prayer times", logo: "Logo", screens: "Screens", live: "Live", processing: "Processing", tarawih: "Tarawih" },
     screensHint: "Texts of the full-screen slates, one screen per tab.",
     captionsScreens: "Show the French translation of the khutba on screens",
-    captionsScreensHelp: "A few seconds behind the speech, marked “Traduction automatique”. Verses are shown in the Quran translation already in use, never translated by the machine. No audio is kept.",
+    captionsScreensHelp: "A few seconds behind the speech, marked “Traduction automatique”. Verses are shown in the Quran translation already in use, never translated by the machine. No audio is kept; the words are kept with the recording to prepare the transcript.",
     captionsEngine: "Khutba transcription",
     captionsEngineLocal: "On this machine (nothing leaves it)",
     captionsEngineGladia: "Gladia, online service",
@@ -492,7 +492,7 @@ export const en: typeof fr = {
     captionsRemoteTranslation: "Let Gladia translate into French too (verses still come from the reference translation)",
     captionsState: {
       off: "Waiting for a khutba", starting: "Starting", downloading: "Downloading the models",
-      local: "Running, on this machine", remote: "Running, with Gladia",
+      local: "Running, on this machine", studio: "Running, on the Sada Studio computer", remote: "Running, with Gladia",
       fallback: "Gladia does not answer: transcribed on this machine", unavailable: "Unavailable for now",
     },
     recitationScreens: "Show Qur'an text on screens during recitation",

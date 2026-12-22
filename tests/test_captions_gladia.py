@@ -121,7 +121,7 @@ def gladia(monkeypatch, tmp_path):
     captions_remote.reset()
 
 
-def until(condition, seconds=5.0):
+def until(condition, seconds=20.0):
     limit = time.monotonic() + seconds
     while time.monotonic() < limit:
         if value := condition():

@@ -9,5 +9,9 @@
   "Live captions: started": "Sous-titres du direct : démarrés",
   "Live captions: stopped": "Sous-titres du direct : arrêtés",
   "Live captions: stopped (code {code}), new attempt in {seconds:.0f} s": "Sous-titres du direct : arrêt (code {code}), nouvel essai dans {seconds:.0f} s",
-  "remote transcription unavailable": "transcription distante indisponible"
+  "remote transcription unavailable": "transcription distante indisponible",
+  "live draft: covers too little of the session, everything is transcribed": "brouillon du direct : couvre trop peu la séance, tout est transcrit",
+  "live draft: nothing to gain from it, everything is transcribed": "brouillon du direct : rien à y gagner, tout est transcrit",
+  "live draft: {share:.0%} of the speech kept, {seconds:.0f} s to transcribe again in {count} pieces": "brouillon du direct : {share:.0%} de la parole gardée, {seconds:.0f} s à retranscrire en {count} morceaux",
+  "live draft: {count} passages still without text, heard once more": "brouillon du direct : {count} passages encore sans texte, réécoutés une fois"
 }

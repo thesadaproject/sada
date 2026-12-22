@@ -485,7 +485,7 @@ export const fr = {
     tabs: { mosque: "Mosquée", prayer: "Prière", logo: "Logo", screens: "Écrans", live: "Direct", processing: "Traitement", tarawih: "Tarawih" },
     screensHint: "Les textes des écrans pleins, un écran par sous-onglet.",
     captionsScreens: "Afficher la traduction française de la khutba sur les écrans",
-    captionsScreensHelp: "Quelques secondes après la parole, avec la mention « Traduction automatique ». Les versets s'affichent dans la traduction du Coran déjà utilisée, jamais traduits par la machine. Aucun son n'est conservé.",
+    captionsScreensHelp: "Quelques secondes après la parole, avec la mention « Traduction automatique ». Les versets s'affichent dans la traduction du Coran déjà utilisée, jamais traduits par la machine. Aucun son n'est conservé ; les paroles sont gardées avec l'enregistrement pour préparer la transcription.",
     captionsEngine: "Transcription de la khutba",
     captionsEngineLocal: "Sur cette machine (rien ne sort)",
     captionsEngineGladia: "Gladia, service en ligne",
@@ -495,7 +495,7 @@ export const fr = {
     captionsRemoteTranslation: "Laisser Gladia traduire aussi en français (les versets restent traduits par le Coran de référence)",
     captionsState: {
       off: "En attente d'une khutba", starting: "Démarrage", downloading: "Téléchargement des modèles",
-      local: "En marche, sur cette machine", remote: "En marche, avec Gladia",
+      local: "En marche, sur cette machine", studio: "En marche, sur l'ordinateur de Sada Studio", remote: "En marche, avec Gladia",
       fallback: "Gladia ne répond pas : transcription sur cette machine", unavailable: "Indisponible pour le moment",
     },
     recitationScreens: "Afficher le texte du Coran sur les écrans pendant la récitation",

@@ -19,6 +19,7 @@ from .. import (
     captions_live,
     captions_remote,
     captions_settings,
+    captions_studio,
     db,
     destinations,
     events_store,
@@ -274,13 +275,21 @@ def live_input_url(request: Request, conn: ConnDep, port: int = 0):
 
 
 @router.get("/internal/captions")
-def captions_wanted(request: Request, conn: ConnDep, port: int = 0):
-    """Whether this mosque wants its khutba captioned, and by whom: asked now and then by its orchestrator."""
+def captions_wanted(
+    request: Request, conn: ConnDep, port: int = 0, air: int = 0, muted: int = 0, warm: int = 0, after: int = 0
+):
+    """Whether this mosque wants its khutba captioned, and by whom: asked now and then by its orchestrator, which
+    says at the same time whether a khutba is on air, and which sentences of the Studio it already has."""
     mid = _caller(request, conn, port)
     if isinstance(mid, JSONResponse):
         return mid
     mosque = orm.first(conn, Mosque, id=mid) or {}
-    return {"mosque_id": mid, **captions_settings.wanted(mosque)}
+    wanted = captions_settings.wanted(mosque)
+    if not wanted["enabled"] or wanted["engine"] != "local":
+        captions_studio.clear(mid)
+        return {"mosque_id": mid, **wanted}
+    studio = captions_studio.for_engine(mid, bool(air), bool(muted), bool(warm), after)
+    return {"mosque_id": mid, **wanted, "studio": studio}
 
 
 @router.post("/internal/captions")
@@ -297,7 +306,8 @@ async def captions_publish(request: Request, conn: ConnDep, port: int = 0):
     if not mosque.get("captions_screens") or setup_session.current(conn, mid) is not None:
         captions_live.clear(mid)
         return JSONResponse({"error": _("live captions are off")}, status_code=409)
-    captions_live.publish(mid, run, n, segments, state)
+    if captions_studio.yields(mid):
+        captions_live.publish(mid, run, n, segments, state)
     return {"ok": True}
 
 

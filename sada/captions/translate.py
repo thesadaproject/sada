@@ -22,10 +22,23 @@ PROMPT = (
     "Translate the following text into French. Note that you should **only output the translated result without any "
     "additional explanation**:\n\n{text}"
 )
+#: Given with a sentence that holds them: these words have a settled French, which the model does not always use.
+TERMS = {
+    "التقوى": "la taqwa (crainte pieuse)", "اتقوا الله": "craignez Allah", "زكاة": "zakat",
+    "الصلوات الخمس": "les cinq prières", "التوبة": "le repentir", "رسول الله": "le Messager d'Allah",
+    "صلة الرحم": "le maintien des liens de parenté", "بر الوالدين": "la bonté envers les parents",
+    "القربات": "les actes qui rapprochent d'Allah",
+}  # fmt: skip
 MAX_TOKENS = 200
 TIMEOUT_S = 12.0
 LOAD_S = 90.0
 _VOWELS = re.compile("[\u064b-\u0652\u0670\u0640]")
+
+
+def prompt(text: str) -> str:
+    text = _VOWELS.sub("", text)
+    terms = "".join(f"{arabic} translates to {french}\n" for arabic, french in TERMS.items() if arabic in text)
+    return (f"Reference the following translations:\n{terms}" if terms else "") + PROMPT.format(text=text)
 
 
 class LocalTranslator:
@@ -61,7 +74,7 @@ class LocalTranslator:
     def __call__(self, text: str) -> str:
         """French of `text`; "" when the model does not answer (the caption is then skipped)."""
         body = {
-            "messages": [{"role": "user", "content": PROMPT.format(text=_VOWELS.sub("", text))}],
+            "messages": [{"role": "user", "content": prompt(text)}],
             "temperature": 0,
             "max_tokens": MAX_TOKENS,
         }

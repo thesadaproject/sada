@@ -9,7 +9,7 @@ export type CaptionsView = {
   state: string;
 };
 
-const STATES = ["off", "starting", "downloading", "local", "remote", "fallback", "unavailable"];
+const STATES = ["off", "starting", "downloading", "local", "studio", "remote", "fallback", "unavailable"];
 
 /** French captions of the khutba: on or off, and whether the sound may leave the machine. */
 export default function CaptionsSettings({
