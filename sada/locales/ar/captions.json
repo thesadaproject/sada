@@ -8,5 +8,6 @@
   "Live captions: {error}": "ترجمة البث المباشر: {error}",
   "Live captions: started": "ترجمة البث المباشر: بدأت",
   "Live captions: stopped": "ترجمة البث المباشر: توقفت",
-  "Live captions: stopped (code {code}), new attempt in {seconds:.0f} s": "ترجمة البث المباشر: توقفت (الرمز {code})، محاولة جديدة بعد {seconds:.0f} ث"
+  "Live captions: stopped (code {code}), new attempt in {seconds:.0f} s": "ترجمة البث المباشر: توقفت (الرمز {code})، محاولة جديدة بعد {seconds:.0f} ث",
+  "remote transcription unavailable": "النسخ عن بُعد غير متاح"
 }

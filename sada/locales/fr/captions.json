@@ -8,5 +8,6 @@
   "Live captions: {error}": "Sous-titres du direct : {error}",
   "Live captions: started": "Sous-titres du direct : démarrés",
   "Live captions: stopped": "Sous-titres du direct : arrêtés",
-  "Live captions: stopped (code {code}), new attempt in {seconds:.0f} s": "Sous-titres du direct : arrêt (code {code}), nouvel essai dans {seconds:.0f} s"
+  "Live captions: stopped (code {code}), new attempt in {seconds:.0f} s": "Sous-titres du direct : arrêt (code {code}), nouvel essai dans {seconds:.0f} s",
+  "remote transcription unavailable": "transcription distante indisponible"
 }

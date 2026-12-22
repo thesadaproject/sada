@@ -2945,6 +2945,7 @@ dependencies = [
     { name = "tzdata", marker = "sys_platform == 'win32'" },
     { name = "uvicorn" },
     { name = "webrtcvad-wheels" },
+    { name = "websockets" },
     { name = "wordfreq" },
 ]
 
@@ -2982,6 +2983,7 @@ requires-dist = [
     { name = "tzdata", marker = "sys_platform == 'win32'" },
     { name = "uvicorn" },
     { name = "webrtcvad-wheels" },
+    { name = "websockets" },
     { name = "wordfreq", specifier = ">=3.1.1" },
 ]
 

@@ -336,6 +336,11 @@ async def transcription_save(ctx: PreCtxDep):
         key = ""
     gpu = _gpu_fields(f) if "gpu_url" in f else None  # validated before anything is written
     remote_transcription.save_config(mode=mode, provider=provider, url=url, model=model, key=key)
+    live_key = str(f.get("live_key") or "").strip()
+    if f.get("live_key_clear") is True:
+        remote_transcription.save_live_key("")
+    elif live_key and live_key != db.MASK:
+        remote_transcription.save_live_key(live_key)
     if gpu:  # the optional GPU executor of the instance: an empty address switches it off
         gpu_executor.save_config(**gpu)
     vue = remote_transcription.view()
@@ -349,6 +354,7 @@ async def transcription_save(ctx: PreCtxDep):
         fournisseur=provider,
         modele=vue["model"],
         cle=vue["has_key"],
+        cle_direct=vue["has_live_key"],
         gpu=vue["gpu"]["enabled"],
     )
     return _ok(_("Transcription saved. The pipeline applies it at the next run."), transcription=vue)

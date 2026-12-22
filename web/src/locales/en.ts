@@ -627,6 +627,8 @@ export const en: typeof fr = {
     transcriptionModel: "Model",
     transcriptionKey: "API key",
     transcriptionKeyHelp: "Kept on this computer, never sent back to the screen. Leave empty to keep the saved one.",
+    transcriptionLiveKey: "Gladia key (live captions)",
+    transcriptionLiveKeyHelp: "Lets mosques choose Gladia to transcribe the khutba live. Saving a key sends no audio: each mosque has to choose it. Kept on the server, never sent back to the screen. Leave empty to keep the saved one.",
     transcriptionKeySet: "Key saved",
     transcriptionCost: "≈ {{price}} per hour of audio, public price, indicative.",
     transcriptionCostUnknown: "Pricing depends on the provider of that address.",

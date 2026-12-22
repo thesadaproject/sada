@@ -26,7 +26,17 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from ...i18n import _
-from .. import captions_live, db, live_watch, orm, recitation_live, screen_devices, studio_devices, studio_incidents
+from .. import (
+    captions_live,
+    captions_remote,
+    db,
+    live_watch,
+    orm,
+    recitation_live,
+    screen_devices,
+    studio_devices,
+    studio_incidents,
+)
 from ..context import ConnDep, Ctx, CtxDep
 from ..models import ScreenDevice, ScreenPairing
 from ..studio_auth import DeviceDep
@@ -53,6 +63,7 @@ def reset() -> None:
         SlidingWindow(10, 60.0),
     )
     screen_devices.reset()
+    captions_remote.reset()
 
 
 def _err(status: int, code: str, message: str, **headers) -> JSONResponse:

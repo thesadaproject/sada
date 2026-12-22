@@ -218,6 +218,39 @@ def build_translator(settings: Settings):
     return LocalTranslator(server, models.mt_path(settings), settings.threads)
 
 
+class NoSession(RuntimeError):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def build_remote(settings: Settings, publisher: Publisher, translate: bool):
+    import httpx
+
+    from ..backoffice.internal import HEADER, token
+    from .gladia import RemoteEars
+
+    def ask(path: str) -> dict:
+        address = publisher.url.replace("/internal/captions?", f"/internal/captions/{path}?")
+        answer = httpx.post(address, headers={HEADER: token()}, timeout=20.0)
+        if answer.status_code == 200:
+            return answer.json()
+        try:
+            code = str(answer.json().get("code") or "")
+        except ValueError:
+            code = ""
+        raise NoSession(code or f"http_{answer.status_code}")
+
+    return RemoteEars(
+        open_session=lambda: ask("session"),
+        close_session=lambda: ask("session/end"),
+        translate=translate,
+        max_lag_s=settings.max_lag_s,
+        max_s=settings.remote_max_s,
+        fallback=lambda: build_local(settings) if models.asr_ready(settings) else None,
+    )
+
+
 class Worker:
     def __init__(self, ears, meaning: Meaning, publisher: Publisher, url: str):
         self.ears, self.meaning, self.publisher = ears, meaning, publisher
@@ -272,22 +305,31 @@ def main() -> int:
     be_modest()
     config = json.loads(sys.stdin.readline() or "{}")
     settings = load()
+    remote = config.get("engine") == "gladia"
     publisher = Publisher(config["backoffice_url"], config.get("api_port") or 0)
     if not models.asr_ready(settings) or not models.mt_path(settings).is_file():
         publisher.send("downloading", force=True)
-        models.fetch(settings)
+        try:
+            models.fetch(settings)
+        except Exception as e:  # noqa: BLE001
+            if not remote or config.get("fetch_only"):
+                raise
+            log.warning("captions: models not downloaded (%s)", type(e).__name__)
     if config.get("fetch_only"):
         return 0
     publisher.send("starting", force=True)
     translator = build_translator(settings)
     meaning = Meaning(Quran(load_verses(), settings.threads), translator)
-    worker = Worker(build_local(settings), meaning, publisher, config["camera_url"])
+    ears = build_remote(settings, publisher, bool(config.get("translate"))) if remote else build_local(settings)
+    worker = Worker(ears, meaning, publisher, config["camera_url"])
     threading.Thread(target=_commands, args=(worker,), daemon=True, name="captions-commands").start()
     log.info("captions: ready")
     try:
         worker.loop()
     finally:
         worker.close()
+        if hasattr(ears, "close"):
+            ears.close()
         if hasattr(translator, "close"):
             translator.close()
         publisher.send("off", force=True)

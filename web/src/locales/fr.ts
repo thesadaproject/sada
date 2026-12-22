@@ -630,6 +630,8 @@ export const fr = {
     transcriptionModel: "Modèle",
     transcriptionKey: "Clé d'API",
     transcriptionKeyHelp: "Gardée sur cet ordinateur, jamais renvoyée à l'écran. Laissez vide pour conserver celle qui est enregistrée.",
+    transcriptionLiveKey: "Clé Gladia (sous-titres du direct)",
+    transcriptionLiveKeyHelp: "Permet aux mosquées de choisir Gladia pour transcrire la khutba en direct. Une clé enregistrée n'envoie aucun son : chaque mosquée doit choisir ce mode. Gardée sur le serveur, jamais renvoyée à l'écran. Laissez vide pour conserver celle qui est enregistrée.",
     transcriptionKeySet: "Clé enregistrée",
     transcriptionCost: "≈ {{price}} par heure d'audio, tarif public indicatif.",
     transcriptionCostUnknown: "Le tarif dépend du fournisseur de cette adresse.",

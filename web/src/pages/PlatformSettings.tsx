@@ -173,7 +173,7 @@ export default function PlatformSettings() {
       const tr = { mode: r.transcription?.mode === "local" ? "local" : "distant",
                    provider: r.transcription?.provider ?? "groq", url: r.transcription?.url ?? "",
                    model: r.transcription?.model ?? "", key: "",
-                   gpu_url: r.transcription?.gpu?.url ?? "", gpu_model: r.transcription?.gpu?.model ?? "", gpu_key: "" };
+                   gpu_url: r.transcription?.gpu?.url ?? "", gpu_model: r.transcription?.gpu?.model ?? "", gpu_key: "", live_key: "" };
       setD(r); setStockage(st); setDossiers(dos); setAdresse(r.public_url ?? ""); setModele(mo); setTx(tr);
       setInitial({ replays: JSON.stringify(st), folders: JSON.stringify(dos), public_url: r.public_url ?? "",
                    model: JSON.stringify(mo), transcription: JSON.stringify(tr) });
@@ -450,6 +450,11 @@ export default function PlatformSettings() {
             </div>
           </>
         )}
+        <Field label={t("settings.transcriptionLiveKey")} aide={t("settings.transcriptionLiveKeyHelp")}>
+          <input className={inputClass} type="password" value={tx.live_key} spellCheck={false}
+            placeholder={d.transcription?.has_live_key ? t("settings.transcriptionKeySet") : ""}
+            autoComplete="new-password" onChange={majTx("live_key")} />
+        </Field>
         <p className="m-0 text-[0.85rem] text-muted">
           {d.transcription?.executor === "local"
             ? t("settings.transcriptionNowLocal")

@@ -8,7 +8,8 @@ import re
 from sqlalchemy import update
 
 from ..i18n import _
-from . import captions_live, orm, screen_devices
+from ..pipeline import remote as remote_transcription
+from . import captions_live, captions_remote, orm, screen_devices
 from .context import Invalid
 from .models import Mosque
 
@@ -23,7 +24,7 @@ _RUN = re.compile(r"^[a-f0-9]{8,32}$")
 
 def remote_ready() -> bool:
     """A key for the live provider is saved on this instance."""
-    return False
+    return bool(remote_transcription.live_key())
 
 
 def _engine(mosque: dict) -> str:
@@ -75,6 +76,8 @@ def save(conn, mosque: dict, form: dict) -> dict:
         screen_devices.invalidate_captions_setting(mosque["id"])
         if not enabled:
             captions_live.clear(mosque["id"])
+        if not enabled or engine != "gladia":
+            captions_remote.close_all(mosque["id"])
     return changed
 
 

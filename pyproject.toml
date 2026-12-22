@@ -15,6 +15,7 @@ dependencies = [
   "pillow",
   "rapidfuzz",
   "faster-whisper",
+  "websockets",  # BSD: the live captions send the sound to Gladia over it, when a mosque chose it
   "sherpa-onnx",  # Apache-2.0: runs the Arabic recognition model of the live captions on the CPU
   "pyzmq",
   "arabic-reshaper",
