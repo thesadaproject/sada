@@ -16,6 +16,8 @@ from sqlalchemy import func, select
 from ...i18n import _
 from .. import (
     branding,
+    captions_live,
+    captions_settings,
     db,
     destinations,
     events_store,
@@ -268,6 +270,34 @@ def live_input_url(request: Request, conn: ConnDep, port: int = 0):
     if isinstance(mid, JSONResponse):
         return mid
     return {"mosque_id": mid, "url": live_input.effective(conn, mid)}
+
+
+@router.get("/internal/captions")
+def captions_wanted(request: Request, conn: ConnDep, port: int = 0):
+    """Whether this mosque wants its khutba captioned, and by whom: asked now and then by its orchestrator."""
+    mid = _caller(request, conn, port)
+    if isinstance(mid, JSONResponse):
+        return mid
+    mosque = orm.first(conn, Mosque, id=mid) or {}
+    return {"mosque_id": mid, **captions_settings.wanted(mosque)}
+
+
+@router.post("/internal/captions")
+async def captions_publish(request: Request, conn: ConnDep, port: int = 0):
+    """Captions just produced for the live, and what the engine is doing. Kept in memory only."""
+    mid = _caller(request, conn, port)
+    if isinstance(mid, JSONResponse):
+        return mid
+    batch = captions_settings.batch(await request.body())
+    if batch is None:
+        return JSONResponse({"error": _("invalid captions")}, status_code=422)
+    run, n, state, segments = batch
+    mosque = orm.first(conn, Mosque, id=mid) or {}
+    if not mosque.get("captions_screens") or setup_session.current(conn, mid) is not None:
+        captions_live.clear(mid)
+        return JSONResponse({"error": _("live captions are off")}, status_code=409)
+    captions_live.publish(mid, run, n, segments, state)
+    return {"ok": True}
 
 
 @router.post("/internal/studio-live/end")

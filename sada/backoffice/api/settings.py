@@ -20,6 +20,7 @@ from ...pipeline import settings as pipeline_settings
 from .. import (
     auth,
     branding,
+    captions_settings,
     db,
     destinations,
     edge,
@@ -124,6 +125,7 @@ def settings(ctx: CtxDep):
         "screens": screens_mod.view(ctx.conn, ctx.mosque),
         "recitation_screens": bool(ctx.mosque.get("recitation_screens", 0)),
         "recitation_translation": ctx.mosque.get("recitation_translation") or "ar_fr",
+        "captions": captions_settings.view(ctx.mosque),
         # Lignes arabes du gabarit : saisies par la mosquée, jamais fournies par le code.
         "screens_variables": variables_ecran.lire(ctx.conn, ctx.mosque["id"]),
         "gabarit": gabarit_mod.view(ctx.mosque),
@@ -327,6 +329,20 @@ async def recitation_screens_save(ctx: CtxDep):
             active=enabled,
         )
     return _ok(_("Qur'an recitation display saved."), recitation_screens=enabled)
+
+
+@router.put("/settings/captions-screens")
+async def captions_screens_save(ctx: CtxDep):
+    """French captions of the khutba on the paired screens: on or off, and who recognises the speech."""
+    f = await ctx.raw_body()
+    ctx.require("admin")
+    values = captions_settings.save(ctx.conn, ctx.mosque, f)
+    if values:
+        db.audit(
+            ctx.conn, ctx.mosque["id"], ctx.user["id"], "ecran.soustitres.reglages", "mosque", ctx.mosque["id"],
+            ip=ctx.ip, **values,
+        )  # fmt: skip
+    return _ok(_("Live captions saved."), captions=captions_settings.view({**ctx.mosque, **values}))
 
 
 @router.put("/settings/recitation-translation")

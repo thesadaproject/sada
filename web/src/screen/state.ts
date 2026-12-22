@@ -20,6 +20,8 @@ export type ScreenServerState = {
   rev: number;
   /** Whether the mosque allows paired screens to show the live numeric recitation position. */
   recitation_screens?: boolean;
+  /** Whether the mosque shows French captions of the khutba on its screens. */
+  captions_screens?: boolean;
 };
 
 export type PairingChallenge = {

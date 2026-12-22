@@ -1,0 +1,12 @@
+{
+  "Choose whether the khutba is captioned on screens.": "Choisissez si la khutba est sous-titrée sur les écrans.",
+  "Unknown captions engine.": "Moteur de sous-titres inconnu.",
+  "No Gladia key is saved on this instance: ask its administrator.": "Aucune clé Gladia n'est enregistrée sur cette plateforme : demandez à son administrateur.",
+  "Live captions saved.": "Sous-titres du direct enregistrés.",
+  "invalid captions": "sous-titres invalides",
+  "live captions are off": "les sous-titres du direct sont désactivés",
+  "Live captions: {error}": "Sous-titres du direct : {error}",
+  "Live captions: started": "Sous-titres du direct : démarrés",
+  "Live captions: stopped": "Sous-titres du direct : arrêtés",
+  "Live captions: stopped (code {code}), new attempt in {seconds:.0f} s": "Sous-titres du direct : arrêt (code {code}), nouvel essai dans {seconds:.0f} s"
+}

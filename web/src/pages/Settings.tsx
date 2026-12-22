@@ -5,6 +5,7 @@ import { liste } from "../format";
 import { Btn, Card, Field, Tabs, Title, inputClass, toucher } from "@sada/ui";
 import { idOnglet, idPanneau } from "@sada/ui";
 import { RecitersEditor } from "../RecitersEditor";
+import CaptionsSettings from "./CaptionsSettings";
 import PrayerSettings from "./PrayerSettings";
 import { EntreeVideo, type Entree } from "./EntreeVideo";
 
@@ -70,6 +71,9 @@ function depuisServeur(d: any): Record<string, string> {
   f.q_kbps = d.quality?.video_kbps ? String(d.quality.video_kbps) : "";
   f.q_fps = String(d.quality?.fps ?? 30);
   f.recitation_screens = d.recitation_screens ? "1" : "0";
+  f.captions_screens = d.captions?.enabled ? "1" : "0";
+  f.captions_engine = d.captions?.engine === "gladia" ? "gladia" : "local";
+  f.captions_remote_translation = d.captions?.remote_translation ? "1" : "0";
   f.recitation_translation = d.recitation_translation === "ar" ? "ar" : "ar_fr";
   return f;
 }
@@ -193,6 +197,17 @@ export default function Settings() {
       if (entreeModifiee) await api.saveInput(entree.mode, entree.url);
       if (f.recitation_screens !== avant.recitation_screens) {
         await api.saveRecitationScreens(f.recitation_screens === "1");
+      }
+      if (
+        f.captions_screens !== avant.captions_screens ||
+        f.captions_engine !== avant.captions_engine ||
+        f.captions_remote_translation !== avant.captions_remote_translation
+      ) {
+        await api.saveCaptions({
+          enabled: f.captions_screens === "1",
+          engine: f.captions_engine,
+          remote_translation: f.captions_remote_translation === "1",
+        });
       }
       if (f.recitation_translation !== avant.recitation_translation) {
         await api.saveRecitationTranslation(f.recitation_translation as "ar" | "ar_fr");
@@ -518,6 +533,14 @@ export default function Settings() {
             <span className="block text-[0.82rem] text-muted">{t("settings.recitationScreensHelp")}</span>
           </span>
         </label>
+        <CaptionsSettings
+          captions={d.captions}
+          values={f}
+          onChange={(key, value) => {
+            setF((x) => ({ ...x, [key]: value }));
+            setMsg(null);
+          }}
+        />
         {/* Un seul formulaire, deux colonnes : champs à gauche, aperçu collé à droite. */}
         <div className="grid items-start gap-x-5 gap-y-3 sm:grid-cols-[minmax(0,1fr)_250px]">
           <div className="grid min-w-0 gap-3">

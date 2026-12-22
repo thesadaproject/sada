@@ -30,6 +30,7 @@ from . import (
 )
 from . import events as events_mod
 from .api import make_server
+from .captions.supervisor import Supervisor as CaptionsSupervisor
 from .clock import SimClock, parse_hhmm
 from .config import Config
 from .encoder import Encoder
@@ -121,6 +122,10 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
         # A live ordered from the Sada Studio application (manual or scheduled): read from the back office.
         self.studio = studio_link.Follower()
         self.studio_poll = studio_link.Poller(cfg.backoffice_url if not cfg.sim_start else "", cfg.api_port)
+        # French captions of the khutba: a separate process, driven from a thread of its own (docs/live-captions.md).
+        self.captions = CaptionsSupervisor(
+            cfg.backoffice_url if not cfg.sim_start else "", cfg.api_port, lambda: self.cfg.camera_url
+        )
         self.notifier = notify.from_config(cfg, log=log.info)
         self._notified_state = None
         # The disk of a hosted platform is the operator's, not the mosque's: no alert goes to the mosque there (the log
@@ -254,7 +259,10 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
             log.info(_("Stream stopped. Recordings: {files}", files=[r for r, _x in enc.recordings]))
             self._envoyer_rediffusions()
         self._save_sessions()
+        if self.captions is not None:
+            self.captions.follow(m.stream_on and m.state == State.KHUTBA, m.mic_muted, warm=m.state == State.BEFORE)
 
+    captions: CaptionsSupervisor | None = None
     _tarawih_open = False  # a tarawih / qiyam session is on air (see _watch_night_end)
 
     def _watch_night_end(self, m) -> None:
@@ -539,6 +547,7 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
         cfg = self.cfg
         self.vad.start()
         self.studio_poll.start()
+        self.captions.start()
         if self.presence:
             self.presence.start()
         if self.faces:
@@ -589,6 +598,7 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
         self.shutdown()
 
     def shutdown(self):
+        self.captions.stop()
         self.studio_poll.stop()
         self.vad.stop()
         if self.presence:

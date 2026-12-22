@@ -240,6 +240,7 @@ def test_state_is_the_heartbeat(env, relay):
         "poll_s": 5,
         "rev": 1,
         "recitation_screens": False,
+        "captions_screens": False,
     }
     assert st.headers["cache-control"] == "no-store"
     row = one(env["conn"], models.ScreenDevice, id=sid)
@@ -543,6 +544,7 @@ def test_a_studio_credential_opens_no_screen_route(env, relay):
     for method, path in (
         ("GET", "/api/v1/screen/state"),
         ("GET", "/api/v1/screen/recitation"),
+        ("GET", "/api/v1/screen/captions"),
         ("POST", "/api/v1/screen/whep"),
         ("PATCH", "/api/v1/screen/whep/sess-0001-abcdef"),
         ("DELETE", "/api/v1/screen/whep/sess-0001-abcdef"),

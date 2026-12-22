@@ -13,14 +13,21 @@ describe("parseHostOptions", () => {
       isAndroid: false,
       isOverlay: false,
       debug: false,
+      lite: false,
       mosqueHint: null,
     });
     expect(parseHostOptions("?host=android&overlay=1&debug=1&hint=al-nour")).toEqual({
       isAndroid: true,
       isOverlay: true,
       debug: true,
+      lite: false,
       mosqueHint: "al-nour",
     });
+  });
+
+  it("reads the lite mode", () => {
+    expect(parseHostOptions("?lite=1").lite).toBe(true);
+    expect(parseHostOptions("?lite=0").lite).toBe(false);
   });
 
   it("requires host=android for overlay mode and trims empty hints", () => {
@@ -28,12 +35,14 @@ describe("parseHostOptions", () => {
       isAndroid: false,
       isOverlay: false,
       debug: false,
+      lite: false,
       mosqueHint: null,
     });
     expect(parseHostOptions("?host=android&overlay=0")).toEqual({
       isAndroid: true,
       isOverlay: false,
       debug: false,
+      lite: false,
       mosqueHint: null,
     });
   });

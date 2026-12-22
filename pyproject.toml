@@ -15,6 +15,7 @@ dependencies = [
   "pillow",
   "rapidfuzz",
   "faster-whisper",
+  "sherpa-onnx",  # Apache-2.0: runs the Arabic recognition model of the live captions on the CPU
   "pyzmq",
   "arabic-reshaper",
   "python-bidi",
@@ -37,7 +38,7 @@ dependencies = [
 dev = ["pytest", "pypdf"]
 
 [tool.setuptools]
-packages = ["sada", "sada.pipeline", "sada.backoffice"]
+packages = ["sada", "sada.captions", "sada.pipeline", "sada.backoffice"]
 [tool.setuptools.package-data]
 "sada.backoffice" = ["templates/*.html", "static/*", "static/fonts/*", "schema/*.py", "schema/*.mako", "schema/versions/*.py"]
 "sada" = ["models/*.onnx", "locales/*/*.json"]

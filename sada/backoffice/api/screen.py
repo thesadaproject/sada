@@ -20,13 +20,13 @@ import time
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from ...i18n import _
-from .. import db, live_watch, orm, recitation_live, screen_devices, studio_devices, studio_incidents
+from .. import captions_live, db, live_watch, orm, recitation_live, screen_devices, studio_devices, studio_incidents
 from ..context import ConnDep, Ctx, CtxDep
 from ..models import ScreenDevice, ScreenPairing
 from ..studio_auth import DeviceDep
@@ -168,6 +168,24 @@ def recitation_position(s: ScreenDep):
             "live": on,
             "position": current["position"] if current else None,
             "age_ms": current["age_ms"] if current else None,
+        },
+        headers=NO_STORE,
+    )
+
+
+@router.get("/screen/captions")
+def captions(s: ScreenDep, after: Annotated[int, Query(ge=0)] = 0):
+    """French captions of the khutba newer than `after`, if enabled and the programme is live."""
+    on, _since = screen_devices.programme(s.conn, s.mosque)
+    enabled = screen_devices.captions_enabled(s.conn, s.mosque["id"])
+    seq, segments = captions_live.current(s.mosque["id"], after)
+    return JSONResponse(
+        {
+            "enabled": enabled,
+            "live": on,
+            "lang": "fr",
+            "seq": seq,
+            "segments": segments if enabled and on else [],
         },
         headers=NO_STORE,
     )

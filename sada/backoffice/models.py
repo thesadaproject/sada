@@ -56,6 +56,11 @@ mosques = sa.Table(
     sa.Column("recitation_screens", sa.Integer, nullable=False, server_default=_d("0")),
     # French translation alongside Arabic recitation subtitles in Sada Studio (migration 8).
     sa.Column("recitation_translation", sa.Text, nullable=False, server_default=_d("'ar_fr'")),
+    # French captions of the khutba on paired screens, who recognises the speech ("local" | "gladia"), and whether the
+    # remote provider also translates (migration 10).
+    sa.Column("captions_screens", sa.Integer, nullable=False, server_default=_d("0")),
+    sa.Column("captions_engine", sa.Text, nullable=False, server_default=_d("'local'")),
+    sa.Column("captions_remote_translation", sa.Integer, nullable=False, server_default=_d("0")),
 )
 
 users = sa.Table(

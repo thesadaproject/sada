@@ -1,0 +1,12 @@
+{
+  "Choose whether the khutba is captioned on screens.": "اختر ما إذا كانت الخطبة تُترجَم على الشاشات.",
+  "Unknown captions engine.": "محرّك الترجمة غير معروف.",
+  "No Gladia key is saved on this instance: ask its administrator.": "لا يوجد مفتاح Gladia محفوظ على هذه المنصة: اطلب ذلك من مسؤولها.",
+  "Live captions saved.": "تم حفظ ترجمة البث المباشر.",
+  "invalid captions": "ترجمة غير صالحة",
+  "live captions are off": "ترجمة البث المباشر معطّلة",
+  "Live captions: {error}": "ترجمة البث المباشر: {error}",
+  "Live captions: started": "ترجمة البث المباشر: بدأت",
+  "Live captions: stopped": "ترجمة البث المباشر: توقفت",
+  "Live captions: stopped (code {code}), new attempt in {seconds:.0f} s": "ترجمة البث المباشر: توقفت (الرمز {code})، محاولة جديدة بعد {seconds:.0f} ث"
+}

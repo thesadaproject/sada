@@ -1,0 +1,221 @@
+"""Starts, pauses and stops the captions process for the orchestrator. Never in the way of the live.
+
+`follow` is called from the engine's loop and only notes what is on air. Everything else (asking the back office,
+starting a process, waiting for one to end) happens in this module's own thread, and any failure there is logged and
+tried again later, less and less often.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Callable
+from urllib.parse import urlencode
+
+from ..i18n import _
+
+log = logging.getLogger("sada")
+
+TICK_S = 1.0
+ASK_S = 10.0
+BACKOFF_S = (5.0, 15.0, 60.0, 300.0)
+STEADY_S = 120.0  # a process that lived this long starts again without waiting
+LEAVE_S = 5.0
+
+
+def launch(config: dict, threads: int) -> subprocess.Popen:
+    """The process, with its settings on its standard input: an address may hold a password, arguments are public."""
+    env = {
+        **os.environ,
+        "OMP_NUM_THREADS": str(threads),
+        "OPENBLAS_NUM_THREADS": str(threads),
+        "VECLIB_MAXIMUM_THREADS": str(threads),
+        "CT2_VERBOSE": "-1",
+        "HF_HUB_DISABLE_TELEMETRY": "1",
+        "PYTHONIOENCODING": "utf-8",
+    }
+    flags = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    process = subprocess.Popen(
+        [sys.executable, "-m", "sada.captions.worker"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        env=env,
+        creationflags=flags,
+        start_new_session=True,  # its own group: killed with whatever it started
+    )
+    tell(process, json.dumps(config))
+    return process
+
+
+def slay(process) -> None:
+    """Ends a process that does not answer, with its children (ffmpeg, llama-server)."""
+    if hasattr(os, "killpg"):
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (OSError, TypeError):
+            process.kill()
+    else:
+        process.kill()
+    process.wait()
+
+
+def tell(process, line: str) -> None:
+    try:
+        process.stdin.write((line + "\n").encode())
+        process.stdin.flush()
+    except (OSError, ValueError):
+        pass  # already gone: seen at the next look
+
+
+class Supervisor:
+    def __init__(
+        self,
+        backoffice_url: str,
+        api_port: int,
+        camera_url: Callable[[], str],
+        ask: Callable[[], dict] | None = None,
+        start_process: Callable[[dict], subprocess.Popen] | None = None,
+        models_ready: Callable[[], bool] | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self.url, self.port, self.camera_url, self.clock = backoffice_url, api_port, camera_url, clock
+        self._ask, self._start, self._ready = (
+            ask or self._fetch,
+            start_process or self._launch,
+            models_ready or self._models,
+        )
+        self.active = self.muted = self.warm = False
+        self.wanted: dict = {}
+        self.process = None
+        self.fetching = False  # the current process only downloads the models
+        self._config: dict = {}
+        self._told = ""
+        self._asked = self._started = self._next = float("-inf")
+        self._failures = 0
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    # -- the engine's side: no waiting, no I/O
+
+    def follow(self, active: bool, muted: bool, warm: bool = False) -> None:
+        """`active`: a khutba is on air. `warm`: one is about to be (the models are loaded meanwhile)."""
+        self.active, self.muted, self.warm = active, muted, warm
+
+    def start(self) -> None:
+        if self.url and self._thread is None:
+            self._thread = threading.Thread(target=self._run, daemon=True, name="sada-captions")
+            self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(LEAVE_S + 2)
+
+    # -- this module's thread
+
+    def _fetch(self) -> dict:
+        from ..backoffice.internal import fetch_json, token
+
+        url = self.url.rstrip("/") + "/api/v1/internal/captions?" + urlencode({"port": self.port or 0})
+        return fetch_json(url, token())
+
+    def _launch(self, config: dict) -> subprocess.Popen:
+        from .settings import load
+
+        return launch(config, load().threads)
+
+    def _models(self) -> bool:
+        from . import models
+        from .settings import load
+
+        settings = load()
+        return models.asr_ready(settings) and models.mt_path(settings).is_file()
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                self.look()
+            except Exception as e:  # noqa: BLE001 — captions never cost the live anything
+                log.warning(_("Live captions: {error}", error=type(e).__name__))
+            self._stop.wait(TICK_S)
+        self._end()
+
+    def look(self) -> None:
+        """One round: what is wanted, what runs, and the difference."""
+        now = self.clock()
+        if now - self._asked >= ASK_S:
+            self._asked = now
+            try:
+                self.wanted = self._ask() or {}
+            except Exception as e:  # noqa: BLE001 — no answer: nothing changes
+                log.debug("captions settings unreachable: %s", type(e).__name__)
+        enabled = bool(self.wanted.get("enabled"))
+        if self.process is not None and self.process.poll() is not None:
+            self._ended(self.process.returncode, now)
+        needed = enabled and (self.active or self.warm)
+        fetch = enabled and not needed and not self._ready()
+        config = {
+            "camera_url": self.camera_url(),
+            "backoffice_url": self.url,
+            "api_port": self.port,
+            "engine": self.wanted.get("engine") or "local",
+            "translate": bool(self.wanted.get("translate")),
+            "fetch_only": fetch,
+        }
+        if self.process is not None and not self.fetching and (not needed or config != self._config):
+            self._end()
+        if self.process is not None and self.fetching and not enabled:
+            self._end()
+        if self.process is None and (needed or fetch) and now >= self._next:
+            self.process, self._config, self.fetching = self._start(config), config, fetch
+            self._started, self._told = now, ""
+            if not fetch:
+                log.info(_("Live captions: started"))
+        if self.process is not None and not self.fetching:
+            order = "run" if self.active and not self.muted else "pause"
+            if order != self._told:
+                tell(self.process, order)
+                self._told = order
+
+    def _ended(self, code: int, now: float) -> None:
+        self._sweep()
+        self.process = None
+        if code == 0:
+            self._failures, self._next = 0, now
+            return
+        if now - self._started >= STEADY_S:
+            self._failures = 0
+        wait = BACKOFF_S[min(self._failures, len(BACKOFF_S) - 1)]
+        self._failures += 1
+        self._next = now + wait
+        log.warning(_("Live captions: stopped (code {code}), new attempt in {seconds:.0f} s", code=code, seconds=wait))
+
+    def _sweep(self) -> None:
+        """What a crashed process may have left behind it (its group outlives it)."""
+        pid = getattr(self.process, "pid", None)
+        if hasattr(os, "killpg") and isinstance(pid, int):
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except OSError:
+                pass
+
+    def _end(self) -> None:
+        process, self.process = self.process, None
+        if process is None:
+            return
+        try:
+            process.stdin.close()  # the process ends with its input
+        except OSError:
+            pass
+        try:
+            process.wait(LEAVE_S)
+        except subprocess.TimeoutExpired:
+            slay(process)
+        if not self.fetching:
+            log.info(_("Live captions: stopped"))

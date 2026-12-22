@@ -13,6 +13,7 @@ import {
   notifyHostState,
   parseHostOptions,
 } from "../screen/host-bridge";
+import CaptionsPanel from "../screen/CaptionsPanel";
 import QuranFollow from "../screen/QuranFollow";
 import {
   CREDENTIAL_KEY,
@@ -25,6 +26,7 @@ import {
   shouldNightlyReload,
   type ScreenPhase,
 } from "../screen/state";
+import { useCaptions } from "../screen/useCaptions";
 import { useHeld } from "../screen/useHeld";
 import { useRecitationPosition } from "../screen/useRecitationPosition";
 
@@ -567,8 +569,12 @@ export default function Screen() {
 
   // 5. Live stream player: only mounted/rebuilt when live status or credential changes.
   const isLive = state.phase === "live";
+  // Lite mode reads instead of watching: with captions on, the player and its <video> are never created.
+  const captioned = isLive && Boolean(state.server?.captions_screens);
+  const textOnly = hostOpts.lite && captioned;
+  const playing = isLive && !textOnly;
   useEffect(() => {
-    if (!isLive || !state.credential || !videoRef.current) return;
+    if (!playing || !state.credential || !videoRef.current) return;
     const cred = state.credential;
     const video = videoRef.current;
     const bearer = () => ({ Authorization: `Bearer ${cred}` });
@@ -585,17 +591,17 @@ export default function Screen() {
       // WebRTC carries no AAC (the programme's audio): a screen that must be heard plays HLS.
       preferHls: desiredAudio,
     });
-  }, [isLive, state.credential, handleUnauthorized, applyAudioAndPlay, desiredAudio]);
+  }, [playing, state.credential, handleUnauthorized, applyAudioAndPlay, desiredAudio]);
 
   // 6. Audio setting changes during a live apply in-place without rebuilding the player.
   useEffect(() => {
-    if (!isLive || !videoRef.current) return;
+    if (!playing || !videoRef.current) return;
     applyAudioAndPlay(videoRef.current, desiredAudio);
-  }, [isLive, desiredAudio, applyAudioAndPlay]);
+  }, [playing, desiredAudio, applyAudioAndPlay]);
 
   // 7. Autoplay with sound refused: unlock audio on the very first user gesture.
   useEffect(() => {
-    if (!isLive || !state.audioBlocked) return;
+    if (!playing || !state.audioBlocked) return;
     const unlock = () => {
       if (videoRef.current && audioDesiredRef.current) {
         applyAudioAndPlay(videoRef.current, true);
@@ -606,7 +612,7 @@ export default function Screen() {
     return () => {
       for (const ev of events) window.removeEventListener(ev, unlock, { capture: true });
     };
-  }, [isLive, state.audioBlocked, applyAudioAndPlay]);
+  }, [playing, state.audioBlocked, applyAudioAndPlay]);
 
   // 8. Smooth idle fade-out: keep the idle view mounted briefly during the transition to live, then free it.
   const [settledPhase, setSettledPhase] = useState<ScreenPhase>(state.phase);
@@ -634,7 +640,11 @@ export default function Screen() {
   // silence. Only classes change on the video's box: remounting it would reconnect the player.
   const followRecitation = isLive && Boolean(state.server?.recitation_screens);
   const { position } = useRecitationPosition(state.credential, isLive, followRecitation);
-  const split = useHeld(position !== null, followRecitation);
+  const reciting = useHeld(position !== null, followRecitation);
+  // French captions of the khutba take the same place. A recitation being followed always wins.
+  const captions = useCaptions(state.credential, isLive, captioned);
+  const captioning = useHeld(captions.length > 0, captioned) || textOnly;
+  const split = reciting || captioning;
   const recitationLabel = position
     ? `${position.surah}:${position.ayah}:${position.word}`
     : followRecitation
@@ -674,7 +684,7 @@ export default function Screen() {
         </div>
       )}
 
-      {isLive && (
+      {playing && (
         <div
           data-testid="video-box"
           className={`absolute inset-y-0 left-0 bg-black transition-[width,opacity] duration-700 ${
@@ -697,14 +707,23 @@ export default function Screen() {
         <div
           data-testid="quran-panel"
           className={`pointer-events-none absolute inset-y-0 right-0 w-[68%] transition-opacity duration-700 ${
-            split ? "opacity-100" : "opacity-0"
+            reciting ? "opacity-100" : "opacity-0"
           }`}
         >
           <QuranFollow position={position} />
         </div>
       )}
 
-      {isLive && state.audioBlocked && (
+      {captioning && !reciting && (
+        <div
+          data-testid="captions-panel"
+          className={`pointer-events-none absolute inset-y-0 right-0 ${textOnly ? "w-full" : "w-[68%]"}`}
+        >
+          <CaptionsPanel captions={captions} />
+        </div>
+      )}
+
+      {playing && state.audioBlocked && (
         <div
           role="status"
           data-testid="audio-hint"
