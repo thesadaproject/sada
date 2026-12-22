@@ -4,10 +4,15 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # The npm workspaces share one lockfile, at the root. Minor and patch updates come in a single PR;
+  # a major version keeps its own.
   - package-ecosystem: npm
-    directory: /web
+    directory: /
     schedule:
       interval: weekly
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
