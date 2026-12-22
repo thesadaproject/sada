@@ -1198,6 +1198,8 @@ class Orchestrator:
         self._stop_rehearsal(drop=True)
         if self.encoder.wanted:
             self.encoder.stop()
+        if self.gabarit:
+            self.gabarit.fermer()  # the rendering browser is a separate process: it would outlive the engine
         self._envoyer_rediffusions()
         if self.api:
             self.api.shutdown()

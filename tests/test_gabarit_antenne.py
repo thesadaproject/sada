@@ -253,3 +253,54 @@ def test_les_valeurs_du_bandeau_comprennent_titre_ligne2_et_orateur(monkeypatch)
     assert "Série" in v["ligne2"] and "séance 3" in v["ligne2"]
     assert v["arabe"] == "درس"
     assert v["logo"] == "logo.png"
+
+
+def test_every_documented_variable_has_a_value_on_air(monkeypatch):
+    """`{date}` and `{jour}` went on air as such: the engine did not know them, only the preview did."""
+    import datetime as dt
+
+    from sada.gabarit_antenne import VARIABLES
+    from sada.scenes import Moment
+
+    a = antenne(monkeypatch)
+    a._variables = {"nom": "Mosquée Exemple"}
+    friday = dt.datetime(2026, 11, 20, 13, 0)
+    v = a.valeurs("avant", Moment(now=friday, planned=friday.replace(minute=30)))
+    assert set(v) == set(VARIABLES)
+    assert (v["date"], v["jour"], v["heure"]) == ("vendredi 20 novembre 2026", "vendredi", "13 h 30")
+
+
+def test_a_screen_is_redrawn_when_its_date_changes(monkeypatch):
+    import datetime as dt
+
+    from sada.scenes import Moment
+
+    a = antenne(monkeypatch)
+    day = dt.datetime(2026, 11, 20, 13, 0)
+    a.image("priere", Moment(now=day))
+    a.image("priere", Moment(now=day.replace(minute=5)))
+    assert len(FauxRendu.instances[-1].appels) == 1
+    a.image("priere", Moment(now=day + dt.timedelta(days=7)))
+    assert len(FauxRendu.instances[-1].appels) == 2
+
+
+def test_the_preview_shows_what_goes_on_air(monkeypatch):
+    import datetime as dt
+
+    from sada.backoffice import screens
+    from sada.events import KHUTBA_TITLE
+    from sada.scenes import Moment
+
+    texts = {"logo": "", "nom": "Mosquée Exemple", "arabe_khutba": "خطبة", "arabe_priere": "صلاة", "arabe_dars": "درس"}
+    now = dt.datetime(2026, 11, 20, 13, 0)
+    ev = {"title": "Tafsir", "speaker": "Orateur Exemple", "series": "Série", "session_no": 3, "kind": "dars"}
+    monkeypatch.setattr(screens.variables_ecran, "variables", lambda conn, mosque: texts)
+    a = antenne(monkeypatch)
+    a.cfg = type("Cfg", (), {"title": KHUTBA_TITLE})()
+    a._variables = texts
+    for event in (None, ev):
+        moment = Moment(now=now, planned=now.replace(minute=30), event=event)
+        monkeypatch.setattr(screens, "moment_reel", lambda mosque, conn, m=moment: m)
+        for ecran in ECRANS + BANDEAUX:
+            preview = screens.valeurs_apercu({"id": 1, "name": "Mosquée Exemple"}, ecran, conn=object())
+            assert preview == a.valeurs(ecran, moment), ecran
