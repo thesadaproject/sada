@@ -495,7 +495,7 @@ export const fr = {
     captionsRemoteTranslation: "Laisser Gladia traduire aussi en français (les versets restent traduits par le Coran de référence)",
     captionsState: {
       off: "En attente d'une khutba", starting: "Démarrage", downloading: "Téléchargement des modèles",
-      local: "En marche, sur cette machine", remote: "En marche, avec Gladia",
+      local: "En marche, sur cette machine", studio: "En marche, sur l'ordinateur de Sada Studio", remote: "En marche, avec Gladia",
       fallback: "Gladia ne répond pas : transcription sur cette machine", unavailable: "Indisponible pour le moment",
     },
     recitationScreens: "Afficher le texte du Coran sur les écrans pendant la récitation",

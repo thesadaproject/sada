@@ -74,6 +74,14 @@ class Caption:
     ref: str | None = None
 
 
+@dataclass(frozen=True)
+class Pending:
+    """A sentence that needs the translation model. `ask` is what the model is given, `said` what was heard."""
+
+    ask: str
+    said: str
+
+
 @dataclass
 class Found:
     verses: list[int]  # indices of the verses recognised for certain, in reading order
@@ -254,7 +262,7 @@ def polish(french: str, source: str) -> str | None:
 class Meaning:
     """Turns transcripts into captions. Keeps a few words of the last utterance, and which verses were just shown."""
 
-    def __init__(self, quran: Quran, translate: Callable[[str], str]):
+    def __init__(self, quran: Quran, translate: Callable[[str], str] = lambda _text: ""):
         self.quran, self.translate = quran, translate
         self._tail: list[str] = []
         self._tail_end = -1e9
@@ -269,6 +277,18 @@ class Meaning:
     def read(self, heard: Heard, start: float, end: float, remote_french: str | None = None) -> list[Caption]:
         """Captions of one utterance (`start`, `end` in seconds of the live). `remote_french` is a translation the
         remote provider already made of the whole utterance; it is only used when nothing in it is Quran."""
+        out: list[Caption] = []
+        for item in self.plan(heard, start, end, remote_french):
+            out += [item] if isinstance(item, Caption) else self.translated(item, self.translate(item.ask))
+        return out
+
+    def translated(self, item: Pending, french: str) -> list[Caption]:
+        """What is shown of a sentence once the model answered: nothing when it visibly failed."""
+        shown = polish(french, item.said)
+        return self._once(shown) if shown else []
+
+    def plan(self, heard: Heard, start: float, end: float, remote_french: str | None = None) -> list[Caption | Pending]:
+        """The same, in reading order, with what is still to be translated (the translator may be elsewhere)."""
         text = " ".join(heard.text.split())
         self.doubt = False
         if (
@@ -298,7 +318,7 @@ class Meaning:
 
     def _arabic(
         self, text: str, start: float, end: float, remote_french: str | None, sure: bool = True
-    ) -> list[Caption]:
+    ) -> list[Caption | Pending]:
         spoken: list[str] = []  # as heard, one entry per normalised word
         words: list[str] = []
         for token in text.split():
@@ -353,7 +373,7 @@ class Meaning:
         remote_french: str | None,
         verses: list[Caption],
         sung: list[tuple[int, int, str]],
-    ) -> list[Caption]:
+    ) -> list[Caption | Pending]:
         runs: list[tuple[int, str]] = []
         known = {start: (end, french) for start, end, french in sung if not any(recited[start:end])}
         n = 0
@@ -369,17 +389,18 @@ class Meaning:
                 runs.append((n, " ".join(spoken[n:stop])))
             n = stop
         first_verse = next((k for k, r in enumerate(recited) if r), len(spoken))
-        before, after = [], []
+        before: list[Caption | Pending] = []
+        after: list[Caption | Pending] = []
         for at, piece in sorted([*runs, *((start, "") for start in known)]):
             if not piece:
                 (before if at < first_verse else after).extend(self._once(known[at][1]))
                 continue
-            french = remote_french if remote_french and not any(recited) else ""
-            if not french:
+            side = before if at < first_verse else after
+            if remote_french and not any(recited):
+                side += self.translated(Pending("", piece), remote_french)
+            else:
                 bare = _CALL.sub("يا عباد الله،", _VOWELS.sub("", piece))
                 bare = " ".join(_RESPECT.sub(" ", bare).split())
-                french = self.translate(bare) if len(normalize(bare).split()) >= MIN_WORDS else ""
-            shown = polish(french, piece)
-            if shown:
-                (before if at < first_verse else after).extend(self._once(shown))
+                if len(normalize(bare).split()) >= MIN_WORDS:
+                    side.append(Pending(bare, piece))
         return before + verses + after

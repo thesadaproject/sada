@@ -20,11 +20,14 @@ from collections.abc import Callable
 from urllib.parse import urlencode
 
 from ..i18n import _
+from .draft import Draft
 
 log = logging.getLogger("sada")
 
 TICK_S = 1.0
 ASK_S = 10.0
+ASK_LIVE_S = 2.0  # while a khutba is on air or about to be: a Studio may take the work, or leave it
+STUDIO_DELAY_S = 1.0  # about: from the Studio's microphone to the recording (the draft is then placed by its loudness)
 BACKOFF_S = (5.0, 15.0, 60.0, 300.0)
 STEADY_S = 120.0  # a process that lived this long starts again without waiting
 LEAVE_S = 5.0
@@ -102,6 +105,9 @@ class Supervisor:
         self.process = None
         self.fetching = False  # the current process only downloads the models
         self._config: dict = {}
+        self._said = (False, False, False)  # what the back office was last told
+        self._after = 0  # last sentence of the Studio written in the draft
+        self._book: Draft | None = None
         self._told = ""
         self._asked = self._started = self._next = float("-inf")
         self._failures = 0
@@ -134,8 +140,24 @@ class Supervisor:
     def _fetch(self) -> dict:
         from ..backoffice.internal import fetch_json, token
 
-        url = self.url.rstrip("/") + "/api/v1/internal/captions?" + urlencode({"port": self.port or 0})
+        url = self.url.rstrip("/") + "/api/v1/internal/captions?" + urlencode(
+            {"port": self.port or 0, "air": int(self.active), "muted": int(self.muted), "warm": int(self.warm),
+             "after": self._after}
+        )  # fmt: skip
         return fetch_json(url, token())
+
+    def _write(self, studio: dict) -> None:
+        """What the Studio heard goes in the draft too, like what this machine hears."""
+        lines, self._after = studio.get("lines") or [], int(studio.get("last") or 0)
+        path = self.draft()
+        if self._book is None or str(self._book.path or "") != path:
+            self._book = Draft(path)
+        if self.place is not None:
+            self._book.place(*self.place)
+        now = time.time() + STUDIO_DELAY_S
+        for line in lines:
+            start, end = now - float(line.pop("start_age_s")), now - float(line.pop("end_age_s"))
+            self._book.write(start, end, line)
 
     def _launch(self, config: dict) -> subprocess.Popen:
         from .settings import load
@@ -161,17 +183,26 @@ class Supervisor:
     def look(self) -> None:
         """One round: what is wanted, what runs, and the difference."""
         now = self.clock()
-        if now - self._asked >= ASK_S:
-            self._asked = now
+        says = (self.active, self.muted, self.warm)
+        every = ASK_LIVE_S if (self.active or self.warm) and self.wanted.get("enabled") else ASK_S
+        if now - self._asked >= every or says != self._said:
+            self._asked, self._said = now, says
             try:
                 self.wanted = self._ask() or {}
+                if self.wanted.get("studio"):
+                    self._write(self.wanted["studio"])
             except Exception as e:  # noqa: BLE001 — no answer: nothing changes
                 log.debug("captions settings unreachable: %s", type(e).__name__)
         enabled = bool(self.wanted.get("enabled"))
         if self.process is not None and self.process.poll() is not None:
             self._ended(self.process.returncode, now)
-        needed = enabled and (self.active or self.warm)
-        fetch = enabled and not needed and not self._ready()
+        studio = self.wanted.get("studio") or {}
+        # one computer at a time: the Studio that says it does the work replaces this machine; one that is only
+        # getting ready keeps it from starting, but not from going on
+        running = self.process is not None and not self.fetching
+        elsewhere = bool(studio.get("working") or (studio.get("claims") and not running))
+        needed = enabled and (self.active or self.warm) and not elsewhere
+        fetch = enabled and not needed and not elsewhere and not self._ready()
         config = {
             "camera_url": self.camera_url(),
             "backoffice_url": self.url,

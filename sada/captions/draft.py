@@ -32,6 +32,21 @@ def levels(pcm: bytes) -> list[int]:
     return [int(v) for v in np.round(20 * np.log10(np.sqrt((samples**2).mean(axis=1)) + 1))]
 
 
+def said(heard: Heard, captions, doubt: bool, engine: str) -> dict:
+    """What is kept of an utterance, but its place."""
+    return {
+        "language": heard.language,
+        "text": heard.text,
+        "words": [[w, round(s, 2), round(e, 2)] for w, s, e in heard.words],  # from the start of the utterance
+        "captions": [{"text": c.text, "kind": c.kind, "ref": c.ref} for c in captions],
+        "engine": engine,
+        "model": heard.model,
+        "confidence": round(heard.logprob, 3) if heard.logprob else None,
+        "doubt": doubt,  # resembles the Quran without being recognised, or hardly sounds like Arabic
+        "levels": list(heard.levels),
+    }
+
+
 class Draft:
     """Appends utterances. A disk that refuses a line costs that line, never a caption."""
 
@@ -49,26 +64,21 @@ class Draft:
 
     def add(self, heard: Heard, start: float, end: float, captions, doubt: bool, engine: str) -> None:
         """`start`, `end`: on the monotonic clock."""
+        shift = self.clock() - self.monotonic()
+        self.write(start + shift, end + shift, said(heard, captions, doubt, engine))
+
+    def write(self, start: float, end: float, words: dict) -> None:
+        """`start`, `end`: on the clock; `words`: see `said`."""
         if self.path is None:
             return
-        shift = self.clock() - self.monotonic()
-        place = next((p for p in reversed(self._places) if p[1] <= start + shift + 0.5), None)
+        place = next((p for p in reversed(self._places) if p[1] <= start + 0.5), None)
         if place is None:
             return
-        zero = place[1] - shift
         line = {
             "recording": place[0],
-            "start": round(max(0.0, start - zero), 2),
-            "end": round(end - zero, 2),
-            "language": heard.language,
-            "text": heard.text,
-            "words": [[w, round(s, 2), round(e, 2)] for w, s, e in heard.words],  # from the start of the utterance
-            "captions": [{"text": c.text, "kind": c.kind, "ref": c.ref} for c in captions],
-            "engine": engine,
-            "model": heard.model,
-            "confidence": round(heard.logprob, 3) if heard.logprob else None,
-            "doubt": doubt,  # resembles the Quran without being recognised, or hardly sounds like Arabic
-            "levels": list(heard.levels),
+            "start": round(max(0.0, start - place[1]), 2),
+            "end": round(end - place[1], 2),
+            **words,
         }
         try:
             data = (json.dumps(line, ensure_ascii=False) + "\n").encode()

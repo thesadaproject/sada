@@ -492,7 +492,7 @@ export const en: typeof fr = {
     captionsRemoteTranslation: "Let Gladia translate into French too (verses still come from the reference translation)",
     captionsState: {
       off: "Waiting for a khutba", starting: "Starting", downloading: "Downloading the models",
-      local: "Running, on this machine", remote: "Running, with Gladia",
+      local: "Running, on this machine", studio: "Running, on the Sada Studio computer", remote: "Running, with Gladia",
       fallback: "Gladia does not answer: transcribed on this machine", unavailable: "Unavailable for now",
     },
     recitationScreens: "Show Qur'an text on screens during recitation",

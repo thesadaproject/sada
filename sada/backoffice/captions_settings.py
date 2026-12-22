@@ -9,7 +9,7 @@ from sqlalchemy import update
 
 from ..i18n import _
 from ..pipeline import remote as remote_transcription
-from . import captions_live, captions_remote, orm, screen_devices
+from . import captions_live, captions_remote, captions_studio, orm, screen_devices
 from .context import Invalid
 from .models import Mosque
 
@@ -53,6 +53,12 @@ def wanted(mosque: dict) -> dict:
     }
 
 
+def on_studio(mosque: dict) -> bool:
+    """The captions are wanted, with models that may run in Sada Studio."""
+    choice = wanted(mosque)
+    return choice["enabled"] and choice["engine"] == "local"
+
+
 def save(conn, mosque: dict, form: dict) -> dict:
     """Validates and saves; returns the columns that changed."""
     enabled = form.get("enabled")
@@ -76,6 +82,8 @@ def save(conn, mosque: dict, form: dict) -> dict:
         screen_devices.invalidate_captions_setting(mosque["id"])
         if not enabled:
             captions_live.clear(mosque["id"])
+        if not enabled or engine != "local":
+            captions_studio.clear(mosque["id"])
         if not enabled or engine != "gladia":
             captions_remote.close_all(mosque["id"])
     return changed

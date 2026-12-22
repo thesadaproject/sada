@@ -17,6 +17,14 @@ live: speech that waited more than 12 s is dropped. It runs only while the state
    formulas and hadiths have a fixed French (`formulas.py`). The rest is translated.
 4. The back office keeps the last captions in memory for 60 s and serves them on `GET /api/v1/screen/captions`.
 
+## On the Sada Studio computer
+
+With the local engine, a Sada Studio that publishes the live and is able to runs the models itself (speech and
+translation); what may be shown is still decided on the server, so the rules above exist once. The process beside the
+orchestrator then does not run. It takes over when the source is not a Studio, or when the Studio is too old, too slow or
+silent. The contract is in [studio-devices.md](studio-devices.md). The sentences go through the back office's memory; the
+orchestrator fetches them for the draft of the transcript.
+
 ## Models
 
 Fetched once, when the setting is turned on and no live is running; or ahead: `python -m sada.captions.models`.

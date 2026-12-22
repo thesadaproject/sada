@@ -135,6 +135,7 @@ def test_the_setting(env):
     assert enable(env)["enabled"] is True
     assert audit_rows(env["conn"], "ecran.soustitres.reglages")
     asked = client(env, headers={internal.HEADER: internal.local_token()}).get("/api/v1/internal/captions").json()
+    assert asked.pop("studio") == {"claims": False, "working": False, "lines": [], "last": 0}
     assert asked == {"mosque_id": env["mid"], "enabled": True, "engine": "local", "translate": False}
     for body in ({"enabled": "true"}, {"enabled": True, "engine": "x"}, {"enabled": True, "engine": "gladia"}):
         assert admin.ecrire("/settings/captions-screens", body, methode="PUT").status_code == 422, body

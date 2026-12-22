@@ -13,7 +13,7 @@ import time
 TTL_S = 60.0
 STATUS_TTL_S = 30.0
 MAX_SEGMENTS = 20
-STATES = ("off", "starting", "downloading", "local", "remote", "fallback", "unavailable")
+STATES = ("off", "starting", "downloading", "local", "studio", "remote", "fallback", "unavailable")
 
 _lock = threading.Lock()
 _segments: dict[int, collections.deque[dict]] = {}

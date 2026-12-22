@@ -23,6 +23,8 @@ from sqlalchemy import select
 from ... import mailer, transitions
 from ...i18n import _
 from .. import (
+    captions_settings,
+    captions_studio,
     db,
     live,
     live_watch,
@@ -52,18 +54,21 @@ _start_limit = SlidingWindow(10, 60.0)  # new pairings per minute and address
 _poll_limit = SlidingWindow(30, 60.0)
 _approve_limit = SlidingWindow(10, 60.0)  # guesses of a code per minute and account
 _recitation_limit = SlidingWindow(4, 1.0)
+_captions_limit = SlidingWindow(5, 1.0)
 
 
 def reset() -> None:
     """For tests: forget the counters."""
-    global _start_limit, _poll_limit, _approve_limit, _recitation_limit
+    global _start_limit, _poll_limit, _approve_limit, _recitation_limit, _captions_limit
     _start_limit, _poll_limit, _approve_limit = (
         SlidingWindow(10, 60.0),
         SlidingWindow(30, 60.0),
         SlidingWindow(10, 60.0),
     )
     _recitation_limit = SlidingWindow(4, 1.0)
+    _captions_limit = SlidingWindow(5, 1.0)
     recitation_live.reset()
+    captions_studio.reset()
 
 
 def _too_many(wait: float) -> JSONResponse:
@@ -130,6 +135,8 @@ async def heartbeat(request: Request, a: DeviceDep):
             "start_margin_s": cfg["start_margin_s"],
             "recitation_screens": bool(a.mosque.get("recitation_screens", 0)),
             "recitation_translation": a.mosque.get("recitation_translation") or "ar_fr",
+            # the khutba is captioned with the models of this computer when it can: see /studio/live/captions
+            "captions_local": captions_settings.on_studio(a.mosque),
             "token_path": "/api/v1/live/studio/token",
             "whip_path": "/api/v1/live/studio/whip",
             "stream": stream_quality.for_studio(a.conn, a.mosque["id"]),
@@ -391,6 +398,28 @@ async def live_recitation(request: Request, a: DeviceDep):
 
     recitation_live.publish(a.mosque["id"], a.device["id"], body["seq"], position)
     return Response(status_code=204)
+
+
+@router.post("/studio/live/captions")
+async def live_captions(request: Request, a: DeviceDep):
+    """What the publishing Studio heard of the khutba, and the French of what it was given to translate. Text only:
+    kept in memory, then in the draft of the transcript beside the recording."""
+    wait = _captions_limit.hit(f"d{a.device['id']}")
+    if wait:
+        return _too_many(wait)
+    size = request.headers.get("content-length") or "0"
+    if not size.isdecimal() or int(size) > captions_studio.MAX_BODY:
+        return JSONResponse({"error": _("invalid captions"), "code": "bad_captions"}, status_code=422)
+    body = captions_studio.parse(await request.body())
+    if body is None:
+        return JSONResponse({"error": _("invalid captions"), "code": "bad_captions"}, status_code=422)
+    holder = await run_in_threadpool(studio_publisher.current, a.conn, a.mosque)
+    if not (holder and holder.get("source") == "device" and holder.get("device_id") == a.device["id"]):
+        return JSONResponse({"error": _("device is not publishing"), "code": "not_publishing"}, status_code=409)
+    # the live only: never a rehearsal; and a mosque that chose the remote engine has it on the server
+    if not captions_settings.on_studio(a.mosque) or setup_session.current(a.conn, a.mosque["id"]) is not None:
+        return JSONResponse({"error": _("live captions are off"), "code": "off"}, status_code=409)
+    return await run_in_threadpool(captions_studio.report, a.mosque["id"], a.device["id"], body)
 
 
 # ------------------------------------------------------------------ setup mode (device)
