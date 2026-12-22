@@ -27,6 +27,8 @@ export default function CaptionsSubtitles({ captions }: { captions: ShownCaption
   }, [queue, captions]);
   const newest = lines.at(-1);
   if (!newest) return null;
+  // A verse comes from the published translation, not from a machine.
+  const machine = lines.some((c) => !c.ref);
   const length = lines.reduce((n, c) => n + c.text.length, 0);
   return (
     <section
@@ -48,9 +50,10 @@ export default function CaptionsSubtitles({ captions }: { captions: ShownCaption
         </div>
         <p className="m-0 mt-[0.6vh] text-[2.2vmin] text-white/65">
           {newest.ref && (
-            <span className="text-leaf">{t("screen.captionsVerse", { ref: newest.ref })} · </span>
+            <span className="text-leaf">{t("screen.captionsVerse", { ref: newest.ref })}</span>
           )}
-          Traduction automatique
+          {newest.ref && machine && " · "}
+          {machine && "Traduction automatique"}
         </p>
       </div>
     </section>
