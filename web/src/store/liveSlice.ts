@@ -6,7 +6,7 @@
  *    sent: a click changes the screen right away and a late poll cannot take it back.
  *  - Polls carry the `seq` read when they started. Any command started or settled since then makes
  *    the poll stale: the server may have read its state before the command applied it. When the
- *    server sends `rev` (monotone, see CONTRACT.md), a state older than the last known `rev` is
+ *    server sends `rev` (monotone, see docs/studio-devices.md), a state older than the last known `rev` is
  *    dropped as well.
  *  - Success: the pending entry leaves and the answer's state becomes `server`, in the same action.
  *    Failure: the pending entry leaves, the view falls back to `server` (no intermediate frame).
