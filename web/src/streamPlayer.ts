@@ -39,6 +39,7 @@ export function playStream(video: HTMLVideoElement, opts: StreamOptions): () => 
   let timer = 0;
   let iceTimer = 0;
   let decodeTimer = 0;
+  let cannotDecode = false; // WebRTC showed nothing here: a retry goes back to HLS
 
   const triggerPlay = () => {
     if (opts.onPlay) opts.onPlay(video);
@@ -156,14 +157,17 @@ export function playStream(video: HTMLVideoElement, opts: StreamOptions): () => 
         // A hidden page may stop decoding on purpose.
         stuck = arriving && !showing && !document.hidden ? stuck + 1 : 0;
       });
-      if (stuck >= DECODE_STUCK_CHECKS) void startHls();
+      if (stuck >= DECODE_STUCK_CHECKS) {
+        cannotDecode = true;
+        void startHls();
+      }
     }, DECODE_CHECK_MS);
   };
 
   async function start() {
     if (stopped) return;
     opts.onState("connecting");
-    if (opts.preferHls || typeof RTCPeerConnection === "undefined") return void startHls();
+    if (opts.preferHls || cannotDecode || typeof RTCPeerConnection === "undefined") return void startHls();
     const conn = new RTCPeerConnection();
     pc = conn;
     conn.addTransceiver("video", { direction: "recvonly" });
