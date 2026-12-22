@@ -129,14 +129,14 @@ describe("playStream", () => {
     /** Connects, then answers each stats check with the next [received, decoded] pair. */
     const connected = async (counts: [number, number][]) => {
       vi.useFakeTimers();
-      let conn: { connectionState: string; onconnectionstatechange: (() => void) | null } | null = null;
+      const made: { connectionState: string; onconnectionstatechange: (() => void) | null }[] = [];
       const close = vi.fn();
       class FakePeerConnection {
         iceGatheringState = "complete";
         connectionState = "new";
         localDescription = { sdp: "v=0" };
         onconnectionstatechange: (() => void) | null = null;
-        constructor() { conn = this; }
+        constructor() { made.push(this); }
         addTransceiver = vi.fn();
         createOffer = vi.fn().mockResolvedValue({});
         setLocalDescription = vi.fn().mockResolvedValue(undefined);
@@ -154,8 +154,8 @@ describe("playStream", () => {
         whepUrl: "/whep", hlsUrl: "/hls", onState: () => undefined,
       });
       await vi.advanceTimersByTimeAsync(0);
-      conn!.connectionState = "connected";
-      conn!.onconnectionstatechange?.();
+      made[0].connectionState = "connected";
+      made[0].onconnectionstatechange?.();
       return { close, stop };
     };
 
