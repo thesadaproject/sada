@@ -61,7 +61,7 @@ def test_un_python_trop_ancien_bloque(monkeypatch):
     monkeypatch.setattr(inst.sys, "version_info", Vieux(3, 8, 0))
     etape = inst._python_ok()
     assert etape.etat == inst.BLOQUE
-    assert "3.10" in etape.detail
+    assert "3.11" in etape.detail
 
 
 def test_le_plan_affiche_toujours_un_remede_pour_ce_qui_manque(capsys):

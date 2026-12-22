@@ -29,7 +29,7 @@ from ..i18n import _
 from . import db, orm
 
 
-class JobStatus(str, enum.Enum):
+class JobStatus(enum.StrEnum):
     """Stored status values (French on purpose: persisted and consumed by the front end)."""
 
     PENDING = "attente"  # queued, not started
@@ -38,9 +38,6 @@ class JobStatus(str, enum.Enum):
     FAILED = "echec"
     DONE = "termine"  # finished successfully (post-live processing)
     ERROR = "erreur"  # failure value of a clip regeneration (regen_state)
-
-    def __str__(self) -> str:
-        return self.value
 
 
 def mosque_slug(conn, mosque_id: int | None) -> str:

@@ -21,7 +21,7 @@ touche ni à la base, ni aux comptes, ni aux réglages : elle prépare la machin
 
 | Ce qu'elle vérifie | Ce qu'elle fait toute seule | Ce qu'elle ne peut pas faire |
 | --- | --- | --- |
-| Python 3.10 ou plus récent | — | installer Python : le message renvoie vers python.org, case « Add to PATH » |
+| Python 3.11 ou plus récent | — | installer Python : le message renvoie vers python.org, case « Add to PATH » |
 | Les dépendances Python | les réinstalle avec `pip` | — |
 | Le navigateur de rendu des écrans | le télécharge (environ 280 Mo), une fois | — |
 | Le relais vidéo `mediamtx` | — | le poser : c'est un binaire à placer dans `tools/bin`, pour un poste de direct |

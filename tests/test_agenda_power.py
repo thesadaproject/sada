@@ -13,7 +13,7 @@ import pytest
 
 from sada.backoffice import agenda_power, models, orm, setup_session, studio_plan
 
-UTC = dt.timezone.utc
+UTC = dt.UTC
 
 
 def slot(starts_in_min: float, lasts_min: float = 60.0, now: float | None = None) -> studio_plan.Slot:

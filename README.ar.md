@@ -48,7 +48,7 @@
 
 ## البدء السريع
 
-المتطلّبات: ‏Python 3.10 أو أحدث، و[uv](https://docs.astral.sh/uv/)، و`ffmpeg`، ومرحّل
+المتطلّبات: ‏Python 3.11 أو أحدث، و[uv](https://docs.astral.sh/uv/)، و`ffmpeg`، ومرحّل
 [mediamtx](https://github.com/bluenviron/mediamtx) للبثّ المباشر (يكفي وضعهما في `tools/bin/`).
 
 </div>

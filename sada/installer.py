@@ -31,7 +31,7 @@ from pathlib import Path
 from .i18n import _
 
 # Versions minimales des briques sans lesquelles le rendu des écrans ne peut pas fonctionner.
-MIN_PYTHON = (3, 10)
+MIN_PYTHON = (3, 11)
 
 
 def _console_lisible() -> None:

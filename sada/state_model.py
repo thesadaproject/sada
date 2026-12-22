@@ -5,10 +5,10 @@ from __future__ import annotations
 import datetime as dt
 import math
 from dataclasses import dataclass, field, replace
-from enum import Enum
+from enum import StrEnum
 
 
-class State(str, Enum):
+class State(StrEnum):
     IDLE = "IDLE"  # waiting for the next window
     ARMED = "ARMED"  # T-15 min: we listen, the stream is not started yet
     BEFORE = "BEFORE"  # T-2 min: stream started, "starting soon" screen
