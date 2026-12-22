@@ -20,6 +20,7 @@ from .. import scenes
 from .. import screens as base
 from ..config import Config
 from ..events import KHUTBA_TITLE
+from ..gabarit_antenne import valeurs_ecran
 from ..i18n import _
 from . import branding, db, events_store, live, orm, prayer_times, variables_ecran
 from .models import ScreenText
@@ -202,41 +203,13 @@ def valeurs_apercu(mosque: dict, screen: str, conn=None) -> dict[str, str]:
     Rien n'est inventé : sans séance prévue, pas d'heure ; sans dars au programme, pas de
     « prochain cours » ; le bandeau du dars reprend la séance en cours, sinon « Dars » seul.
     """
-    moment = moment_reel(mosque, conn)
-    nxt = moment.next_event
-    valeurs = base.variables(
-        moment,
-        title=KHUTBA_TITLE,
-        mosque=mosque.get("name") or "",
-        heure=f"{moment.planned:%H} h {moment.planned:%M}" if moment.planned else "",
-        cours=getattr(nxt, "title", "") or "",
-        jour=f"{moment.planned:%A}".capitalize() if moment.planned else "",
+    return valeurs_ecran(
+        screen,
+        moment_reel(mosque, conn),
+        titre=KHUTBA_TITLE,
+        mosquee=mosque.get("name") or "",
+        textes=variables_ecran.variables(conn, mosque) if conn is not None else {},
     )
-    valeurs["logo"] = branding.url(mosque) if (mosque.get("logo_path") or "").strip() else ""
-    arabes = variables_ecran.lire(conn, mosque["id"]) if conn is not None else {}
-    slot = {"khutba": "arabe_khutba", "dars": "arabe_dars"}.get(screen, "")
-    valeurs["arabe"] = arabes.get(slot, "") if slot else ""
-    valeurs.update(ligne2="", orateur="", serie="", seance="")
-    if screen == "khutba":
-        valeurs["ligne2"] = valeurs["mosquee"]
-    elif screen == "dars":
-        ev = moment.event
-        if ev is None:
-            valeurs["titre"] = "Dars"
-            valeurs["ligne2"] = valeurs["mosquee"]
-        else:
-            valeurs["titre"] = ev.get("title") or "Dars"
-            bits = [valeurs["mosquee"]] if valeurs["mosquee"] else []
-            if ev.get("speaker"):
-                valeurs["orateur"] = ev["speaker"]
-                bits.append(ev["speaker"])
-            no = ev.get("session_no")
-            if ev.get("series"):
-                valeurs["serie"] = ev["series"]
-                valeurs["seance"] = str(no) if no else ""
-                bits.append(ev["series"] + (f" · séance {no}" if no else ""))
-            valeurs["ligne2"] = "  ·  ".join(bits)
-    return valeurs
 
 
 def overlay_logo(mosque: dict) -> str:

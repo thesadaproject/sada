@@ -30,8 +30,7 @@ MODES = ("camera", "push")
 HOSTED_MODES = ("push",)
 CAMERA_SCHEMES = ("rtsp://", "rtsps://")
 DEFAULT_URL = "rtsp://127.0.0.1:8554/cam"
-# The relay listens on 1935 (RTMP, what OBS pushes) and re-serves the same stream on 8554 (RTSP).
-RELAY_RTMP_PORT = edge.RTMP_PORT
+# The relay re-serves the pushed stream (RTMP, `edge.RTMP_PORT`) on 8554 (RTSP).
 RELAY_RTSP_PORT = 8554
 PROBE_TIMEOUT_S = 6
 # Where the encoder reaches the relay: the same machine by default, the receiver service once

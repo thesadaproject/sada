@@ -67,7 +67,6 @@ BAND = colors.HexColor("#f7f3ea")  # --color-paper: the discreet alternate row
 LINE = colors.HexColor("#ded5c1")  # --color-line
 MUTED = colors.HexColor("#5e6b63")  # --color-muted
 IVORY = colors.HexColor("#f0ead9")  # --color-night-ink
-NIGHT_MUTED = colors.HexColor("#b3b8a6")  # --color-night-muted
 FRIDAY = colors.Color(0.961, 0.918, 0.808)  # the gold leaf at 35 % on white
 ODDNIGHT = colors.Color(0.894, 0.929, 0.906)  # the green at 15 % on white
 

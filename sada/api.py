@@ -18,6 +18,7 @@ import base64
 import hmac
 import json
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -72,6 +73,16 @@ def make_server(orch, host: str, port: int, token: str = "") -> ThreadingHTTPSer
                 return None
             return body if isinstance(body, dict) else None
 
+        def _apply(self, action: Callable[[], dict]) -> None:
+            """Runs a command of the engine and answers with its result, or with its refusal."""
+            try:
+                res = action()
+            except SetupInactive as e:
+                return self._send(409, {"error": str(e), "code": "setup_off"})
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            self._send(200, {"ok": True, **res})
+
         def do_GET(self):
             u = urlparse(self.path)
             if not self._auth():
@@ -91,35 +102,17 @@ def make_server(orch, host: str, port: int, token: str = "") -> ThreadingHTTPSer
                     return self._send(400, {"error": _("invalid body")})
                 kind = body["kind"]
                 data = {k: v for k, v in body.items() if k not in ("kind", "setup")}
-                try:
-                    res = orch.set_overlay(kind, data, **_setup_kw(body))
-                except SetupInactive as e:
-                    return self._send(409, {"error": str(e), "code": "setup_off"})
-                except ValueError as e:
-                    return self._send(400, {"error": str(e)})
-                return self._send(200, {"ok": True, **res})
+                return self._apply(lambda: orch.set_overlay(kind, data, **_setup_kw(body)))
             if cmd == "mute":
                 body = self._read_json(4096)
                 if body is None or not isinstance(body.get("muted"), bool):
                     return self._send(400, {"error": _("invalid body")})
-                try:
-                    res = orch.set_mute(body["muted"], **_setup_kw(body))
-                except SetupInactive as e:
-                    return self._send(409, {"error": str(e), "code": "setup_off"})
-                except ValueError as e:
-                    return self._send(400, {"error": str(e)})
-                return self._send(200, {"ok": True, **res})
+                return self._apply(lambda: orch.set_mute(body["muted"], **_setup_kw(body)))
             if cmd == "transition":
                 body = self._read_json(4096)
                 if body is None or not isinstance(body.get("mode"), str):
                     return self._send(400, {"error": _("invalid body")})
-                try:
-                    res = orch.set_transition(body["mode"], **_setup_kw(body))
-                except SetupInactive as e:
-                    return self._send(409, {"error": str(e), "code": "setup_off"})
-                except ValueError as e:
-                    return self._send(400, {"error": str(e)})
-                return self._send(200, {"ok": True, **res})
+                return self._apply(lambda: orch.set_transition(body["mode"], **_setup_kw(body)))
             if cmd == "custom-scene":
                 body = self._read_json(8 * 1024 * 1024)
                 if body is None or not isinstance(body.get("scene"), str):
@@ -131,25 +124,15 @@ def make_server(orch, host: str, port: int, token: str = "") -> ThreadingHTTPSer
                     except ValueError:
                         return self._send(400, {"error": _("invalid body")})
                 transition = body.get("transition")
-                try:
-                    res = orch.set_custom_scene(body["scene"], raw, transition=transition, **_setup_kw(body))
-                except SetupInactive as e:
-                    return self._send(409, {"error": str(e), "code": "setup_off"})
-                except ValueError as e:
-                    return self._send(400, {"error": str(e)})
-                return self._send(200, {"ok": True, **res})
+                return self._apply(
+                    lambda: orch.set_custom_scene(body["scene"], raw, transition=transition, **_setup_kw(body))
+                )
             if cmd == "setup":
                 body = self._read_json(4096)
                 if body is None or not isinstance(body.get("on"), bool):
                     return self._send(400, {"error": _("invalid body")})
-                try:
-                    extra = {"compositing": body["compositing"]} if isinstance(body.get("compositing"), str) else {}
-                    res = orch.set_setup(body["on"], body.get("ttl"), **extra)
-                except SetupInactive as e:
-                    return self._send(409, {"error": str(e), "code": "setup_off"})
-                except ValueError as e:
-                    return self._send(400, {"error": str(e)})
-                return self._send(200, {"ok": True, **res})
+                extra = {"compositing": body["compositing"]} if isinstance(body.get("compositing"), str) else {}
+                return self._apply(lambda: orch.set_setup(body["on"], body.get("ttl"), **extra))
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             arg = q.get("name") or q.get("min")
             if q.get("info"):  # janaza record: "name|note"
@@ -159,13 +142,7 @@ def make_server(orch, host: str, port: int, token: str = "") -> ThreadingHTTPSer
             kwargs: dict = {"setup": True} if q.get("setup") == "1" else {}
             if q.get("transition") is not None:
                 kwargs["transition"] = q["transition"]
-            try:
-                res = orch.manual(cmd, arg, **kwargs)
-            except SetupInactive as e:
-                return self._send(409, {"error": str(e), "code": "setup_off"})
-            except ValueError as e:
-                return self._send(400, {"error": str(e)})
-            self._send(200, {"ok": True, **res})
+            self._apply(lambda: orch.manual(cmd, arg, **kwargs))
 
     srv = ThreadingHTTPServer((host, port), H)
     threading.Thread(target=srv.serve_forever, daemon=True, name="api").start()

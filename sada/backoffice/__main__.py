@@ -36,7 +36,10 @@ def _password(args) -> str:
 
 
 def _create_mosque(conn, slug: str, name: str) -> dict:
-    mid = db.create_mosque(conn, slug, name)
+    try:
+        mid = db.create_mosque(conn, slug, name)
+    except ValueError as e:
+        sys.exit(str(e))
     print(_("Mosque created: {slug} (#{id})", slug=slug, id=mid))
     return orm.first(conn, Mosque, id=mid)
 

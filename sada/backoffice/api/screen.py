@@ -34,8 +34,8 @@ from ..throttle import SlidingWindow, client_ip
 
 router = APIRouter()
 
-MAX_SDP = 64 * 1024
-ICE_TYPE = "application/trickle-ice-sdpfrag"
+MAX_SDP = live_watch.MAX_SDP
+ICE_TYPE = live_watch.ICE_TYPE
 NO_STORE = {"Cache-Control": "no-store"}
 _HINT = re.compile(r"^[a-z0-9][a-z0-9_-]{0,79}$")
 
