@@ -22,6 +22,8 @@ export type ScreenServerState = {
   recitation_screens?: boolean;
   /** Whether the mosque shows French captions of the khutba on its screens. */
   captions_screens?: boolean;
+  /** Captions are being produced right now (a khutba on air); absent on an older server. */
+  captions_live?: boolean;
 };
 
 export type PairingChallenge = {

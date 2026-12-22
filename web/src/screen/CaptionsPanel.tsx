@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
 import type { ShownCaption } from "./useCaptions";
 
+const SHOWN = 3;
+
 /** Text sizes for the length of a sentence, on the panel's own scale: read from the back of the hall. */
 function size(text: string): string {
   if (text.length <= 90) return "text-[7cqmin]";
@@ -10,7 +12,8 @@ function size(text: string): string {
 }
 
 /** The last sentences said, newest at the bottom and largest. No animation: the panel runs on weak TV boxes. */
-export default function CaptionsPanel({ captions }: { captions: ShownCaption[] }) {
+export default function CaptionsPanel({ captions: all }: { captions: ShownCaption[] }) {
+  const captions = all.slice(-SHOWN);
   const { t } = useTranslation();
   const newest = captions.length - 1;
   return (
