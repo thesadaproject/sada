@@ -13,7 +13,6 @@ See docs/studio-devices.md for the exact contract.
 
 from __future__ import annotations
 
-import math
 import time
 
 from fastapi import APIRouter, Request, Response
@@ -404,7 +403,7 @@ def _face_durations(body: dict) -> tuple[float | None, float] | None:
         return None
 
     def seconds(v) -> bool:
-        return not isinstance(v, bool) and isinstance(v, int | float) and math.isfinite(v) and 0 <= v <= face_live.MAX_S
+        return not isinstance(v, bool) and isinstance(v, int | float) and 0 <= v <= face_live.MAX_S
 
     absence, settled = body["absence_s"], body["settled_s"]
     if not seconds(settled) or not (absence is None or seconds(absence)):

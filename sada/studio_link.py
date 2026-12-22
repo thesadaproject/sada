@@ -216,7 +216,7 @@ class Follower:
         recorded as an off-programme session: the server's schedule is the truth, nothing is lost."""
         r = machine.live
         if r is None:
-            if not machine.can_start_adhoc() or machine.planned_near(sig.now):
+            if not machine.can_start_adhoc() or machine.planned_near(sig.now) or machine.waiting_planned(sig.now):
                 return None
             machine.start_adhoc(sig, ann.type or "khutba", ann.title)
             self.owned = True

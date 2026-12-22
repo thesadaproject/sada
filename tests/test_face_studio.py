@@ -60,7 +60,8 @@ def test_the_report_is_two_durations_and_nothing_else(env):
         assert r.status_code == 422 and r.json()["code"] == "bad_face", body
 
 
-def test_the_reports_are_rate_limited(env):
+def test_the_reports_are_rate_limited(env, monkeypatch):
+    monkeypatch.setattr(studio_api.studio_publisher, "current", lambda *_: None)  # no relay asked: no time passes
     studio = bearer(env, pair_studio(env))
     studio_api._face_limit = SlidingWindow(1, 1)
     studio.post(URL, json=GOOD)
@@ -85,6 +86,7 @@ def test_the_announcement_carries_it_and_ignores_nonsense():
 def engine(compositing, face, own=(3.0, 9.0)):
     o = object.__new__(orch.Orchestrator)
     o.live_stage = SimpleNamespace(compositing=compositing)
+    o.cfg = SimpleNamespace(face="yunet")
     watched = []
     o.faces = SimpleNamespace(absence_run=lambda: own[0], settled_run=lambda: own[1], watch=watched.append)
     o.studio_poll = SimpleNamespace(take=lambda: studio_link.Announcement(face=face), every=None)
@@ -93,6 +95,9 @@ def engine(compositing, face, own=(3.0, 9.0)):
 
 
 def test_whose_eyes_the_engine_uses():
+    o, _watched = engine("studio", (0.0, 5.0))
+    o.cfg.face = "off"
+    assert o._face_signal() == (None, None)  # switched off is switched off, the Studio's eyes too
     # IP camera, OBS: its own
     o, watched = engine("server", (0.0, 5.0))
     o._watch_faces()

@@ -246,6 +246,8 @@ look at the minbar only, give its zone to the orchestrator, as fractions of the 
 bottom): `SADA_FACE_ROI=0.3,0.1,0.7,0.8`. The zone is enlarged before it is analysed, so a smaller face is
 seen there. `SADA_FACE_VOICE_S` (3 by default) sets the speech asked for on top of the face.
 `SADA_FACE_START_S=0` turns this start off: only the voice counts.
+If the imam sits facing the camera during the adhan, Sada cannot tell that the voice is not theirs: after about
+twenty seconds, the camera goes on air during the adhan. Choose a zone where the imam is seen only when standing.
 
 **Does Sada recognise the imam?**
 No. It sees that a face is there, never whose: no picture is kept, no face print is computed, nothing leaves

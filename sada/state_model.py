@@ -116,6 +116,8 @@ class MachineParams:
     # The camera works and shows nobody at the minbar, yet a voice goes on: the adhan, or an announcement. Only a voice
     # longer than any adhan starts the session then (an imam the camera cannot see).
     voice_alone_s: float = 180.0
+    face_blind_s: float = 60.0  # nothing sees the minbar for this long: only then does the voice alone count as before
+    unconfirmed_silence_s: float = 300.0  # started on a few words, then silence this long: undone, whoever is in view
     # face at the minbar: the imam turns his back during the prayer (0 = signal ignored)
     face_absence_s: float = 45.0  # no frontal face for this long ...
     face_silence_ratio: float = 0.5  # ... AND at least this share of FACE_SILENCE_REF_S

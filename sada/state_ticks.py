@@ -37,6 +37,8 @@ class MachineTicks:
         return self._on_since < fajr and sig.now >= fajr + dt.timedelta(minutes=self.p.fajr_margin_min)
 
     def tick(self, sig: Signals) -> None:
+        if sig.face_settled is not None:
+            self._minbar_seen_t = sig.t
         if self._fajr_due(sig):
             # the natural guard of every live, a manual one in override or a pause included: the same clean end as a
             # stop that nobody has to ask for (the plan, if any is left, goes on)
@@ -192,16 +194,18 @@ class MachineTicks:
     def _tick_unconfirmed(self, sig: Signals, silence_s: float) -> None:
         """A session started on a face and a few words. Ending it would show the prayer screen and use the session
         up: if it was somebody testing the microphone, it is undone and the wait resumes."""
-        if self._voice_ok(sig):
+        gone_s = self.p.face_absence_s or silence_s
+        # a voice while the minbar is empty is not the imam's: the adhan after a microphone test
+        nobody = sig.face_run is not None and sig.face_run > self.p.face_return_s
+        if self._voice_ok(sig) and (not nobody or self._voice_starts(sig)):
             self._unconfirmed_from = None
             return
         waited = sig.t - self.entered_t
-        gone_s = self.p.face_absence_s or silence_s
         if sig.face_run is None:  # the camera says nothing any more: only the silence is left to judge
             gone = min(waited, sig.silence_run) >= silence_s
         else:
             gone = min(waited, sig.face_run) >= gone_s
-        if gone:
+        if gone or min(waited, sig.silence_run) >= self.p.unconfirmed_silence_s:
             self._undo_start(sig)
 
     def _tick_prayer(self, sig: Signals) -> None:

@@ -246,6 +246,8 @@ le minbar, donnez sa zone à l'orchestrateur, en fractions de l'image (gauche, h
 `SADA_FACE_ROI=0.3,0.1,0.7,0.8`. La zone est agrandie avant l'analyse, donc un visage plus petit y est vu.
 `SADA_FACE_VOICE_S` (3 par défaut) règle la parole demandée en plus du visage. `SADA_FACE_START_S=0`
 désactive ce départ : seule la voix compte.
+Si l'imam est assis face à la caméra pendant l'adhan, Sada ne sait pas que la voix n'est pas la sienne : après
+une vingtaine de secondes, la caméra passe à l'antenne pendant l'adhan. Choisissez une zone où l'imam n'est vu que debout.
 
 **Sada reconnaît-il l'imam ?**
 Non. Il voit qu'un visage est là, jamais à qui il est : aucune image n'est gardée, aucune empreinte de

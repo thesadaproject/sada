@@ -96,6 +96,10 @@ class SettledFaces:
         self._spots.clear()
 
 
+#: The camera came back within this delay: what was seen before still holds.
+RECONNECT_S = 60.0
+
+
 @dataclass
 class FaceGate:
     """Pure temporal decision (no I/O), testable with a fake detector.
@@ -110,6 +114,7 @@ class FaceGate:
     hold_s: float = 4.0  # a face seen counts as "present" for this delay
     min_size: float = 0.06  # smallest face that can "settle", as a share of the zone's width: a wide shot of the room
     # is full of small faces that do not move, and none of them is about to give the khutba
+    _seen_close: bool = field(default=False, repr=False)  # somebody that big was seen: smaller faces are the room's
     _last_face: float | None = field(default=None, repr=False)
     _last_seen: float | None = field(default=None, repr=False)
     last_score: float | None = field(default=None, repr=False)
@@ -119,6 +124,7 @@ class FaceGate:
     def reset(self) -> None:
         """The camera was not looked at for a while: what was seen before says nothing about now."""
         self._last_face = self._last_seen = self.last_score = None
+        self._seen_close = False
         self.settled.reset()
         self.settled_run = 0.0
 
@@ -134,10 +140,11 @@ class FaceGate:
         self.last_score = best
         self._last_seen = now
         smallest = self.min_size * zone.shape[1]
-        self.settled_run = self.settled.update(
-            [f for f in faces if len(f) and float(f[-1]) >= self.threshold and float(f[2]) >= smallest], now
-        )
-        if best >= self.threshold:
+        close = [f for f in faces if len(f) and float(f[-1]) >= self.threshold and float(f[2]) >= smallest]
+        self.settled_run = self.settled.update(close, now)
+        self._seen_close = self._seen_close or bool(close)
+        # a camera that only ever sees small faces (a very wide shot) still tells the end of the khutba by them
+        if close or (best >= self.threshold and not self._seen_close):
             self._last_face = now
         return self.present(now)
 
@@ -231,7 +238,11 @@ class FaceMonitor(threading.Thread):
         while not self.stop_flag.is_set():
             if not self._watching.wait(0.5):
                 continue
-            self.gate.reset()
+            seen = self.gate._last_seen
+            if seen is None or time.monotonic() - seen > RECONNECT_S:
+                self.gate.reset()
+            else:  # a reconnection in the middle of a khutba: how long the minbar has been empty is still known
+                self.gate.settled.reset()
             cmd = [
                 "ffmpeg",
                 "-hide_banner",

@@ -239,7 +239,7 @@ def test_imam_assis_en_silence_puis_voix_la_fin_reste_normale():
     w = Watch()
     w.until(12, 29)
     w.step(**HERE)
-    assert w.step(400, face_run=0.0, face_settled=60.0, silence_run=300.0) is State.KHUTBA  # seated, waiting
+    assert w.step(400, face_run=0.0, face_settled=60.0, silence_run=200.0) is State.KHUTBA  # seated, waiting
     w.step(30, voice_run=25.0, face_run=0.0)
     assert w.step(120, face_run=100.0, silence_run=60.0) is State.PRAYER  # confirmed by the voice: ends as before
 
@@ -297,3 +297,70 @@ def test_les_petits_visages_de_la_salle_ne_comptent_pas():
         return g.settled_run
 
     assert run(24.0) == 0.0 and run(65.0) >= 4.0  # measured on real khutbas: the room 9 to 30 px, the imam 65 to 85
+
+
+EMPTY = {"face_run": 100.0, "face_settled": 0.0}
+
+
+def test_une_camera_qui_cligne_pendant_l_adhan_ne_lance_rien():
+    w = Watch()
+    w.until(12, 31)
+    w.step(60, voice_run=60.0, **EMPTY)
+    assert w.step(50, voice_run=100.0) is State.BEFORE  # reconnection, or a missed answer of the back office
+    assert w.step(voice_run=101.0, **EMPTY) is State.BEFORE
+    assert w.step(61, voice_run=120.0) is State.KHUTBA  # really gone: as without a camera
+
+
+def test_l_attente_apres_la_priere_ne_commence_pas_aveugle():
+    w = Watch(times=((12, 30), (12, 50)))
+    w.until(12, 31)
+    w.m.command("scene", Signals(w.now, w.t), "priere")
+    w.m.command("auto", Signals(w.now, w.t))
+    assert w.m.state is State.PRAYER and w.m.face_needed()
+
+
+def test_la_voix_d_avant_l_imam_n_est_pas_la_sienne():
+    w = Watch()
+    w.until(12, 29)
+    for i in range(19):  # he takes place while the adhan ends
+        assert w.step(voice_run=60.0 + i, face_run=0.0, face_settled=float(i)) is State.BEFORE
+    assert w.step(voice_run=80.0, face_run=0.0, face_settled=20.0) is State.KHUTBA  # it goes on: it is him
+
+
+def test_l_adhan_ne_confirme_pas_un_faux_depart():
+    w = Watch()
+    w.until(12, 29)
+    w.step(**HERE)
+    for i in range(50):
+        w.step(voice_run=float(i), face_run=float(i), face_settled=0.0)
+    assert w.m.state is State.BEFORE and w.m.start_undone
+
+
+def test_un_faux_depart_dans_le_silence_est_toujours_defait():
+    w = Watch()
+    w.until(12, 29)
+    w.step(**HERE)
+    for i in range(301):
+        w.step(face_run=0.0, silence_run=float(i))
+    assert w.m.state is State.BEFORE and w.m.start_undone
+
+
+def test_auto_ne_defait_pas_un_choix_a_la_main():
+    w = Watch()
+    w.until(12, 29)
+    w.step(**HERE)
+    w.m.command("scene", Signals(w.now, w.t), "khutba")
+    w.m.command("auto", Signals(w.now, w.t))
+    assert w.step(60, face_run=60.0, silence_run=60.0) is not State.BEFORE
+
+
+def test_la_salle_ne_remplace_pas_l_imam_parti():
+    imam, room = (300.0, 100.0, 70.0, 70.0, 0.9), (500.0, 200.0, 24.0, 24.0, 0.9)
+    seen = [[room], [imam, room], [room]]
+    g = FaceGate(detect=lambda *_: seen.pop(0))
+    img = np.zeros((360, 640, 3), np.uint8)
+    g.update(img, 0.0)
+    assert g.absence_run(0.0) == 0.0  # a very wide shot: the only faces there are
+    g.update(img, 1.0)
+    g.update(img, 31.0)
+    assert g.absence_run(31.0) == 30.0

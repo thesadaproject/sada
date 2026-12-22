@@ -147,6 +147,7 @@ class Machine(MachineCommands, MachineTicks):
         # A session started on a face and its first words, until a sustained voice confirms it: the screen it was
         # opened from. The start is undone (not ended) if the face leaves before that (see `_tick_unconfirmed`).
         self._unconfirmed_from: State | None = None
+        self._minbar_seen_t: float | None = None  # last moment something could see the minbar (None: never)
         self.start_undone = False  # the last session start was undone: it is still to come
         self._adhoc: SessionRec | None = None  # off-programme session about to open (see start_adhoc)
         self._adhoc_over = False  # the off-programme session just ended: its end screen hands back to the plan
@@ -397,19 +398,31 @@ class Machine(MachineCommands, MachineTicks):
         return sig.voice_run >= self.p.voice_start_s
 
     def _voice_starts(self, sig: Signals) -> bool:
-        """A voice alone starts a planned session: soon when nothing can see the minbar, late when a camera does."""
-        sees = sig.face_settled is not None and self.p.face_start_s > 0
+        """A voice alone starts a planned session: soon when nothing can see the minbar, late when a camera does.
+
+        A camera that goes silent for a moment (a reconnection, a missed answer) changes nothing: the voice heard may be
+        an adhan it was seeing nobody say."""
+        seen = self._minbar_seen_t
+        sees = self.p.face_start_s > 0 and seen is not None and sig.t - seen < self.p.face_blind_s
         return sig.voice_run >= (max(self.p.voice_alone_s, self.p.voice_start_s) if sees else self.p.voice_start_s)
 
     def _face_ok(self, sig: Signals) -> bool:
-        """The imam is at the minbar and has begun to speak, close enough to the time. A face alone starts nothing."""
+        """The imam is at the minbar and has begun to speak, close enough to the time. A face alone starts nothing.
+
+        A voice already heard before they took place may be somebody else's (the end of the adhan): it must then go on
+        with them there for as long as a voice needs without a camera."""
         s, need = self.session, self.p.face_start_s
-        if s is None or need <= 0 or (sig.face_settled or 0.0) < need or sig.voice_run < self.p.face_voice_s:
+        settled = sig.face_settled or 0.0
+        if s is None or need <= 0 or settled < need or sig.voice_run < self.p.face_voice_s:
+            return False
+        if sig.voice_run > settled and settled < self.p.voice_start_s:
             return False
         return sig.now >= s - dt.timedelta(minutes=self.p.avant_before_min)
 
     def face_needed(self) -> bool:
         """Does anything depend on the face now? Otherwise the camera is not even read."""
+        if self.state == State.PRAYER:  # the khutba may resume, and the wait that follows must not begin blind
+            return self.cut[0] is not None or self.idx + 1 < len(self.sessions)
         return self.state in (State.BEFORE, State.INTERMISSION, *SESSION_STATES)
 
     def _undo_start(self, sig: Signals) -> None:

@@ -344,6 +344,8 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
     def _face_signal(self) -> tuple[float | None, float | None]:
         """(seconds without a face, seconds the same face has been there), None when nothing can tell. When a Sada Studio composes the picture, its
         stream shows the waiting screen, not the camera: only the Studio sees the minbar, and it says what it sees."""
+        if self.cfg.face == "off":
+            return None, None
         studio = self.live_stage.compositing == "studio"
         if studio and (seen := self._studio_face()) is not None:
             return seen
