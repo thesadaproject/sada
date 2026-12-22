@@ -181,3 +181,10 @@ def test_reconcile_ignores_a_graph_that_is_not_up(tmp_path):
     e = _enc(tmp_path)  # no process
     assert e.reconcile() is False
     assert enc_mod.RECONCILE_EVERY_S > 0
+
+
+def test_the_graph_survives_a_source_that_changes_size(tmp_path):
+    """Rebuilt by ffmpeg, the graph would forget the open microphone: the live went silent after 5 s."""
+    cmd = _enc(tmp_path).ffmpeg_cmd(None, None)
+    i = cmd.index("-reinit_filter:v")
+    assert cmd[i + 1] == "0" and i < cmd.index("-i")  # an option of the source, not of the layers

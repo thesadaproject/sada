@@ -319,6 +319,11 @@ class Encoder:
             "-nostats",
             "-progress",
             "pipe:1",
+            # A Studio's picture changes size a few seconds after it starts (WebRTC adapts to the network). By default
+            # ffmpeg then rebuilds the whole graph with its start-up values: microphone cut, layers of the first
+            # scene, whatever was sent since. `scale` copes with a new size by itself.
+            "-reinit_filter:v",
+            "0",
             *(rehearsal_input(c) if self.rehearsal else [*source.input_options(c.camera_url), "-i", c.camera_url]),
             *fond_slot,
             self.layer_png["fond"],
