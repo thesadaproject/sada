@@ -28,6 +28,9 @@ from sada.pipeline.arabic import normalize
         # and the other ways to go wrong
         ("هذا حال كثير من الناس في زماننا", "Le Prophète a dit que c'est l'état des gens de notre temps", "attribution"),
         ("قارون استعمل ماله في الظلم والفساد", "Napoléon et son ami Bertrand ont utilisé l'argent", "name"),
+        ("الصلاة على الرسول أيها المؤمنون أمر عظيم", "La prière envers le Messager, ô croyants, est importante", "attribution"),
+        ("قال سيدنا رسول الله الحديث صحيح", "Le Messager d'Allah ﷺ a dit : « Le hadith est authentique. »", "attribution"),
+        ("ومن عذاب النار آمين آمين", "Qui, et ceux qui subissent le châtiment du feu", "invocation"),
         ("والمحافظة على الفرائض والإكثار من النوافل وصحبة الأخيار", "Les obligations", "length"),
         ("الإنسان يحب المال والجاه في الدنيا", "L'homme n'aime pas l'argent ni le prestige ici-bas", "negation added"),
     ],
@@ -120,7 +123,7 @@ def test_a_doubtful_sentence_never_leads_the_next_one_astray(model):
     assert len(model.asked[1]) == 1
 
 
-def test_the_sayings_are_complete_and_wait_for_an_exact_matcher():
+def test_the_sayings_are_complete_and_never_mistaken_for_one_another():
     seen = set()
     for arabic, french, source in SAYINGS:
         assert normalize(arabic) not in seen, arabic

@@ -128,6 +128,12 @@ def test_speech_that_waited_too_long_is_dropped():
 #: Verses a formula or a hadith of the khutba shares its words with.
 NEAR_FORMULAS = [
     {
+        "surah": 18,
+        "ayah": 17,
+        "text": "۞ وترى الشمس إذا طلعت تزاور عن كهفهم ذات اليمين وإذا غربت تقرضهم ذات الشمال وهم في فجوة منه  ذلك من آيات الله  من يهد الله فهو المهتد ۖ ومن يضلل فلن تجد له وليا مرشدا",
+        "fr": "Tu aurais vu le soleil, quand il se lève, s'écarter de leur caverne vers la droite, et quand il se couche, passer à leur gauche, tandis qu'eux-mêmes sont là dans une partie spacieuse (de la caverne)... Cela est une des merveilles d'Allah. Celui qu'Allah guide, c'est lui le bien-guidé. Et quiconque Il égare, tu ne trouveras alors pour lui aucun allié pour le mettre sur la bonne voie.",  # noqa: E501
+    },
+    {
         "surah": 37,
         "ayah": 35,
         "text": "إنهم كانوا إذا قيل لهم لا إله إلا الله يستكبرون",
@@ -278,6 +284,48 @@ def test_ritual_words_do_not_name_the_verse_that_quotes_them(quran, said):
     assert all(c.kind == "speech" for c in m.read(Heard(said, "ar"), 0, 5))
 
 
+def test_the_end_of_a_verse_said_for_itself_does_not_name_it(quran):
+    """The opening of a khutba ends like 18:17, whose beginning tells of the sun and a cave."""
+    m, asked = reader(quran)
+    assert m.read(Heard("ويجعل له مخرجا فغفر له إنه هو الغفور الرحيم", "ar"), 0, 6) == [] and asked == []
+    guided = "من يهده الله جل وعلا فهو المهتد ومن يضلل فلن تجد له وليا مرشدا"
+    (caption,) = m.read(Heard(guided, "ar"), 20, 28)  # a formula of respect inside it changes nothing
+    assert (caption.kind, caption.ref) == ("verse", "18:17") and caption.text.startswith("Celui qu'Allah guide, c'est")
+    assert m.read(Heard(guided.replace("مرشدا", "كريما"), "ar"), 90, 98) == [] and asked == []
+
+
+def test_the_end_of_a_verse_follows_its_beginning(quran):
+    m, _asked = reader(quran)
+    assert m.read(Heard("قال رب إني ظلمت", "ar"), 0, 4) == []
+    (caption,) = m.read(Heard("نفسي فاغفر لي فغفر له إنه هو الغفور الرحيم", "ar"), 4.5, 9)
+    assert caption.ref == "28:16"
+
+
+def test_a_lone_and_belongs_to_the_next_word(quran):
+    m, asked = reader(quran)
+    (caption,) = m.read(Heard("إن الحمد لله نحمده و نستعينه و نستغفره", "ar"), 0, 6)
+    assert caption.text.startswith("Louange à Allah : nous Le louons") and asked == []
+
+
+def test_a_garbled_hadith_is_not_translated(quran):
+    m, asked = reader(quran)
+    m.read(Heard("ألا وإن في الجسد مدغة إذا حت صلح الجسد كله وإذا فسدت هات المدغة إذا فسدت", "ar"), 0, 9)
+    assert asked == []
+    m.read(Heard("أما بعد فيا عباد الله أوصيكم ونفسي بتقوى الله فهي العصمة من الفتن والنجاة", "ar"), 20, 29)
+    assert asked == ["أما بعد فيا عباد الله", "فهي العصمة من الفتن والنجاة"]
+
+
+def test_only_sure_texts_unless_the_mosque_asks_for_more(quran):
+    asked = []
+    m = Meaning(quran, lambda text: asked.append(text) or "Traduction de la machine", machine=False)
+    speech = "أيها الإخوة الكرام إن حق الجار على جاره عظيم"
+    assert m.read(Heard(speech, "ar"), 0, 6) == [] and m.read(Heard(speech, "ar"), 9, 15, "Du fournisseur") == []
+    assert [c.kind for c in m.read(Heard("الحمد لله رب العالمين", "ar"), 20, 24)] == ["verse"]
+    assert len(m.read(Heard("من غشنا فليس منا", "ar"), 30, 34)) == 1
+    assert len(m.read(Heard("Chers frères, soyons patients avec nos voisins.", "fr"), 40, 45)) == 1
+    assert asked == []
+
+
 def test_a_hadith_that_opens_like_a_verse_is_not_that_verse(quran):
     m, asked = reader(quran)
     assert m.read(Heard("من كان يؤمن بالله واليوم الآخر فليحسن إلى والديه", "ar"), 0, 6) == [] and asked == []
@@ -291,7 +339,8 @@ def test_a_hadith_that_opens_like_a_verse_is_not_that_verse(quran):
         ("الحمد لله رب العالمين", "1:2"),
         ("الحمد لله رب العالمين والصلاة والسلام على أشرف المرسلين", "1:2"),
         ("بسم الله الرحمن الرحيم إن الحمد لله نحمده ونستعينه ونستغفره", "1:1"),
-        ("فغفر له إنه هو الغفور الرحيم", "28:16"),
+        ("قال الله تعالى فغفر له إنه هو الغفور الرحيم", "28:16"),
+        ("قال رب إني ظلمت نفسي فاغفر لي فغفر له إنه هو الغفور الرحيم", "28:16"),
     ],
 )
 def test_what_the_quran_says_is_shown_in_its_published_translation(quran, said, ref):
@@ -580,6 +629,47 @@ def test_a_download_that_leaves_a_file_missing_is_a_failure():
     look()
     look(9000)
     assert len(started) == n + 1
+
+
+def test_the_translation_model_is_only_fetched_when_it_is_used():
+    wanted = {"enabled": True}
+    s, started, look = supervise(wanted, ready=False)
+    look()
+    assert started[0].config["fetch_only"] is True and started[0].config["machine"] is False
+    wanted["machine"] = True
+    look(supervisor.ASK_S)
+    assert started[0].returncode == 0 and started[1].config["machine"] is True
+
+
+def test_the_translation_server_never_outlives_its_starter():
+    import os
+    import signal
+    import subprocess
+    import sys
+    import time
+
+    from sada.captions import leash
+
+    server = "import os, time; print(os.getpid(), flush=True); time.sleep(60)"
+    starter = (
+        "import subprocess, sys, time\n"
+        f"subprocess.Popen([sys.executable, {leash.__file__!r}, sys.executable, '-c', {server!r}], stdin=subprocess.PIPE)\n"
+        "time.sleep(60)"
+    )
+    process = subprocess.Popen([sys.executable, "-c", starter], stdout=subprocess.PIPE)
+    pid = int(process.stdout.readline())
+    process.kill()  # not asked to stop: no time to close anything
+    process.wait()
+    for _n in range(100):
+        try:
+            os.kill(pid, 0) if os.name != "nt" else None
+        except OSError:
+            return
+        if os.name == "nt":
+            return
+        time.sleep(0.05)
+    os.kill(pid, signal.SIGKILL)
+    raise AssertionError("the server is still there")
 
 
 def test_a_download_is_checked_and_goes_on_where_it_stopped(monkeypatch, tmp_path):

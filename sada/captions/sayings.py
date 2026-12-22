@@ -1,10 +1,8 @@
 """More sentences known by heart, with a proposed French and where the Arabic comes from. Data only.
 
-NOT CONNECTED: they may only be given to a matcher that wants every word. With one that tolerates a few letters, « la
-véracité mène à la piété » is shown as « le mensonge mène à la perversité »: the two halves of that hadith differ by
-three words, and so do « le bien » and « le mal » in the invocations. Connecting them is one line in `formulas.py`:
-
-    SENTENCES |= {arabic: french for arabic, french, _source in SAYINGS}
+Only for the matcher of `formulas.py`, which wants every word. With one that tolerates a few letters, « la véracité mène
+à la piété » is shown as « le mensonge mène à la perversité »: the two halves of that hadith differ by three words, and
+so do « le bien » and « le mal » in the invocations.
 
 NEEDS REVIEW: every French text here is a proposal, not yet read by a person qualified in religious sciences, except the
 pieces of verses, which are cut from the published translation (Hamidullah). `source` names the collection and the number

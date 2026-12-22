@@ -70,9 +70,9 @@ def llama_server(s: Settings) -> str | None:
     return next((str(p) for p in sorted((s.models / "llama").glob(f"**/{name}"))), None) or shutil.which(name)
 
 
-def files_ready(s: Settings) -> bool:
+def files_ready(s: Settings, machine: bool = True) -> bool:
     """Everything that is downloaded is here."""
-    return asr_ready(s) and mt_path(s).is_file() and french_ready(s)
+    return asr_ready(s) and (mt_path(s).is_file() or not machine) and french_ready(s)
 
 
 def mt_ready(s: Settings) -> bool:
@@ -93,16 +93,17 @@ def _fetch(s: Settings, name: str, revision: str, files: list[str]) -> None:
     work.replace(target)
 
 
-def fetch(s: Settings) -> None:
+def fetch(s: Settings, machine: bool = True) -> None:
+    """`machine`: with the translation model, which the sure texts do not need."""
     if not asr_ready(s):
         _fetch(s, s.asr_model, s.asr_revision, ASR_FILES)
-    if not mt_path(s).is_file():
+    if machine and not mt_path(s).is_file():
         _fetch(s, s.mt_model, s.mt_revision, [s.mt_file, "LICENSE*", "README.md"])
     if not french_ready(s):
         for name, revision in (LANGUAGE_MODEL, FRENCH_MODEL):
             if not is_whisper(folder(s, name)):
                 _fetch(s, name, revision, ASR_FILES)
-    if not files_ready(s):  # a repository or a file name that is not the right one
+    if not files_ready(s, machine):  # a repository or a file name that is not the right one
         raise ModelError("a file is still missing after the download")
 
 

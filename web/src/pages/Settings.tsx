@@ -73,6 +73,7 @@ function depuisServeur(d: any): Record<string, string> {
   f.recitation_screens = d.recitation_screens ? "1" : "0";
   f.captions_screens = d.captions?.enabled ? "1" : "0";
   f.captions_engine = d.captions?.engine === "gladia" ? "gladia" : "local";
+  f.captions_automatic = d.captions?.automatic ? "1" : "0";
   f.captions_remote_translation = d.captions?.remote_translation ? "1" : "0";
   f.recitation_translation = d.recitation_translation === "ar" ? "ar" : "ar_fr";
   return f;
@@ -201,11 +202,13 @@ export default function Settings() {
       if (
         f.captions_screens !== avant.captions_screens ||
         f.captions_engine !== avant.captions_engine ||
+        f.captions_automatic !== avant.captions_automatic ||
         f.captions_remote_translation !== avant.captions_remote_translation
       ) {
         await api.saveCaptions({
           enabled: f.captions_screens === "1",
           engine: f.captions_engine,
+          automatic: f.captions_automatic === "1",
           remote_translation: f.captions_remote_translation === "1",
         });
       }

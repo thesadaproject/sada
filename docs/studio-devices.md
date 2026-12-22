@@ -92,7 +92,7 @@ sleep disabled); only an explicit `false` is a problem.
   "slots":   [ /* the next 5 slots, same shape as `next` */ ],
   "config":  {"name": "Prayer hall PC", "mosque": {"name", "slug", "timezone"}, "heartbeat_interval_s": 30,
               "start_margin_s": 120, "recitation_screens": false,
-              "recitation_translation": "ar_fr", "captions_local": false,
+              "recitation_translation": "ar_fr", "captions_local": false, "captions_translate": false,
               "token_path": "/api/v1/live/studio/token", "whip_path": "/api/v1/live/studio/whip"},
   "credentials": {"device_id": "sdev_12", "device_secret": "sdev_12.…"},  // only when a rotation was requested: store it, use it from now on
   "preview": {"on": true, "expires_in": 41, "whip_path": "/api/v1/live/studio/preview/whip"}  // or null: see below
@@ -209,7 +209,8 @@ Studio able to do the work downloads its models then, and during the live report
 
 `200 {"wanted": bool, "warm": bool, "translate": [{"id": 12, "text": "…", "prompt": "…"}]}`:
 
-- `translate`: what is neither a verse nor a known formula. `prompt` is the whole prompt for the translation model. The
+- `translate`: what is neither a verse nor a known formula. Always empty when `config.captions_translate` is false: the
+  mosque only shows sure texts, and the Studio needs neither to download nor to load the translation model. `prompt` is the whole prompt for the translation model. The
   ids are the server's; each sentence is given once.
 - `wanted`: a khutba is on air or about to be, and this Studio may caption it. `warm`: have the models loaded, but it is
   not on air yet, or this Studio gave up less than a minute ago.

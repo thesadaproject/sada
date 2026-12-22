@@ -11,6 +11,7 @@ import re
 import secrets
 import socket
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -109,7 +110,10 @@ class LocalTranslator:
 
     def _start(self) -> None:
         self.process = subprocess.Popen(
-            self.command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            [sys.executable, str(Path(__file__).with_name("leash.py")), *self.command],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
         limit = time.monotonic() + LOAD_S
         while time.monotonic() < limit:
@@ -162,7 +166,7 @@ class LocalTranslator:
 
     def close(self) -> None:
         if self.process is not None and self.process.poll() is None:
-            self.process.terminate()
+            self.process.stdin.close()  # the leash ends the server
             try:
                 self.process.wait(3)
             except subprocess.TimeoutExpired:

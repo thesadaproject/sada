@@ -20,6 +20,7 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.add_column("mosques", sa.Column("captions_screens", sa.Integer(), server_default=sa.text("0"), nullable=False))
     op.add_column("mosques", sa.Column("captions_engine", sa.Text(), server_default=sa.text("'local'"), nullable=False))
+    op.add_column("mosques", sa.Column("captions_automatic", sa.Integer(), server_default=sa.text("0"), nullable=False))
     op.add_column(
         "mosques", sa.Column("captions_remote_translation", sa.Integer(), server_default=sa.text("0"), nullable=False)
     )
@@ -37,5 +38,6 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("captions_sessions")
     op.drop_column("mosques", "captions_remote_translation")
+    op.drop_column("mosques", "captions_automatic")
     op.drop_column("mosques", "captions_engine")
     op.drop_column("mosques", "captions_screens")

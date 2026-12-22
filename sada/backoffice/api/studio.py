@@ -137,6 +137,8 @@ async def heartbeat(request: Request, a: DeviceDep):
             "recitation_translation": a.mosque.get("recitation_translation") or "ar_fr",
             # the khutba is captioned with the models of this computer when it can: see /studio/live/captions
             "captions_local": captions_settings.on_studio(a.mosque),
+            # whether sentences will be given to translate: without it the translation model is of no use there
+            "captions_translate": captions_settings.on_studio(a.mosque) and captions_settings.automatic(a.mosque),
             "token_path": "/api/v1/live/studio/token",
             "whip_path": "/api/v1/live/studio/whip",
             "stream": stream_quality.for_studio(a.conn, a.mosque["id"]),
@@ -419,7 +421,8 @@ async def live_captions(request: Request, a: DeviceDep):
     # the live only: never a rehearsal; and a mosque that chose the remote engine has it on the server
     if not captions_settings.on_studio(a.mosque) or setup_session.current(a.conn, a.mosque["id"]) is not None:
         return JSONResponse({"error": _("live captions are off"), "code": "off"}, status_code=409)
-    return await run_in_threadpool(captions_studio.report, a.mosque["id"], a.device["id"], body)
+    machine = captions_settings.automatic(a.mosque)
+    return await run_in_threadpool(captions_studio.report, a.mosque["id"], a.device["id"], body, machine=machine)
 
 
 # ------------------------------------------------------------------ setup mode (device)

@@ -9,6 +9,7 @@ Quran says is not here, its verses are looked up first (see `meaning`).
 from __future__ import annotations
 
 from ..pipeline.arabic import normalize
+from .sayings import SAYINGS
 
 #: Arabic as it is said -> French as it is shown ("" : said with the rest, nothing of its own to show).
 SENTENCES = {
@@ -21,10 +22,17 @@ SENTENCES = {
     "ونعوذ بالله من شرور أنفسنا ومن سيئات أعمالنا": (
         "Nous cherchons protection auprès d'Allah contre le mal de nos âmes et contre nos mauvaises actions."
     ),
+    "ونعوذ بالله من شرور أنفسنا وسيئات أعمالنا": (
+        "Nous cherchons protection auprès d'Allah contre le mal de nos âmes et contre nos mauvaises actions."
+    ),
     "من يهده الله فلا مضل له ومن يضلل فلا هادي له": (
         "Celui qu'Allah guide, nul ne peut l'égarer ; celui qu'Il égare, nul ne peut le guider."
     ),
     "أشهد أن لا إله إلا الله وحده لا شريك له": "J'atteste qu'il n'y a de divinité qu'Allah, Seul, sans associé.",
+    "أشهد أن لا إله إلا الله وحده لا شريك له له الملك وله الحمد وهو على كل شيء قدير": (
+        "J'atteste qu'il n'y a de divinité qu'Allah, Seul, sans associé. À Lui la royauté, à Lui la louange, et Il est "
+        "capable de toute chose."
+    ),
     "وأشهد أن محمدا عبده ورسوله": "J'atteste que Muhammad est Son serviteur et Son messager.",
     "أشهد أن محمدا رسول الله": "J'atteste que Muhammad est le messager d'Allah.",
     "فإن أصدق الحديث كتاب الله وخير الهدي هدي محمد صلى الله عليه وسلم": (
@@ -37,6 +45,7 @@ SENTENCES = {
     "وكل بدعة ضلالة وكل ضلالة في النار": (
         "Toute innovation est un égarement, et tout égarement mène au Feu."
     ),
+    "أوصي نفسي وإياكم بتقوى الله": "Je vous recommande, ainsi qu'à moi-même, la crainte pieuse d'Allah.",
     "أوصيكم ونفسي بتقوى الله": "Je vous recommande, ainsi qu'à moi-même, la crainte pieuse d'Allah.",
     # the same, said in halves
     "من يهده الله فلا مضل له": "Celui qu'Allah guide, nul ne peut l'égarer.",
@@ -73,8 +82,13 @@ SENTENCES = {
     "ألا وإن في الجسد مضغة إذا صلحت صلح الجسد كله": (
         "Il y a dans le corps un morceau de chair : s'il est sain, tout le corps est sain ;"
     ),
+    "ألا وإن في الجسد مضغة إذا صلحت صلح الجسد كله وإذا فسدت فسد الجسد كله ألا وهي القلب": (
+        "Il y a dans le corps un morceau de chair : s'il est sain, tout le corps est sain, et s'il est corrompu, tout "
+        "le corps est corrompu : c'est le cœur."
+    ),
     "ألا وإن في الجسد مضغة": "Il y a dans le corps un morceau de chair :",
     "إذا صلحت صلح الجسد كله": "S'il est sain, tout le corps est sain ;",
+    "فسد الجسد كله ألا وهي القلب": "tout le corps est corrompu : c'est le cœur.",
     "ألا وهي القلب": "c'est le cœur.",
     "وإذا فسدت فسد الجسد كله": "et s'il est corrompu, tout le corps est corrompu.",
     "المسلم من سلم المسلمون من لسانه ويده": (
@@ -128,11 +142,16 @@ SENTENCES = {
     "الأحياء منهم والأموات": "aux vivants et aux morts.",
 }  # fmt: skip
 
+SENTENCES |= {arabic: french for arabic, french, _source in SAYINGS}
+#: French of the pieces of verses among them -> reference: shown as what they are.
+VERSES = {french: source.removeprefix("Coran ") for _arabic, french, source in SAYINGS if source.startswith("Coran ")}
+
 #: Usable inside a longer sentence although they are short. The other short ones, and the ritual words, are only known
 #: when nothing else is said with them: « whoever says "there is no god but Allah" enters Paradise » is one sentence.
 _SHORT = {
     normalize(k)
     for k in (
+        "أوصيكم ونفسي بتقوى الله",
         "إنما الأعمال بالنيات",
         "من غشنا فليس منا",
         "وكونوا عباد الله إخوانا",
@@ -148,19 +167,22 @@ _SHORT = {
         "وكل بدعة ضلالة",
         "وكل ضلالة في النار",
         "بارك الله لي ولكم",
+        *(arabic for arabic, _french, _source in SAYINGS),
     )
 }
 _RITUAL = {normalize("أشهد أن لا إله إلا الله")}
 #: First word to be heard as it is: without it, the sentence is the end of several verses.
 _EXACT = {normalize("فاستغفروه")}
 #: Said in passing in the middle of a formula, without changing it.
-_PASSING = {normalize(k) for k in ("تعالى", "وتعالى", "سبحانه", "سيدنا")}
+_PASSING = {normalize(k) for k in ("تعالى", "وتعالى", "سبحانه", "سيدنا", "نبينا", "جل", "وعلا", "عز", "وجل", "تبارك")}
 #: Before a formula, they make another sentence of it.
 _NEGATIONS = {
     normalize(k) for k in ("لا", "ليس", "ليست", "ليسوا", "ما", "لم", "لن", "غير", "بل", "هل", "لو", "لولا", "أ")
 }
 _NEGATIONS |= {prefix + word for prefix in "وف" for word in _NEGATIONS}
 _NEGATION_REACH = 3
+GARBLED = 0.7  # share of the words of a sentence that belong to one formula
+GARBLED_WORDS = 5
 #: Letters the recogniser takes for one another, only ever inside a word: its first letter and its ending tell the
 #: person, the number and the conjunction.
 _ALIKE = [set(group) for group in ("سصث", "تط", "دض", "ضظ", "ذزظ", "هح", "حخ", "قك", "قغ", "عا")]
@@ -242,3 +264,15 @@ def find(words: list[str], every: bool = False) -> list[tuple[int, int, str]]:
         elif inside or whole:
             shown.append((start, end, french))
     return shown
+
+
+def garbled(words: list[str]) -> bool:
+    """These words are nearly all those of one known sentence, without being it: badly heard, or cut. The machine would
+    invent the rest, and it is somebody's word that would be changed."""
+    if len(words) < GARBLED_WORDS:
+        return False
+    return any(
+        sum(any(_same(word, part) for part in parts) for word in words) >= GARBLED * len(words)
+        for formula, parts, _french in _BY_LENGTH
+        if len(parts) >= GARBLED_WORDS
+    )

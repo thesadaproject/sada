@@ -19,8 +19,8 @@ def _setup(monkeypatch, tmp_path):
     screen_api.reset()
 
 
-def enable(env, on=True):
-    r = client(env, "admin").ecrire("/settings/captions-screens", {"enabled": on}, methode="PUT")
+def enable(env, on=True, **more):
+    r = client(env, "admin").ecrire("/settings/captions-screens", {"enabled": on, **more}, methode="PUT")
     assert r.status_code == 200, r.text
     return r.json()["captions"]
 
@@ -79,7 +79,7 @@ def test_the_screen_knows_whether_captions_are_being_produced(env, relay):  # no
     relay.online = True
     screen_devices._health_cache.clear()
     assert live() is False
-    enable(env)
+    enable(env, automatic=True)
     send(env, 1)
     assert live() is False  # ready, but this is a class or a prayer
     engine(env, True)
@@ -92,6 +92,10 @@ def test_the_screen_knows_whether_captions_are_being_produced(env, relay):  # no
     engine(env, False)
     assert live() is False  # the prayer begins
     engine(env, True)
+    assert live() is True
+    enable(env, automatic=False)
+    assert live() is False  # sure texts alone, now and then: a text-only screen would stay empty
+    enable(env, automatic=True)
     assert live() is True
     enable(env, False)
     assert live() is False
@@ -181,6 +185,7 @@ def test_the_setting(env):
     assert admin.get("/api/v1/settings").json()["captions"] == {
         "enabled": False,
         "engine": "local",
+        "automatic": False,
         "remote_translation": False,
         "remote_available": False,
         "state": "off",
@@ -189,8 +194,13 @@ def test_the_setting(env):
     assert audit_rows(env["conn"], "ecran.soustitres.reglages")
     asked = client(env, headers={internal.HEADER: internal.local_token()}).get("/api/v1/internal/captions").json()
     assert asked.pop("studio") == {"claims": False, "working": False, "lines": [], "last": 0}
-    assert asked == {"mosque_id": env["mid"], "enabled": True, "engine": "local", "translate": False}
-    for body in ({"enabled": "true"}, {"enabled": True, "engine": "x"}, {"enabled": True, "engine": "gladia"}):
+    assert asked == {"mosque_id": env["mid"], "enabled": True, "engine": "local", "machine": False, "translate": False}
+    for body in (
+        {"enabled": "true"},
+        {"enabled": True, "engine": "x"},
+        {"enabled": True, "engine": "gladia"},
+        {"enabled": True, "automatic": 1},
+    ):
         assert admin.ecrire("/settings/captions-screens", body, methode="PUT").status_code == 422, body
     imam = client(env, "responsable").ecrire("/settings/captions-screens", {"enabled": False}, methode="PUT")
     assert imam.status_code == 403

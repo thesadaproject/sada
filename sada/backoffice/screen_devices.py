@@ -194,8 +194,12 @@ def state(scr: dict, mosque: dict, on: bool, since: float | None) -> dict:
         "rev": scr["rev"],
         "recitation_screens": bool(mosque.get("recitation_screens", 0)),
         "captions_screens": bool(mosque.get("captions_screens", 0)),
-        # captions of the khutba on air are being produced now: a text-only screen shows them, else the picture
-        "captions_live": on and bool(mosque.get("captions_screens", 0)) and captions_live.running(mosque["id"]),
+        # captions of the khutba on air follow the speech now: a text-only screen shows them, else the picture. Sure
+        # texts alone come now and then, and would leave it empty.
+        "captions_live": on
+        and bool(mosque.get("captions_screens", 0))
+        and bool(mosque.get("captions_automatic", 0))
+        and captions_live.running(mosque["id"]),
     }
 
 

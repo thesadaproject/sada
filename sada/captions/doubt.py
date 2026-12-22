@@ -54,6 +54,17 @@ _ONLY_IF = (
     (re.compile(r"\bmon (?:fils|enfant)\b", re.I), re.compile(r"بني|ابني|ولدي")),
     (re.compile(r"\bamante?s?\b", re.I), re.compile(r"عشيق|عاشق")),
 )
+_PROPHET = r"(?:(?:le|au|du|notre|son) )*(?:maître,? )?(?:(?:le|au) )?(?:Proph[èe]te|Messager|Envoyé|Muhammad|Mohammed)"
+#: Never right, whatever was heard: a prayer to the Prophet, what only Allah does, a hadith that says it is authentic.
+_NEVER = (
+    re.compile(rf"\bpri(?:ère|er|ez|ons)s? (?:envers|vers|à|au) ?{_PROPHET}"),
+    re.compile(rf"\b{_PROPHET}\b[^.;:«]{{0,60}}\b(?:a|qui a) (?:envoyé|créé|révélé|pardonné)\b"),
+    re.compile(rf"\b{_PROPHET}\b[^.;:]{{0,30}}\ba dit\s*:\s*[«\"“]?\s*(?:Le|Ce) hadith\b"),
+)
+#: An invocation that calls nobody has lost its meaning, often the opposite of what was asked.
+_CALLED_AR = re.compile(r"(?:^| )(?:اللهم|يارب|امين|يا رب)(?= |$)")
+_CALLED_FR = re.compile(r"\b(?:Allah|Dieu|Seigneur|protège|préserve|accorde|pardonne|aide|guide)", re.I)
+
 #: The speech of Morocco and Algeria: neither the recogniser nor the translator knows it, both invent.
 _DARIJA = re.compile(
     r"(?:^| )[وفب]?(?:ديال\S*|دياول\S*|شنو|شنوا|اشنو|اش|علاش|كيفاش|فين|واش|باش|بزاف|دابا|خسك|خصك|خصنا|خاصك|راك|راه|خسني|"
@@ -116,6 +127,10 @@ def doubtful(source: str, french: str) -> str:
         return "attribution"
     if any(shown.search(french) and not heard.search(arabic) for shown, heard in _ONLY_IF):
         return "attribution"
+    if any(wrong.search(french) for wrong in _NEVER):
+        return "attribution"
+    if _CALLED_AR.search(arabic) and not _CALLED_FR.search(french):
+        return "invocation"
     if _invented_name(arabic, french):
         return "name"
     return ""

@@ -310,7 +310,7 @@ def ask(env, path="session"):
 
 
 def choose(env, translate=False):
-    body = {"enabled": True, "engine": "gladia", "remote_translation": translate}
+    body = {"enabled": True, "engine": "gladia", "remote_translation": translate, "automatic": translate}
     r = client(env, "admin").ecrire("/settings/captions-screens", body, methode="PUT")
     assert r.status_code == 200, r.text
     return r.json()["captions"]
@@ -347,6 +347,13 @@ def test_the_key_stays_in_the_back_office(env, gladia, caplog):
     gladia.delete_status = [403, 202]
     assert ask(env, "session/end").status_code == 200
     until(lambda: gladia.deleted == [r.json()["id"]])
+
+
+def test_sure_texts_only_never_asks_for_a_translation(env, gladia):
+    remote.save_live_key(KEY)
+    body = {"enabled": True, "engine": "gladia", "remote_translation": True, "automatic": False}
+    assert client(env, "admin").ecrire("/settings/captions-screens", body, methode="PUT").status_code == 200
+    assert ask(env).status_code == 200 and "realtime_processing" not in gladia.opened[0]["body"]
 
 
 def test_no_session_during_a_rehearsal_nor_for_a_stranger(env, gladia):

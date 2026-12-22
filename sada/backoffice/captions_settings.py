@@ -32,12 +32,20 @@ def _engine(mosque: dict) -> str:
     return engine if engine in ENGINES else "local"
 
 
+def automatic(mosque: dict) -> bool:
+    """Sentences may be translated by the machine. Otherwise only sure texts are shown: verses in their published
+    translation, fixed formulas, what was said in French. Off by default: about a third of what the machine translates
+    of a real khutba is wrong."""
+    return bool(mosque.get("captions_automatic", 0))
+
+
 def view(mosque: dict) -> dict:
     """What the console shows. Never the key, only whether there is one."""
     enabled = bool(mosque.get("captions_screens", 0))
     return {
         "enabled": enabled,
         "engine": _engine(mosque),
+        "automatic": automatic(mosque),
         "remote_translation": bool(mosque.get("captions_remote_translation", 0)),
         "remote_available": remote_ready(),
         "state": captions_live.status(mosque["id"]) if enabled else "off",
@@ -49,7 +57,8 @@ def wanted(mosque: dict) -> dict:
     return {
         "enabled": bool(mosque.get("captions_screens", 0)),
         "engine": _engine(mosque) if remote_ready() else "local",
-        "translate": bool(mosque.get("captions_remote_translation", 0)),
+        "machine": automatic(mosque),
+        "translate": automatic(mosque) and bool(mosque.get("captions_remote_translation", 0)),
     }
 
 
@@ -64,7 +73,8 @@ def save(conn, mosque: dict, form: dict) -> dict:
     enabled = form.get("enabled")
     engine = form.get("engine", _engine(mosque))
     translation = form.get("remote_translation", bool(mosque.get("captions_remote_translation", 0)))
-    if not isinstance(enabled, bool) or not isinstance(translation, bool):
+    machine = form.get("automatic", automatic(mosque))
+    if not all(isinstance(value, bool) for value in (enabled, translation, machine)):
         raise Invalid(_("Choose whether the khutba is captioned on screens."))
     if engine not in ENGINES:
         raise Invalid(_("Unknown captions engine."))
@@ -73,6 +83,7 @@ def save(conn, mosque: dict, form: dict) -> dict:
     values = {
         "captions_screens": int(enabled),
         "captions_engine": engine,
+        "captions_automatic": int(machine),
         "captions_remote_translation": int(translation),
     }
     changed = {k: v for k, v in values.items() if mosque.get(k) != v}

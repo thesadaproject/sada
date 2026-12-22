@@ -14,6 +14,7 @@ import dataclasses
 import json
 import logging
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -369,13 +370,16 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     be_modest()
+    for name in ("SIGTERM", "SIGHUP"):  # ends like the rest, closing what it started
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), lambda *_args: sys.exit(0))
     config = json.loads(sys.stdin.readline() or "{}")
     settings = load()
     remote = config.get("engine") == "gladia"
     publisher = Publisher(config["backoffice_url"], config.get("api_port") or 0)
     if config.get("fetch_only"):  # the only time anything is downloaded: never during a live
         publisher.send("downloading", force=True)
-        models.fetch(settings)
+        models.fetch(settings, bool(config.get("machine")))
         return 0
     if not remote and not models.asr_ready(settings):
         log.warning("captions: the recognition model is not here, nothing is shown")
@@ -383,12 +387,13 @@ def main() -> int:
         publisher.send("off", force=True)
         return 0
     publisher.send("starting", force=True)
-    translator = build_translator(settings)
-    meaning = Meaning(Quran(load_verses(), settings.threads), translator or (lambda _text: ""))
-    remote_french = remote and bool(config.get("translate"))
+    machine = bool(config.get("machine"))  # the mosque accepts automatic translation, not only the sure texts
+    translator = build_translator(settings) if machine else None
+    meaning = Meaning(Quran(load_verses(), settings.threads), translator or (lambda _text: ""), machine)
+    remote_french = machine and remote and bool(config.get("translate"))
 
     def translates(state: str) -> bool:
-        return translator is not None or (remote_french and state == "remote")
+        return not machine or translator is not None or (remote_french and state == "remote")
 
     ears = build_remote(settings, publisher, remote_french) if remote else build_local(settings)
     worker = Worker(ears, meaning, publisher, config["camera_url"], Draft(config.get("draft")), translates)

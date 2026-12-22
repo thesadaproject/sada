@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from ..captions import draft
 from ..captions.asr import Heard
 from ..captions.meaning import Caption, Meaning, Pending, Quran
-from ..captions.translate import prompt
+from ..captions.translate import prompt, tidy
 from . import captions_live
 
 log = logging.getLogger("sada")
@@ -154,6 +154,7 @@ class Desk:
         self.other_seen = float("-inf")  # last captions of the orchestrator's own process
         self.floor = float("-inf")  # speech that began before then was the other's to show
         self.did = False  # the Studio was producing the captions at its last report
+        self.machine = True  # the mosque accepts automatic translation, not only the sure texts
         self.meaning: Meaning | None = None
         self.waiting: collections.deque[_Sentence] = collections.deque()
         self.asked: dict[int, str] = {}  # sentences being translated by the Studio
@@ -183,6 +184,12 @@ class Desk:
         while self.waiting:
             self._keep(self.waiting.popleft())
         self.asked.clear()
+
+    def drop(self) -> None:
+        """Nothing is translated any more: the sentences that were being go without."""
+        self.asked.clear()
+        for sentence in self.waiting:
+            sentence.parts = [part for part in sentence.parts if not isinstance(part, tuple)]
 
     def _keep(self, sentence: _Sentence) -> None:
         self.line += 1
@@ -243,7 +250,7 @@ class Desk:
 
     def _hear(self, item: dict, quran: Quran, now: float) -> list[int]:
         if self.meaning is None:
-            self.meaning = Meaning(quran)
+            self.meaning = Meaning(quran, machine=self.machine)
         ended, seconds = now - item["age_ms"] / 1000, item["duration_ms"] / 1000
         if ended - seconds < self.floor:
             return []
@@ -278,7 +285,7 @@ class Desk:
         for sentence in self.waiting:
             for i, part in enumerate(sentence.parts):
                 if isinstance(part, tuple) and part[0] == number:
-                    sentence.parts[i : i + 1] = self.meaning.translated(part[1], french)
+                    sentence.parts[i : i + 1] = self.meaning.translated(part[1], tidy(french))
                     return
 
     def release(self, now: float) -> list[Caption]:
@@ -331,12 +338,16 @@ def _publish(mosque_id: int, desk: Desk, now: float) -> None:
     captions_live.publish(mosque_id, desk.out_run, desk.out_n, segments, state, now)
 
 
-def report(mosque_id: int, device_id: int, body: dict, now: float | None = None) -> dict:
-    """A report of the publishing Studio; the answer it is given."""
+def report(mosque_id: int, device_id: int, body: dict, now: float | None = None, machine: bool = True) -> dict:
+    """A report of the publishing Studio; the answer it is given. `machine`: sentences may be translated."""
     now = time.time() if now is None else now
     quran = _text()
     desk = _desk(mosque_id)
     with desk.lock:
+        if machine != desk.machine:
+            desk.machine, desk.meaning = machine, None
+            if not machine:
+                desk.drop()
         translate = desk.report(device_id, body, quran, now)
         _publish(mosque_id, desk, now)
         wanted, warm = desk.wanted(now)

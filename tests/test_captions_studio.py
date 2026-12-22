@@ -224,6 +224,15 @@ def test_the_orchestrator_writes_what_the_studio_heard(tmp_path, monkeypatch):
     assert s._after == 4
 
 
+def test_sure_texts_only_gives_nothing_to_translate():
+    s = Studio()
+    assert len(s.report(said=[heard(1)])["translate"]) == 1
+    s.now, s.n = s.now + 0.1, s.n + 1
+    body = {"run": RUN, "n": s.n, "state": "local", "heard": [heard(2), heard(3, FORMULA)], "translated": []}
+    out = captions_studio.report(1, 7, captions_studio.parse(json.dumps(body).encode()), s.now, machine=False)
+    assert out["translate"] == [] and len(s.shown) == 1  # at once: nobody waits for the sentence dropped
+
+
 # ------------------------------------------------------------------ the route
 
 
@@ -283,6 +292,7 @@ def test_a_mosque_that_chose_the_remote_engine_keeps_it_on_the_server(env, live,
 def test_the_heartbeat_says_whether_the_studio_may_be_asked(env, live):
     beat = live.studio.post("/api/v1/studio/heartbeat", json={})
     assert beat.status_code == 200 and beat.json()["config"]["captions_local"] is True
+    assert beat.json()["config"]["captions_translate"] is False  # sure texts only, unless the mosque asks for more
     enable(env, False)
     assert live.studio.post("/api/v1/studio/heartbeat", json={}).json()["config"]["captions_local"] is False
 

@@ -204,7 +204,7 @@ export const api = {
   saveRecitationScreens: (enabled: boolean) =>
     ecrire<{ ok: boolean; recitation_screens: boolean }>("PUT", "/settings/recitation-screens", { enabled }),
   /** French captions of the khutba on paired screens, and who transcribes ("local" | "gladia"). */
-  saveCaptions: (captions: { enabled: boolean; engine: string; remote_translation: boolean }) =>
+  saveCaptions: (captions: { enabled: boolean; engine: string; automatic: boolean; remote_translation: boolean }) =>
     ecrire<{ ok: boolean }>("PUT", "/settings/captions-screens", captions),
   /** Choose Arabic-only or Arabic + French live recitation subtitles for Sada Studio. */
   saveRecitationTranslation: (translation: "ar" | "ar_fr") =>

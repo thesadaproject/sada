@@ -1,7 +1,14 @@
 # Live French captions of the khutba
 
-While a khutba is on air, the mosque's paired screens show a French translation a few seconds behind the speech, always
-marked “Traduction automatique”. Off by default: Settings → Screens, per mosque.
+While a khutba is on air, the mosque's paired screens show French a few seconds behind the speech. Off by default:
+Settings → Screens, per mosque. A mosque that turns it on chooses what is shown:
+
+- **sure texts only** (the default): verses in the published translation, known formulas and hadiths, French speech;
+- **with automatic translation**: everything else too, marked “Traduction automatique”. On 28 minutes of three real
+  khutbas, about a third of those sentences were wrong, some with the opposite meaning; that is why it is not the default.
+  The translation model is only downloaded and loaded with this choice.
+
+The hand-written French (`formulas.py`, `sayings.py`, the glossary) has not yet been read by a qualified person.
 
 ## What runs
 
@@ -14,8 +21,11 @@ live: speech that waited more than 12 s is dropped. It runs only while the state
    sentence that is neither for certain shows nothing.
 3. `meaning.py` decides what may be shown. The Quran is searched first and never machine-translated: a verse recognised
    for certain is shown in the published translation with its reference (the clauses recited, when it is long), one that
-   only resembles the Quran shows nothing. Known formulas and hadiths have a fixed French (`formulas.py`), shown only
-   when every word of them was heard and nothing denies them. The rest is translated.
+   only resembles the Quran shows nothing. Known formulas and hadiths have a fixed French (`formulas.py`, `sayings.py`),
+   shown only when every word of them was heard and nothing denies them. The rest is translated only if the mosque chose
+   it, with the sentence before as context and a glossary (`translate.py`). `doubt.py` then hides an answer that lost or
+   added a negation, names somebody the Arabic does not, or has an abnormal length, and any sentence in Maghrebi dialect,
+   which the models do not know. It cannot see a wrong word: what is shown is still an automatic translation.
 4. The back office keeps the last captions in memory for 60 s and serves them on `GET /api/v1/screen/captions`.
 
 ## On the Sada Studio computer

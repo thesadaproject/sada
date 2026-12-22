@@ -87,6 +87,7 @@ def _schema_de_l_ancien_systeme(conn) -> None:
         "recitation_translation",
         "captions_screens",
         "captions_engine",
+        "captions_automatic",
         "captions_remote_translation",
     ):
         if column in mosques:

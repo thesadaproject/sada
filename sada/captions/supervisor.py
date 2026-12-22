@@ -177,7 +177,7 @@ class Supervisor:
         from . import models
         from .settings import load
 
-        return models.files_ready(load())
+        return models.files_ready(load(), bool(self.wanted.get("machine")))
 
     def _run(self) -> None:
         while not self._stop.is_set():
@@ -218,12 +218,14 @@ class Supervisor:
             "api_port": self.port,
             "engine": self.wanted.get("engine") or "local",
             "translate": bool(self.wanted.get("translate")),
+            "machine": bool(self.wanted.get("machine")),
             "fetch_only": fetch,
             "draft": self.draft(),
         }
         if self.process is not None and not self.fetching and (not needed or config != self._config):
             self._end()
-        if self.process is not None and self.fetching and not (enabled and quiet):
+        other = config["machine"] != self._config.get("machine")  # not the same files
+        if self.process is not None and self.fetching and (other or not (enabled and quiet)):
             self._end()  # goes on from there after the live
         if self.process is None and (needed or fetch) and now >= (self._next_fetch if fetch else self._next):
             self.process, self._config, self.fetching = self._start(config), config, fetch
