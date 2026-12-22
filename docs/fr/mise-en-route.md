@@ -221,9 +221,9 @@ Au premier direct :
    actives en même temps.
 3 bis. La caméra passe à l'antenne quand l'imam est au minbar **et** commence à parler, à partir de
    2 minutes avant l'heure : le même visage, de face, au même endroit pendant 4 secondes, et quelques
-   secondes de parole (environ 7). Ni un visage silencieux ni quelques mots sans visage ne suffisent. Si la
-   caméra ne voit aucun visage, 20 secondes de parole continue lancent la khutba à partir de l'heure, comme
-   avant. Si c'était un essai de micro et que la personne repart, l'écran d'attente revient et la khutba
+   secondes de parole (environ 7). Ni un visage silencieux ni quelques mots sans visage ne suffisent. Tant
+   que la caméra ne montre personne au minbar, une voix seule (l'adhan, une annonce) ne lance rien avant
+   3 minutes de parole continue. Sans caméra utilisable, 20 secondes de parole suffisent, comme avant. Si c'était un essai de micro et que la personne repart, l'écran d'attente revient et la khutba
    reste à venir.
 4. Le direct est enregistré sur la machine.
 5. À l'arrêt, les enregistrements partent en tâche de fond vers le compartiment, si vous l'avez activé.
@@ -240,7 +240,8 @@ Les écrans déjà quittés sont enregistrés. La visite revient à la prochaine
 n'a pas été terminée ou passée. Vous pouvez aussi tout reprendre dans Réglages → Direct.
 
 **L'arrivée de l'imam n'est pas vue, ou quelqu'un d'autre lance la khutba.**
-Le visage doit être de face et assez grand : au moins 1/20 de la hauteur de l'image. Pour ne regarder que
+Le visage doit être de face et assez grand : au moins 6 % de la largeur de l'image (`SADA_FACE_MIN_SIZE`),
+pour ne pas compter les visages de la salle. Pour ne regarder que
 le minbar, donnez sa zone à l'orchestrateur, en fractions de l'image (gauche, haut, droite, bas) :
 `SADA_FACE_ROI=0.3,0.1,0.7,0.8`. La zone est agrandie avant l'analyse, donc un visage plus petit y est vu.
 `SADA_FACE_VOICE_S` (3 par défaut) règle la parole demandée en plus du visage. `SADA_FACE_START_S=0`

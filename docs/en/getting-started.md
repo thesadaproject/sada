@@ -221,8 +221,9 @@ On the first live:
    same time.
 3a. The camera goes on air when the imam is at the minbar **and** begins to speak, from 2 minutes before
    the time: the same face, seen from the front, at the same place for 4 seconds, and a few seconds of
-   speech (about 7). Neither a silent face nor a few words without a face is enough. When the camera sees
-   no face, 20 seconds of sustained speech start the khutba from its time, as before. If it was a microphone
+   speech (about 7). Neither a silent face nor a few words without a face is enough. While the
+   camera shows nobody at the minbar, a voice alone (the adhan, an announcement) starts nothing before
+   3 minutes of sustained speech. Without a usable camera, 20 seconds of speech are enough, as before. If it was a microphone
    test and the person leaves, the waiting screen comes back and the khutba is still to come.
 4. The live is recorded on the machine.
 5. On stopping, the recordings go in the background to the bucket, if you enabled it. The
@@ -239,7 +240,8 @@ The screens already left are saved. The visit comes back at the next sign-in as 
 been finished or skipped. You can also take everything up again in Settings → Live.
 
 **The imam's arrival is not seen, or somebody else starts the khutba.**
-The face must be seen from the front and be large enough: at least 1/20 of the height of the picture. To
+The face must be seen from the front and be large enough: at least 6 % of the width of the picture
+(`SADA_FACE_MIN_SIZE`), so that the faces of the room do not count. To
 look at the minbar only, give its zone to the orchestrator, as fractions of the picture (left, top, right,
 bottom): `SADA_FACE_ROI=0.3,0.1,0.7,0.8`. The zone is enlarged before it is analysed, so a smaller face is
 seen there. `SADA_FACE_VOICE_S` (3 by default) sets the speech asked for on top of the face.
