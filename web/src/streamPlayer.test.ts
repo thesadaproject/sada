@@ -124,4 +124,55 @@ describe("playStream", () => {
     expect(created).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalledWith("/api/v1/screen/whep", expect.anything());
   });
+
+  describe("a decoder that shows nothing", () => {
+    /** Connects, then answers each stats check with the next [received, decoded] pair. */
+    const connected = async (counts: [number, number][]) => {
+      vi.useFakeTimers();
+      let conn: { connectionState: string; onconnectionstatechange: (() => void) | null } | null = null;
+      const close = vi.fn();
+      class FakePeerConnection {
+        iceGatheringState = "complete";
+        connectionState = "new";
+        localDescription = { sdp: "v=0" };
+        onconnectionstatechange: (() => void) | null = null;
+        constructor() { conn = this; }
+        addTransceiver = vi.fn();
+        createOffer = vi.fn().mockResolvedValue({});
+        setLocalDescription = vi.fn().mockResolvedValue(undefined);
+        setRemoteDescription = vi.fn().mockResolvedValue(undefined);
+        getStats = vi.fn(async () => {
+          const [framesReceived, framesDecoded] = counts.shift() ?? [0, 0];
+          return new Map([["v", { type: "inbound-rtp", kind: "video", framesReceived, framesDecoded }]]);
+        });
+        close = close;
+      }
+      vi.stubGlobal("RTCPeerConnection", FakePeerConnection);
+      vi.stubGlobal("MediaStream", class { addTrack = vi.fn(); });
+      fetchMock.mockImplementation(async () => new Response("v=0", { status: 201 }));
+      const stop = playStream(document.createElement("video"), {
+        whepUrl: "/whep", hlsUrl: "/hls", onState: () => undefined,
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      conn!.connectionState = "connected";
+      conn!.onconnectionstatechange?.();
+      return { close, stop };
+    };
+
+    it("leaves WebRTC when pictures arrive and none is decoded", async () => {
+      const { close, stop } = await connected([[100, 0], [200, 0]]);
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(close).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(close).toHaveBeenCalledTimes(1);
+      stop();
+    });
+
+    it("keeps WebRTC while pictures are decoded, or while none arrives", async () => {
+      const { close, stop } = await connected([[100, 90], [200, 180], [200, 180], [200, 180], [300, 280]]);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(close).not.toHaveBeenCalled();
+      stop();
+    });
+  });
 });
