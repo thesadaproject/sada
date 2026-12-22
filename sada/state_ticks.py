@@ -103,7 +103,7 @@ class MachineTicks:
     def _wait_armed(self, sig: Signals, s: dt.datetime) -> None:
         if self._window_closed(sig):
             return
-        if self._voice_ok(sig) and sig.now >= s:
+        if self._voice_starts(sig) and sig.now >= s:
             self._go(State.BEFORE, sig, "démarrage anticipé : voix détectée")
             self._go(self._entry_state(), sig, f"voix {sig.voice_run:.0f}s (horaire)")
         elif self._voice_ok(sig):
@@ -114,7 +114,7 @@ class MachineTicks:
     def _wait_before(self, sig: Signals, s: dt.datetime) -> None:
         if self._window_closed(sig):
             return
-        if self._voice_ok(sig) and sig.now >= s:
+        if self._voice_starts(sig) and sig.now >= s:
             self._go(self._entry_state(), sig, f"voix {sig.voice_run:.0f}s (horaire)")
         elif self._face_ok(sig):
             self._start_on_face(sig)
@@ -130,7 +130,7 @@ class MachineTicks:
     def _wait_intermission(self, sig: Signals, s: dt.datetime) -> None:
         if self._window_closed(sig):
             return
-        if sig.now >= s and self._voice_ok(sig):
+        if sig.now >= s and self._voice_starts(sig):
             self._go(self._entry_state(), sig, "voix (2e session)")
         elif self._face_ok(sig):
             self._start_on_face(sig)

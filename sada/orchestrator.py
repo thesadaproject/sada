@@ -156,6 +156,7 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
                 roi=tuple(cfg.face_roi),
                 threshold=cfg.face_threshold,
                 hold_s=cfg.face_hold_s,
+                min_size=cfg.face_min_size,
             )
             self.faces = FaceMonitor(
                 cfg.camera_url, gate, width=cfg.face_width, height=cfg.face_height, fps=cfg.face_fps, log=log.info
@@ -340,17 +341,17 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
             face_settled=face_settled,
         )
 
-    def _face_signal(self) -> tuple[float | None, float]:
-        """(seconds without a face, seconds the same face has been there). When a Sada Studio composes the picture, its
+    def _face_signal(self) -> tuple[float | None, float | None]:
+        """(seconds without a face, seconds the same face has been there), None when nothing can tell. When a Sada Studio composes the picture, its
         stream shows the waiting screen, not the camera: only the Studio sees the minbar, and it says what it sees."""
         studio = self.live_stage.compositing == "studio"
         if studio and (seen := self._studio_face()) is not None:
             return seen
         if self.faces is None:
-            return None, 0.0
+            return None, None
         # a Studio that says nothing (older version): the camera is in its stream once the session is on air, so the
         # end still works; a face on its waiting screen is a printed one, and starts nothing
-        return self.faces.absence_run(), 0.0 if studio else self.faces.settled_run()
+        return self.faces.absence_run(), None if studio else self.faces.settled_run()
 
     def _studio_face(self) -> tuple[float | None, float] | None:
         ann = self.studio_poll.take()
@@ -559,7 +560,7 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
                             "present": face_here,
                             "absence_s": round(face_abs, 1) if face_abs is not None else None,
                             "score": round(face_score, 2) if face_score is not None else None,
-                            "settled_s": round(face_settled, 1),
+                            "settled_s": round(face_settled or 0.0, 1),
                         }
                         if self.faces or studio_eye
                         else {"mode": "off", "present": None, "absence_s": None, "score": None, "settled_s": 0.0}

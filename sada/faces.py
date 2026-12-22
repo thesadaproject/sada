@@ -108,6 +108,8 @@ class FaceGate:
     roi: tuple[float, ...] = (0.0, 0.0, 1.0, 1.0)  # x0, y0, x1, y1 as fractions
     threshold: float = 0.6  # minimum score for a frontal face
     hold_s: float = 4.0  # a face seen counts as "present" for this delay
+    min_size: float = 0.06  # smallest face that can "settle", as a share of the zone's width: a wide shot of the room
+    # is full of small faces that do not move, and none of them is about to give the khutba
     _last_face: float | None = field(default=None, repr=False)
     _last_seen: float | None = field(default=None, repr=False)
     last_score: float | None = field(default=None, repr=False)
@@ -131,7 +133,10 @@ class FaceGate:
         best = max(scores) if scores else 0.0
         self.last_score = best
         self._last_seen = now
-        self.settled_run = self.settled.update([f for f in faces if len(f) and float(f[-1]) >= self.threshold], now)
+        smallest = self.min_size * zone.shape[1]
+        self.settled_run = self.settled.update(
+            [f for f in faces if len(f) and float(f[-1]) >= self.threshold and float(f[2]) >= smallest], now
+        )
         if best >= self.threshold:
             self._last_face = now
         return self.present(now)
@@ -297,10 +302,10 @@ class FaceMonitor(threading.Thread):
         with self._lock:
             return self._absence if self._alive() else None
 
-    def settled_run(self) -> float:
-        """Seconds the same face has been standing at the minbar (0: nobody, or detection not usable)."""
+    def settled_run(self) -> float | None:
+        """Seconds the same face has been standing at the minbar (0: nobody), or None if detection is not usable."""
         with self._lock:
-            return self._settled if self._alive() else 0.0
+            return self._settled if self._alive() else None
 
     def last_score(self) -> float | None:
         with self._lock:

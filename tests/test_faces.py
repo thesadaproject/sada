@@ -278,4 +278,22 @@ def test_ni_le_visage_seul_ni_quelques_mots_seuls():
     w = Watch()
     assert w.until(12, 35, **SEEN) is State.BEFORE  # five minutes past the time, he still has not spoken
     assert w.step(60, voice_run=15.0) is State.BEFORE  # somebody speaks, nobody at the minbar
-    assert w.step(voice_run=20.0) is State.KHUTBA  # no face seen at all: a sustained voice, as before
+    assert w.step(voice_run=20.0) is State.KHUTBA  # no camera to ask: a sustained voice, as before
+
+
+def test_l_adhan_ne_lance_pas_la_khutba_quand_la_camera_voit_le_minbar_vide():
+    w = Watch()
+    w.until(12, 31)
+    for i in range(130):  # an adhan, back to the camera
+        assert w.step(voice_run=float(i), face_run=float(i), face_settled=0.0) is State.BEFORE
+    assert w.step(voice_run=180.0, face_run=130.0, face_settled=0.0) is State.KHUTBA  # an imam it cannot see
+
+
+def test_les_petits_visages_de_la_salle_ne_comptent_pas():
+    def run(width):
+        g = FaceGate(detect=lambda *_: [(300.0, 100.0, width, width, 0.9)])
+        for i in range(18):
+            g.update(np.zeros((360, 640, 3), np.uint8), i / 3)
+        return g.settled_run
+
+    assert run(24.0) == 0.0 and run(65.0) >= 4.0  # measured on real khutbas: the room 9 to 30 px, the imam 65 to 85

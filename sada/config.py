@@ -100,6 +100,9 @@ class Config(MachineParams):
     face: str = "yunet"  # off | yunet
     face_threshold: float = 0.6  # minimum score for a frontal face
     face_hold_s: float = 4.0  # a face seen counts as "present" for this delay
+    face_min_size: float = (
+        0.06  # smallest face that starts a session, as a share of the zone's width (a crowd is small)
+    )
     face_roi: list[float] = field(default_factory=lambda: [0.0, 0.0, 1.0, 1.0])  # x0,y0,x1,y1 as fractions
     face_fps: float = 3.0  # analysed frames per second
     face_width: int = 640

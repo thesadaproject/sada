@@ -396,10 +396,15 @@ class Machine(MachineCommands, MachineTicks):
     def _voice_ok(self, sig: Signals) -> bool:
         return sig.voice_run >= self.p.voice_start_s
 
+    def _voice_starts(self, sig: Signals) -> bool:
+        """A voice alone starts a planned session: soon when nothing can see the minbar, late when a camera does."""
+        sees = sig.face_settled is not None and self.p.face_start_s > 0
+        return sig.voice_run >= (max(self.p.voice_alone_s, self.p.voice_start_s) if sees else self.p.voice_start_s)
+
     def _face_ok(self, sig: Signals) -> bool:
         """The imam is at the minbar and has begun to speak, close enough to the time. A face alone starts nothing."""
         s, need = self.session, self.p.face_start_s
-        if s is None or need <= 0 or sig.face_settled < need or sig.voice_run < self.p.face_voice_s:
+        if s is None or need <= 0 or (sig.face_settled or 0.0) < need or sig.voice_run < self.p.face_voice_s:
             return False
         return sig.now >= s - dt.timedelta(minutes=self.p.avant_before_min)
 

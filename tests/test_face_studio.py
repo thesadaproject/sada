@@ -104,7 +104,7 @@ def test_whose_eyes_the_engine_uses():
     # an older Studio: the end still works from the stream, a face printed on its waiting screen starts nothing
     o, watched = engine("studio", None)
     o._watch_faces()
-    assert o._face_signal() == (3.0, 0.0) and watched == [True]
+    assert o._face_signal() == (3.0, None) and watched == [True]
 
 
 def test_a_start_undone_does_not_end_the_studio_slot():
