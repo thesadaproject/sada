@@ -312,7 +312,7 @@ describe("Screen receiver page (/ecran)", () => {
   /** A paired screen during a khutba captioned in French; `captions` answers /screen/captions. */
   function captionedScreen(
     captions: (after: number) => unknown,
-    { entry = "/ecran", enabled = (): boolean => true, recitation = () => following(null) as unknown } = {},
+    { entry = "/ecran", enabled = (): boolean => true, recitation = () => following(null) as unknown, running = true } = {},
   ) {
     localStorage.setItem(CREDENTIAL_KEY, "sscr_5.valid");
     fetchMock.mockImplementation((url: string) => {
@@ -320,6 +320,7 @@ describe("Screen receiver page (/ecran)", () => {
         return Promise.resolve(jsonResponse({
           name: "Salle", mosque: { name: "Mosquée Exemple", slug: "exemple" }, live: true, since: null, audio: false,
           idle: "black", poll_s: 5, rev: 1, recitation_screens: true, captions_screens: enabled(),
+          captions_live: running,
         }));
       }
       if (url === "/api/v1/screen/recitation") return Promise.resolve(jsonResponse(recitation()));
@@ -395,6 +396,13 @@ describe("Screen receiver page (/ecran)", () => {
     expect(screen.getByText("Traduction automatique")).toBeTruthy();
     expect(document.querySelector("video")).toBeNull();
     expect(playStreamMock).not.toHaveBeenCalled();
+  });
+
+  it("lite: the picture during a class, when nothing is being captioned", async () => {
+    captionedScreen(captionsOf([], 0), { entry: "/ecran?lite=1", running: false });
+    await tick(1000);
+    expect(document.querySelector("video")).toBeTruthy();
+    expect(screen.queryByText("Traduction automatique")).toBeNull();
   });
 
   it("lite: the normal page when captions are off", async () => {
