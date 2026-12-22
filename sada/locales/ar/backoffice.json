@@ -253,5 +253,6 @@
   "The check could not run: the mosque's time zone is invalid.": "تعذّر إجراء الفحص: المنطقة الزمنية للمسجد غير صالحة.",
   "process the sessions waiting for their post-live processing once, then exit (on demand)": "معالجة الجلسات المنتظرة بعد البث مرة واحدة ثم الخروج (عند الطلب)",
   "first put back to waiting the sessions left running by a stopped worker (no other worker running)": "أعد أولًا إلى الانتظار الجلسات التي تركها عامل متوقف قيد التشغيل (دون وجود عامل آخر يعمل)",
-  "{mosque}: {count} session(s) processed.": "{mosque}: تمت معالجة {count} جلسة."
+  "{mosque}: {count} session(s) processed.": "{mosque}: تمت معالجة {count} جلسة.",
+  "invalid slug: {slug} (lowercase letters without accents, digits and hyphens, {max} characters at most)": "معرّف غير صالح: {slug} (أحرف لاتينية صغيرة دون علامات وأرقام وشرطات، {max} حرفًا على الأكثر)"
 }

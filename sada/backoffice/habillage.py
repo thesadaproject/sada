@@ -328,14 +328,6 @@ def pistes(conn, k: dict) -> dict[str, list[dict]]:
     return langues(conn, k)["passages"]
 
 
-def langues_disponibles(conn, k: dict) -> list[str]:
-    """Langues servies par les .srt (téléchargés) et les .vtt (lus par le lecteur) : celles qui ont un passage.
-
-    Une langue peut être servie avant d'être complète (traduction en cours) : `langues()` dit où elle en est.
-    """
-    return list(langues(conn, k)["passages"])
-
-
 def alignements(conn, k: dict) -> dict[str, float]:
     """Décalage des temps de la séance (0 = son début) vers ceux de chaque vidéo : habillée (carton
     d'ouverture, silence coupé), d'origine (la vidéo de la séance, qui commence avec elle : aucun)."""

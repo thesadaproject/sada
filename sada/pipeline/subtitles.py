@@ -38,9 +38,8 @@ from .repair import is_loop
 from .translate import segment_ar, segment_fr, verse_fr
 from .verses import recited_arabic
 
-#: a subtitle line holds about 42 characters (YouTube's own guidance), two lines per cue
+#: a subtitle line holds about 42 characters (YouTube's own guidance)
 WIDTH = 42
-LINES = 2
 #: a cue stays on screen long enough to be read, never long enough to linger over a silence
 MIN_DURATION = 0.9
 MAX_DURATION = 7.0

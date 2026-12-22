@@ -44,7 +44,7 @@ router = APIRouter()
 
 # The control room refreshes every few seconds: a fresher snapshot than the dashboard's.
 STATUS_TTL = 3.0
-MAX_SDP = 64 * 1024
+MAX_SDP = live_watch.MAX_SDP
 
 
 def _path(ctx, which: str) -> str:
@@ -595,7 +595,7 @@ async def hls(which: str, name: str, ctx: CtxDep, session: str | None = None):
 # the user or the device and to the mosque. The stream name comes from the mosque, never from the request.
 
 WHIP_SESSION = live_watch.WHEP_SESSION
-ICE_TYPE = "application/trickle-ice-sdpfrag"
+ICE_TYPE = live_watch.ICE_TYPE
 
 
 def _studio_path(a: Actor) -> str:
@@ -672,11 +672,8 @@ async def whip_offer(request: Request, a: ActorDep):
     )
 
 
-@router.patch("/live/studio/whip/{session}")
-async def whip_ice(session: str, request: Request, a: ActorDep):
-    a.need_live()
-    if not WHIP_SESSION.match(session):
-        raise NotFound()
+async def _relay_ice(path: str, token: str, session: str, request: Request) -> Response:
+    """Late ICE candidates of a WHIP session, handed to the relay."""
     body = await request.body()
     if len(body) > MAX_SDP:
         return JSONResponse({"error": "bad request"}, status_code=400)
@@ -684,7 +681,7 @@ async def whip_ice(session: str, request: Request, a: ActorDep):
     if ctype != ICE_TYPE:
         return JSONResponse({"error": "unsupported"}, status_code=415)
     try:
-        r = await live_watch.whip_request("PATCH", _studio_path(a), _studio_token(a), session, body, ICE_TYPE)
+        r = await live_watch.whip_request("PATCH", path, token, session, body, ICE_TYPE)
     except live_watch.RelayUnavailable:
         return JSONResponse({"error": _("relay unavailable")}, status_code=503)
     if r.status_code == 404:
@@ -692,15 +689,29 @@ async def whip_ice(session: str, request: Request, a: ActorDep):
     return Response(status_code=204 if r.status_code in (200, 204) else 502)
 
 
+async def _relay_close(path: str, token: str, session: str) -> None:
+    try:
+        await live_watch.whip_request("DELETE", path, token, session)
+    except live_watch.RelayUnavailable:
+        pass  # the relay is gone, and the session with it
+
+
+def _whip_session(session: str) -> str:
+    if not WHIP_SESSION.match(session):
+        raise NotFound()
+    return session
+
+
+@router.patch("/live/studio/whip/{session}")
+async def whip_ice(session: str, request: Request, a: ActorDep):
+    a.need_live()
+    return await _relay_ice(_studio_path(a), _studio_token(a), _whip_session(session), request)
+
+
 @router.delete("/live/studio/whip/{session}")
 async def whip_close(session: str, a: ActorDep):
     a.need_live()
-    if not WHIP_SESSION.match(session):
-        raise NotFound()
-    try:
-        await live_watch.whip_request("DELETE", _studio_path(a), _studio_token(a), session)
-    except live_watch.RelayUnavailable:
-        pass  # the relay is gone, and the session with it
+    await _relay_close(_studio_path(a), _studio_token(a), _whip_session(session))
     a.audit("studio.whip.fin", session=session)
     return Response(status_code=200)
 
@@ -771,32 +782,12 @@ async def preview_whip_offer(request: Request, a: DeviceDep):
 
 @router.patch("/live/studio/preview/whip/{session}")
 async def preview_whip_ice(session: str, request: Request, a: DeviceDep):
-    if not WHIP_SESSION.match(session):
-        raise NotFound()
-    body = await request.body()
-    if len(body) > MAX_SDP:
-        return JSONResponse({"error": "bad request"}, status_code=400)
-    ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
-    if ctype != ICE_TYPE:
-        return JSONResponse({"error": "unsupported"}, status_code=415)
-    path = studio_preview.path_of(a.mosque)
-    try:
-        r = await live_watch.whip_request("PATCH", path, _preview_token(a), session, body, ICE_TYPE)
-    except live_watch.RelayUnavailable:
-        return JSONResponse({"error": _("relay unavailable")}, status_code=503)
-    if r.status_code == 404:
-        raise NotFound()
-    return Response(status_code=204 if r.status_code in (200, 204) else 502)
+    return await _relay_ice(studio_preview.path_of(a.mosque), _preview_token(a), _whip_session(session), request)
 
 
 @router.delete("/live/studio/preview/whip/{session}")
 async def preview_whip_close(session: str, a: DeviceDep):
-    if not WHIP_SESSION.match(session):
-        raise NotFound()
-    try:
-        await live_watch.whip_request("DELETE", studio_preview.path_of(a.mosque), _preview_token(a), session)
-    except live_watch.RelayUnavailable:
-        pass  # the relay is gone, and the session with it
+    await _relay_close(studio_preview.path_of(a.mosque), _preview_token(a), _whip_session(session))
     a.audit("studio.apercu.fin", session=session)
     return Response(status_code=200)
 

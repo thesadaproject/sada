@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import fatiha from "../../public/quran/1.json";
 import baqara from "../../public/quran/2.json";
+import contract from "../../../contract/studio.json";
 import najm from "../../public/quran/53.json";
 import {
   BASMALA,
@@ -38,6 +39,10 @@ describe("displayWord", () => {
     for (const word of ["مٌۢ", "عًۢا", "جٍۭ", "نۢ"]) {
       expect(displayWord(word)).toBe(word);
     }
+  });
+
+  it("agrees with Sada Studio (shared contract)", () => {
+    for (const { word, shown } of contract.display_word) expect(displayWord(word)).toBe(shown);
   });
 
   it("never changes the number of words", () => {

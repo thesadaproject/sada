@@ -13,8 +13,8 @@ import datetime as dt
 
 from test_setup_mode import make
 
-from sada import orchestrator as orch
 from sada import setup_mode, studio_link
+from sada.orchestrator_picture import PASSTHROUGH_SCENE
 from sada.state import REV_CLOCK, Machine, MachineParams, Signals, _RevClock
 
 DAY = dt.datetime(2026, 11, 20)
@@ -154,7 +154,7 @@ def test_studio_compositing_relays_the_stream_untouched(monkeypatch):
     o.set_overlay("banner", {"visible": True, "title": "Soirée"})
     o.set_mute(True)
     enc = o.encoder
-    assert enc.shown == [orch.PASSTHROUGH_SCENE]  # no slate drawn
+    assert enc.shown == [PASSTHROUGH_SCENE]  # no slate drawn
     assert enc.overlay is not None and enc.overlay.getbbox() is None  # an empty overlay layer
     assert enc.mic_on is True  # neither the scene nor the mute cut the studio's sound
     # the state goes on as usual, for the studio to read
@@ -162,7 +162,7 @@ def test_studio_compositing_relays_the_stream_untouched(monkeypatch):
     assert st["scene"] == "priere" and st["mic_muted"] is True and st["overlays"]["banner"]["visible"]
     o.manual("scene", "khutba")
     o.manual("janaza", "Untel")
-    assert enc.shown == [orch.PASSTHROUGH_SCENE] and enc.mic_on is True
+    assert enc.shown == [PASSTHROUGH_SCENE] and enc.mic_on is True
 
 
 def test_server_compositing_is_unchanged(monkeypatch):
@@ -191,7 +191,7 @@ def test_a_silent_back_office_keeps_the_mode_and_a_change_redraws(monkeypatch):
     o._follow_editor(ann())  # relay silent
     assert o.live_stage.compositing == "studio"
     o._sync()
-    assert o.encoder.shown[-1] == orch.PASSTHROUGH_SCENE
+    assert o.encoder.shown[-1] == PASSTHROUGH_SCENE
     o._follow_editor(ann(publisher=None), now=100.0)  # the studio's stream drops: a blip, nothing changes yet
     assert o.live_stage.compositing == "studio"
     o._follow_editor(ann(publisher=None), now=100.0 + o.STUDIO_GONE_S)  # gone for good: the server composes again
@@ -222,10 +222,10 @@ def test_the_rehearsal_of_a_studio_device_is_relayed_too(monkeypatch, tmp_path):
     o.run_dir = tmp_path
     o.set_setup(True, 60, compositing="studio")
     r = o.rehearsal
-    assert r.compositing == "studio" and r.encoder.shown == [orch.PASSTHROUGH_SCENE]
+    assert r.compositing == "studio" and r.encoder.shown == [PASSTHROUGH_SCENE]
     o.manual("scene", "priere", setup=True)
     o.set_mute(True, setup=True)
-    assert r.encoder.shown == [orch.PASSTHROUGH_SCENE] and r.encoder.mic_on is True
+    assert r.encoder.shown == [PASSTHROUGH_SCENE] and r.encoder.mic_on is True
     assert o.live_stage.compositing == "server"
     # renewed by someone composing on the server side: the rehearsal is drawn again
     o.set_setup(True, 60, compositing="server")

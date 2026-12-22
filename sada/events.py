@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import os
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import cached_property, partial
@@ -529,15 +528,6 @@ def read_raw(path: str | Path) -> list[dict]:
     for i, raw in enumerate(items):
         raw.setdefault("uid", uid_of(raw, i))  # same value as the one deduced from the position
     return items
-
-
-def write_raw(path: str | Path, items: Iterable[dict]) -> None:
-    """Atomically replace the programme: a reader never sees a half-written file."""
-    p = Path(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text(json.dumps({"events": list(items)}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, p)
 
 
 def instances_on(

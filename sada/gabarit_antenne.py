@@ -20,6 +20,7 @@ import threading
 import time
 
 from .i18n import _
+from .text import JOURS, french_date
 
 log = logging.getLogger("sada.gabarit_antenne")
 
@@ -30,12 +31,96 @@ ECRANS = ("avant", "priere", "entracte", "termine", "janaza", "dars_fin")
 # reste valide, et le moteur dessine alors son propre bandeau.
 BANDEAUX = ("khutba", "dars")
 
+# Variables a template may use. Sada Studio keeps the same list (`src/core/program/screen-fill.ts`).
+VARIABLES = (
+    "heure",
+    "date",
+    "jour",
+    "cours",
+    "titre",
+    "mosquee",
+    "ligne2",
+    "arabe",
+    "orateur",
+    "serie",
+    "seance",
+    "logo",
+    # intermission countdown, in the engine's format (scenes._countdown); empty on the other screens
+    "decompte",
+)
+
+# The Arabic line typed by the mosque that each screen shows.
+ARABE = {
+    "avant": "arabe_khutba",
+    "priere": "arabe_priere",
+    "janaza": "arabe_janaza",
+    "dars_fin": "arabe_dars",
+    "khutba": "arabe_khutba",
+    "dars": "arabe_dars",
+}
+
+
+def valeurs_ecran(ecran: str, moment, *, titre: str, mosquee: str, textes: dict[str, str]) -> dict[str, str]:
+    """Every variable of a template screen, empty when unknown: the only place they are computed.
+
+    The engine on air, the preview of the settings and the document sent to Sada Studio all use it, so the
+    three cannot show different texts. `textes`: the mosque's logo and Arabic lines (`variables_ecran`); no
+    Arabic line is ever made up.
+    The banners (khutba, dars) carry the session on air: title, second line, speaker, series and number. The
+    "avant" screen announces the session about to start when it is not a khutba.
+    """
+    valeurs = dict.fromkeys(VARIABLES, "")
+    now = getattr(moment, "now", None)
+    planned = getattr(moment, "planned", None)
+    ev = getattr(moment, "event", None)
+    valeurs.update(
+        titre=titre,
+        mosquee=mosquee,
+        logo=textes.get("logo") or "",
+        cours=getattr(getattr(moment, "next_event", None), "title", "") or "",
+        date=french_date(now) if now else "",
+    )
+    if planned:
+        valeurs.update(heure=f"{planned:%H} h {planned:%M}", jour=JOURS[planned.weekday()])
+    if ecran == "entracte" and moment is not None:
+        cible = countdown_target(moment)
+        if cible is not None:
+            from .scenes import _countdown
+
+            valeurs["decompte"] = _countdown(int((cible - moment.now).total_seconds()))
+    slot = ARABE.get(ecran, "")
+    if ecran == "avant" and ev is not None:
+        valeurs["titre"] = ev.get("title") or "Dars"
+        valeurs["cours"] = ev.get("title") or ""
+        slot = "arabe_dars"
+    valeurs["arabe"] = textes.get(slot) or ""
+    if ecran in BANDEAUX:
+        valeurs["ligne2"] = mosquee
+    if ecran == "dars":
+        valeurs["titre"] = "Dars"
+        if ev is not None:
+            valeurs.update(_seance(ev, mosquee))
+    return valeurs
+
+
+def _seance(ev: dict, mosquee: str) -> dict[str, str]:
+    """The class on air, for its banner."""
+    orateur, serie, no = ev.get("speaker") or "", ev.get("series") or "", ev.get("session_no")
+    bits = [mosquee, orateur, serie + (f" · séance {no}" if no else "") if serie else ""]
+    return {
+        "titre": ev.get("title") or "Dars",
+        "orateur": orateur,
+        "serie": serie,
+        "seance": str(no) if serie and no else "",
+        "ligne2": "  ·  ".join(b for b in bits if b),
+    }
+
 
 class AntenneGabarit:
     """Rend les écrans du direct avec le fichier importé, quand la mosquée en a un.
 
-    ``rendu`` est ce qui sait produire une image (une classe avec ``demarrer``, ``fermer`` et
-    ``image(ecran, variables) -> bytes``). Il est construit paresseusement : un moteur sans gabarit
+    ``rendu`` est ce qui sait produire une image (une classe avec ``start``, ``close`` et
+    ``image(page, variables) -> bytes``). Il est construit paresseusement : un moteur sans gabarit
     n'ouvre jamais de navigateur.
     """
 
@@ -92,76 +177,15 @@ class AntenneGabarit:
         return True
 
     # ------------------------------------------------------------------- rendu
-    # quel texte arabe saisir pour tel écran du gabarit
-    ARABE = {
-        "avant": "arabe_khutba",
-        "priere": "arabe_priere",
-        "janaza": "arabe_janaza",
-        "dars_fin": "arabe_dars",
-        "termine": "",
-        "entracte": "",
-        "khutba": "arabe_khutba",
-        "dars": "arabe_dars",
-    }
-
     def valeurs(self, ecran: str, moment=None) -> dict[str, str]:
-        """Les valeurs à poser dans la page : heure, nom de la mosquée, ligne arabe de cet écran.
-
-        Aucune ligne arabe n'est inventée : si la mosquée n'en a pas saisi, la place reste vide.
-        Les textes fixes de l'écran (titre, sous-titre, pied) viennent du fichier lui-même.
-        Pour le bandeau (khutba, dars), les textes de la séance en cours sont aussi fournis :
-        titre, deuxième ligne, orateur, série et séance. L'écran « avant » reçoit le titre, le cours
-        et la ligne arabe de la séance qui va commencer quand ce n'est pas une khutba.
-        """
-        valeurs = {
-            "mosquee": self._variables.get("nom") or getattr(self.cfg, "mosque_name", "") or "",
-            "logo": self._variables.get("logo", ""),
-            "ligne2": "",
-            "orateur": "",
-            "serie": "",
-            "seance": "",
-        }
-        nxt = getattr(moment, "next_event", None) if moment is not None else None
-        planned = getattr(moment, "planned", None) if moment is not None else None
-        ev = getattr(moment, "event", None) if moment is not None else None
-        valeurs["heure"] = f"{planned:%H} h {planned:%M}" if planned else ""
-        valeurs["cours"] = getattr(nxt, "title", "") or ""
-        valeurs["decompte"] = ""
-        if ecran == "entracte" and moment is not None:
-            cible = countdown_target(moment)
-            if cible is not None:
-                from .scenes import _countdown
-
-                valeurs["decompte"] = _countdown(int((cible - moment.now).total_seconds()))
-        valeurs["titre"] = getattr(self.cfg, "title", "") or ""
-        slot = self.ARABE.get(ecran, "")
-        if ecran == "avant" and ev is not None:
-            # the session about to start is not a khutba: the screen announces it
-            valeurs["titre"] = ev.get("title") or "Dars"
-            valeurs["cours"] = ev.get("title", "")
-            slot = "arabe_dars"
-        valeurs["arabe"] = self._variables.get(slot, "") if slot else ""
-        if ecran in BANDEAUX:
-            if ecran == "khutba":
-                valeurs["titre"] = getattr(self.cfg, "title", "") or ""
-                valeurs["ligne2"] = valeurs["mosquee"]
-            else:  # dars
-                if ev is None:
-                    valeurs["titre"] = "Dars"
-                    valeurs["ligne2"] = valeurs["mosquee"]
-                else:
-                    valeurs["titre"] = ev.get("title") or "Dars"
-                    bits = [valeurs["mosquee"]] if valeurs["mosquee"] else []
-                    if ev.get("speaker"):
-                        valeurs["orateur"] = ev["speaker"]
-                        bits.append(ev["speaker"])
-                    no = ev.get("session_no")
-                    if ev.get("series"):
-                        valeurs["serie"] = ev["series"]
-                        valeurs["seance"] = str(no) if no else ""
-                        bits.append(ev["series"] + (f" · séance {no}" if no else ""))
-                    valeurs["ligne2"] = "  ·  ".join(bits)
-        return valeurs
+        """Les valeurs à poser dans la page : voir `valeurs_ecran`."""
+        return valeurs_ecran(
+            ecran,
+            moment,
+            titre=getattr(self.cfg, "title", "") or "",
+            mosquee=self._variables.get("nom") or getattr(self.cfg, "mosque_name", "") or "",
+            textes=self._variables,
+        )
 
     def _rendre(self, ecran: str, moment=None) -> bytes:
         if self._rendu is None:
@@ -183,10 +207,8 @@ class AntenneGabarit:
             return None  # écran absent du fichier : on ne devine pas
         valeurs = self.valeurs(ecran, moment)
         with self._lock:
-            signature = self.variable_de_l_instant(ecran)
-            if ecran in BANDEAUX or ecran == "avant":
-                # these screens reflect the session (on air or about to start): a change redraws them
-                signature += "|" + repr(sorted(valeurs.items()))
+            # any value that changes (session, hour, date) redraws the screen
+            signature = self.variable_de_l_instant(ecran) + "|" + repr(sorted(valeurs.items()))
             deja = self._dernieres.get(ecran)
             if deja and deja[0] == signature:
                 return deja[1]

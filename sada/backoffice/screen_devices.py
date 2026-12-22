@@ -49,10 +49,6 @@ def _iso(ts: float | None) -> str | None:
 # ------------------------------------------------------------------ credential
 
 
-def is_screen_bearer(header: str | None) -> bool:
-    return (header or "").lower().startswith("bearer sscr_")
-
-
 def authenticate(
     conn, header: str | None, ip: str | None = None, user_agent: str | None = None, heartbeat: bool = False
 ) -> tuple[dict, dict]:
