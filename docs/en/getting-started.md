@@ -21,7 +21,7 @@ neither the database, nor the accounts, nor the settings: it prepares the machin
 
 | What it checks | What it does on its own | What it cannot do |
 | --- | --- | --- |
-| Python 3.10 or newer | — | install Python: the message points to python.org, "Add to PATH" box |
+| Python 3.11 or newer | — | install Python: the message points to python.org, "Add to PATH" box |
 | Python dependencies | reinstalls them with `pip` | — |
 | The screen renderer browser | downloads it (about 280 MB), once | — |
 | The `mediamtx` video relay | — | place it: a binary to put in `tools/bin`, on a live machine |

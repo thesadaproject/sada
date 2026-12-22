@@ -55,7 +55,7 @@ Nobody needs to stay behind the camera.
 
 ## Quick start
 
-Requirements: Python 3.10+, [uv](https://docs.astral.sh/uv/), Node.js 22+ (to build the front end), `ffmpeg`, and the
+Requirements: Python 3.11+, [uv](https://docs.astral.sh/uv/), Node.js 22+ (to build the front end), `ffmpeg`, and the
 [mediamtx](https://github.com/bluenviron/mediamtx) relay for live streaming
 (both can be dropped in `tools/bin/`).
 
