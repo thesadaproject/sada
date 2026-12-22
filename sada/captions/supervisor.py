@@ -135,7 +135,7 @@ class Supervisor:
         from .settings import load
 
         settings = load()
-        return models.asr_ready(settings) and models.mt_path(settings).is_file()
+        return models.asr_ready(settings) and models.mt_path(settings).is_file() and models.french_ready(settings)
 
     def _run(self) -> None:
         while not self._stop.is_set():

@@ -25,7 +25,7 @@ from ..pipeline.quran import load_verses
 from . import models
 from .meaning import Caption, Meaning, Quran
 from .segmenter import FRAME_BYTES, RATE, Segmenter, Utterance
-from .settings import Settings, load
+from .settings import FRENCH_MODEL, LANGUAGE_MODEL, Settings, load
 
 log = logging.getLogger("sada.captions")
 STATUS_S = 10.0
@@ -201,11 +201,20 @@ class Stats:
 
 
 def build_local(settings: Settings) -> LocalEars:
-    from .asr import ArabicRecogniser, WhisperRecogniser
+    from .asr import ArabicRecogniser, BilingualRecogniser, WhisperRecogniser
 
     where = models.asr_folder(settings)
-    kind = WhisperRecogniser if models.is_whisper(where) else ArabicRecogniser
-    return LocalEars(kind(where, settings.threads), settings.max_lag_s)
+    if models.is_whisper(where):
+        recogniser = WhisperRecogniser(where, settings.threads)
+    else:
+        recogniser = ArabicRecogniser(where, settings.threads)
+        if models.french_ready(settings):
+            recogniser = BilingualRecogniser(
+                recogniser,
+                WhisperRecogniser(models.folder(settings, LANGUAGE_MODEL[0]), settings.threads),
+                lambda: WhisperRecogniser(models.folder(settings, FRENCH_MODEL[0]), settings.threads),
+            )
+    return LocalEars(recogniser, settings.max_lag_s)
 
 
 def build_translator(settings: Settings):

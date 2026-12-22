@@ -85,6 +85,8 @@ _RESPECT = re.compile(
     r"علي\S* (?:الصلاة و ?)?السلام|رض(?:ي|وان) الله (?:تعالى )?(?:عن|علي)\S+|^وسلم(?= )|"
     r"(?:عز وجل|(?:جل|سل|جن) وعلا|سبحانه وتعالى|تبارك وتعالى)"
 )
+#: « عباد الله » opens a sentence of a khutba; without its vocative the model makes « brothers of Allah » of it.
+_CALL = re.compile(r"(?:(?<=^)|(?<=^و)|(?<=وكونوا ))(?:أيها |يا )?عباد الله(?= )")
 _VOWELS = re.compile("[\u064b-\u0652\u0670\u0640]")
 
 
@@ -373,7 +375,8 @@ class Meaning:
         for at, piece in runs:
             french = remote_french if remote_french and not any(recited) else ""
             if not french:
-                bare = " ".join(_RESPECT.sub(" ", _VOWELS.sub("", piece)).split())
+                bare = _CALL.sub("يا عباد الله،", _VOWELS.sub("", piece))
+                bare = " ".join(_RESPECT.sub(" ", bare).split())
                 french = self.translate(bare) if len(normalize(bare).split()) >= MIN_WORDS else ""
             shown = polish(french, piece)
             if shown:

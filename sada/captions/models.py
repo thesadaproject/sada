@@ -14,7 +14,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from .settings import Settings
+from .settings import FRENCH_MODEL, LANGUAGE_MODEL, Settings
 
 ASR_FILES = ["model.int8.onnx", "vocab.txt", "config.json", "model.bin", "tokenizer.json", "vocabulary.*",
              "preprocessor_config.json", "README.md"]  # fmt: skip
@@ -56,6 +56,13 @@ def asr_ready(s: Settings) -> bool:
     return is_whisper(where) or ((where / "vocab.txt").is_file() and (where / "model.int8.onnx").is_file())
 
 
+def french_ready(s: Settings) -> bool:
+    """The models that recognise French speech beside an Arabic-only one (Whisper needs none)."""
+    return is_whisper(asr_folder(s)) or all(
+        is_whisper(folder(s, name)) for name, _rev in (LANGUAGE_MODEL, FRENCH_MODEL)
+    )
+
+
 def llama_server(s: Settings) -> str | None:
     """llama.cpp's server: the configured one, the one beside the models, or the system's."""
     if s.llama:
@@ -89,6 +96,10 @@ def fetch(s: Settings) -> None:
         _fetch(s, s.asr_model, s.asr_revision, ASR_FILES)
     if not mt_path(s).is_file():
         _fetch(s, s.mt_model, s.mt_revision, [s.mt_file, "LICENSE*", "README.md"])
+    if not french_ready(s):
+        for name, revision in (LANGUAGE_MODEL, FRENCH_MODEL):
+            if not is_whisper(folder(s, name)):
+                _fetch(s, name, revision, ASR_FILES)
 
 
 def _field(number: int, data: bytes) -> bytes:

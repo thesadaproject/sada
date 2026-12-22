@@ -259,6 +259,10 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
             log.info(_("Stream stopped. Recordings: {files}", files=[r for r, _x in enc.recordings]))
             self._envoyer_rediffusions()
         self._save_sessions()
+        self._follow_captions(m)
+
+    def _follow_captions(self, m) -> None:
+        """Only the khutba is captioned: never a prayer, a class, nor the setup (its own stage)."""
         if self.captions is not None:
             self.captions.follow(m.stream_on and m.state == State.KHUTBA, m.mic_muted, warm=m.state == State.BEFORE)
 

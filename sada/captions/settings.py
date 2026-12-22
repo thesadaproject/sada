@@ -29,6 +29,10 @@ from ..pipeline.filesettings import FileSettings
 #: a hundredth of real time.
 ASR_MODEL = "OpenVoiceOS-Model-Exports/stt_ar_fastconformer_hybrid_large_pc_v1.0_onnx"
 ASR_REVISION = "41ddc50c387c4b0f94cdc3c781f33f177fdf19ff"
+#: French said during the khutba. The Arabic model writes Arabic letters whatever it hears, so a tiny Whisper (MIT)
+#: first tells which language it is (0.05 s), and a small one, loaded at the first French sentence, writes the French.
+LANGUAGE_MODEL = ("Systran/faster-whisper-tiny", "d90ca5fe260221311c53c58e660288d3deb8d356")
+FRENCH_MODEL = ("Systran/faster-whisper-small", "536b0662742c02347bc0e980a01041f333bce120")
 #: Tencent Hy-MT2 1.8B (Apache-2.0), 4 bits: about 1 s a sentence, 2.4 GB.
 MT_MODEL = "tencent/Hy-MT2-1.8B-GGUF"
 MT_REVISION = "6c541cd9ceb0f6ae60efb2c29fb597a498203db1"

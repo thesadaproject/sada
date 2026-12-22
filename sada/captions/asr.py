@@ -19,6 +19,8 @@ LANGUAGES = ("ar", "fr")
 #: Below this share of Arabic + French, the utterance is neither (or is not speech): nothing is shown. It is low on
 #: purpose: slow, chanted Arabic is regularly scored as English first, with 0.15 to 0.4 left for Arabic.
 MIN_LANGUAGE = 0.12
+#: French heard by the small model: on real sermons Arabic never went above 0.05, and French is above 0.95.
+MIN_FRENCH = 0.6
 MAX_TOKENS = 160
 
 
@@ -56,17 +58,24 @@ class WhisperRecogniser:
 
         self.model = WhisperModel(str(folder), device="cpu", compute_type="int8", cpu_threads=threads, num_workers=1)
 
-    def recognise(self, utterance: Utterance) -> Heard | None:
+    def _listen(self, utterance: Utterance):
+        """(encoded sound, probability of each language)."""
         import ctranslate2
         from faster_whisper.audio import pad_or_trim
-        from faster_whisper.tokenizer import Tokenizer
 
         audio = np.frombuffer(utterance.pcm, np.int16).astype(np.float32) / 32768.0
         extract = self.model.feature_extractor
-        frames = WINDOW_S * RATE // extract.hop_length
-        features = pad_or_trim(extract(audio), frames)
+        features = pad_or_trim(extract(audio), WINDOW_S * RATE // extract.hop_length)
         encoded = self.model.model.encode(ctranslate2.StorageView.from_array(np.ascontiguousarray(features[None])))
-        heard = {token[2:-2]: prob for token, prob in self.model.model.detect_language(encoded)[0]}
+        return encoded, {token[2:-2]: prob for token, prob in self.model.model.detect_language(encoded)[0]}
+
+    def languages(self, utterance: Utterance) -> dict[str, float]:
+        return self._listen(utterance)[1]
+
+    def recognise(self, utterance: Utterance) -> Heard | None:
+        from faster_whisper.tokenizer import Tokenizer
+
+        encoded, heard = self._listen(utterance)
         if sum(heard.get(code, 0.0) for code in LANGUAGES) < MIN_LANGUAGE:
             return None
         language = max(LANGUAGES, key=lambda code: heard.get(code, 0.0))
@@ -82,3 +91,18 @@ class WhisperRecogniser:
         )[0]
         text = tokenizer.decode(result.sequences_ids[0]).strip()
         return Heard(text, language, float(result.scores[0]), float(result.no_speech_prob)) if text else None
+
+
+class BilingualRecogniser:
+    """The Arabic model, unless what is said is French. `french` is loaded the first time it is needed."""
+
+    def __init__(self, arabic, ears, french):
+        self.arabic, self.ears, self._load, self._french = arabic, ears, french, None
+
+    def recognise(self, utterance: Utterance) -> Heard | None:
+        if self.ears.languages(utterance).get("fr", 0.0) < MIN_FRENCH:
+            return self.arabic.recognise(utterance)
+        if self._french is None:
+            self._french = self._load()
+        heard = self._french.recognise(utterance)
+        return heard if heard is not None and heard.language == "fr" else None

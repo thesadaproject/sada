@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from test_recitation import SAMPLE_VERSES
 
-from sada.captions import meaning, models, segmenter, settings, supervisor, worker
+from sada.captions import asr, meaning, models, segmenter, settings, supervisor, worker
 from sada.captions.asr import Heard
 from sada.captions.meaning import Meaning, Quran
 from sada.captions.segmenter import FRAME_BYTES, Segmenter, Utterance
@@ -56,6 +56,29 @@ def test_a_gap_forgets_what_was_being_said():
         s.feed(LOUD)
     s.reset()
     assert [u for _n in range(frames(2)) if (u := s.feed(QUIET))] == []
+
+
+def test_french_speech_never_reaches_the_arabic_model():
+    class Model:
+        def __init__(self, language, french=0.0):
+            self.language, self.french = language, french
+
+        def languages(self, _u):
+            return {"fr": self.french, "en": 0.6}
+
+        def recognise(self, _u):
+            return Heard("…", self.language)
+
+    loaded = []
+
+    def french():
+        loaded.append(1)
+        return Model("fr")
+
+    u = Utterance(b"", 0, 5)
+    assert asr.BilingualRecogniser(Model("ar"), Model("", 0.05), french).recognise(u).language == "ar" and not loaded
+    both = asr.BilingualRecogniser(Model("ar"), Model("", 0.97), french)
+    assert [both.recognise(u).language for _n in range(2)] == ["fr", "fr"] and loaded == [1]
 
 
 # ------------------------------------------------------------------ dropping under load
@@ -321,6 +344,20 @@ def test_a_silent_back_office_changes_nothing():
     s._ask = silent
     look(supervisor.ASK_S)
     assert s.process is started[0] and started[0].returncode is None
+
+
+def test_only_a_khutba_is_followed(monkeypatch):
+    from types import SimpleNamespace
+
+    from sada.orchestrator import Orchestrator
+    from sada.state import State
+
+    seen = []
+    o = Orchestrator.__new__(Orchestrator)
+    o.captions = SimpleNamespace(follow=lambda active, muted, warm: seen.append((active, muted, warm)))
+    for state in State:
+        o._follow_captions(SimpleNamespace(state=state, stream_on=state != State.IDLE, mic_muted=False))
+        assert seen[-1] == (state == State.KHUTBA, False, state == State.BEFORE), state
 
 
 def test_nothing_of_the_live_waits_for_the_captions():
