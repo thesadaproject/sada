@@ -1,4 +1,4 @@
-"""Textes du front (web/src/i18n.ts) : aucune clé ne doit pouvoir s'afficher à l'écran.
+"""Textes du front (web/src/locales/) : aucune clé ne doit pouvoir s'afficher à l'écran.
 
 Le front n'a pas de suite de tests JavaScript : on lit le fichier de traductions comme du texte
 et on en reconstruit l'arbre des clés (littéraux d'objet, chaînes et commentaires seulement).
@@ -11,6 +11,7 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[1]
 I18N = RACINE / "web" / "src" / "i18n.ts"
+LANGUES = RACINE / "web" / "src" / "locales"
 SRC = RACINE / "web" / "src"
 PIPELINE = RACINE / "sada" / "pipeline"
 
@@ -75,9 +76,9 @@ def _chaine(texte: str, i: int) -> tuple[str, int]:
 
 
 def _langue(nom: str) -> dict:
-    texte = I18N.read_text(encoding="utf-8")
-    m = re.search(rf"^const {nom}(?::[^=]+)? = \{{", texte, re.M)
-    assert m, f"objet `{nom}` introuvable dans i18n.ts"
+    texte = (LANGUES / f"{nom}.ts").read_text(encoding="utf-8")
+    m = re.search(rf"^export const {nom}(?::[^=]+)? = \{{", texte, re.M)
+    assert m, f"objet `{nom}` introuvable dans web/src/locales"
     return _objet(texte, m.end() - 1)[0]
 
 
