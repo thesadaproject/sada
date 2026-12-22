@@ -76,9 +76,35 @@ def test_french_speech_never_reaches_the_arabic_model():
         return Model("fr")
 
     u = Utterance(b"", 0, 5)
-    assert asr.BilingualRecogniser(Model("ar"), Model("", 0.05), french).recognise(u).language == "ar" and not loaded
+    assert asr.BilingualRecogniser(Model("ar"), Model("", 0.01), french).recognise(u).language == "ar" and not loaded
     both = asr.BilingualRecogniser(Model("ar"), Model("", 0.97), french)
     assert [both.recognise(u).language for _n in range(2)] == ["fr", "fr"] and loaded == [1]
+
+
+def test_a_sentence_mixing_both_languages_is_never_nonsense():
+    class Said:
+        def __init__(self, heard=None, french=lambda u: 0.0):
+            self.heard, self.french, self.seen = heard, french, None
+
+        def languages(self, u):
+            return {"fr": self.french(u)}
+
+        def recognise(self, u):
+            self.seen = u
+            return self.heard
+
+    def hear(second, french=lambda _u: 0.2, seconds=10):
+        arabic = Said(Heard("كلام", "ar"))
+        ears = asr.BilingualRecogniser(arabic, Said(french=french), lambda: Said(second))
+        return ears.recognise(Utterance(b"\0" * (seconds * 32000), 0, seconds)), arabic.seen
+
+    # doubtful: the better model decides, and nothing is shown when it is lost too
+    assert hear(Heard("Mes chers frères", "fr", -0.4))[0].language == "fr"
+    assert hear(Heard("كلام", "ar", -0.2))[0].text == "كلام"
+    assert hear(Heard("كلام", "ar", -1.1)) == (None, None)
+    # Arabic that ends in French without a pause: only the Arabic is given to the Arabic model
+    heard, seen = hear(None, lambda u: 0.9 if u.start > 5 else 0.01)
+    assert heard.language == "ar" and (seen.start, seen.end) == (0, 6.5) and len(seen.pcm) == 6.5 * 32000
 
 
 # ------------------------------------------------------------------ dropping under load

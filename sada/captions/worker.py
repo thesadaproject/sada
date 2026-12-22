@@ -316,7 +316,7 @@ def main() -> int:
     settings = load()
     remote = config.get("engine") == "gladia"
     publisher = Publisher(config["backoffice_url"], config.get("api_port") or 0)
-    if not models.asr_ready(settings) or not models.mt_path(settings).is_file():
+    if not models.asr_ready(settings) or not models.mt_path(settings).is_file() or not models.french_ready(settings):
         publisher.send("downloading", force=True)
         try:
             models.fetch(settings)

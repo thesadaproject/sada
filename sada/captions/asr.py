@@ -1,8 +1,8 @@
 """Speech recognition on this machine, on the CPU, one utterance at a time.
 
 The default is an Arabic CTC model run by sherpa-onnx. A CTranslate2 Whisper model may be configured instead: it also
-hears French, for much more work. Whisper listens through a 30 s window whatever the length of the speech, and that costs nearly all the time of a
-short utterance. The window is cut to `WINDOW_S`: same text on the sermons it was measured on, for half the work.
+hears French, for much more work. Whisper listens through a 30 s window whatever the length of the speech, and that
+costs nearly all the time of a short utterance. The window is cut to `WINDOW_S`: same text on the sermons it was measured on, for half the work.
 """
 
 from __future__ import annotations
@@ -19,8 +19,13 @@ LANGUAGES = ("ar", "fr")
 #: Below this share of Arabic + French, the utterance is neither (or is not speech): nothing is shown. It is low on
 #: purpose: slow, chanted Arabic is regularly scored as English first, with 0.15 to 0.4 left for Arabic.
 MIN_LANGUAGE = 0.12
-#: French heard by the small model: on real sermons Arabic never went above 0.05, and French is above 0.95.
-MIN_FRENCH = 0.6
+#: Share of French, heard by the smallest model, below which an utterance is Arabic. On an hour of a khutba given in
+#: both languages, plain Arabic stays below it and plain French is above 0.9; what stands between is a sentence that
+#: mixes them (a French sentence around an Arabic formula), often scored as Arabic: the better model decides there.
+MIN_FRENCH = 0.045
+MIN_MIXED_LOGPROB = -0.42  # both languages in one utterance, and neither model follows it
+EDGE_S = 3.5  # looked at on their own: a speaker changes language without a pause
+MIN_FRENCH_EDGE = 0.6
 MAX_TOKENS = 160
 
 
@@ -94,15 +99,34 @@ class WhisperRecogniser:
 
 
 class BilingualRecogniser:
-    """The Arabic model, unless what is said is French. `french` is loaded the first time it is needed."""
+    """The Arabic model, unless French is heard: it would write French in Arabic letters, words that mean nothing.
+    `french` is loaded the first time it is needed."""
 
     def __init__(self, arabic, ears, french):
         self.arabic, self.ears, self._load, self._french = arabic, ears, french, None
 
     def recognise(self, utterance: Utterance) -> Heard | None:
         if self.ears.languages(utterance).get("fr", 0.0) < MIN_FRENCH:
-            return self.arabic.recognise(utterance)
+            arabic = self._without_french_edges(utterance)
+            return self.arabic.recognise(arabic) if arabic is not None else None
         if self._french is None:
             self._french = self._load()
         heard = self._french.recognise(utterance)
-        return heard if heard is not None and heard.language == "fr" else None
+        if heard is None or heard.language == "fr":
+            return heard
+        return self.arabic.recognise(utterance) if heard.logprob >= MIN_MIXED_LOGPROB else None
+
+    def _without_french_edges(self, utterance: Utterance) -> Utterance | None:
+        """The utterance less its first or last seconds when they are French. The words lost there are lost: they
+        would be nonsense."""
+        if utterance.seconds < 2 * EDGE_S:
+            return utterance
+        size = round(EDGE_S * RATE) * 2
+        head = Utterance(utterance.pcm[:size], utterance.start, utterance.start + EDGE_S)
+        tail = Utterance(utterance.pcm[-size:], utterance.end - EDGE_S, utterance.end)
+        first, last = (self.ears.languages(edge).get("fr", 0.0) >= MIN_FRENCH_EDGE for edge in (head, tail))
+        if first and last:
+            return None
+        if first:
+            return Utterance(utterance.pcm[size:], head.end, utterance.end)
+        return Utterance(utterance.pcm[:-size], utterance.start, tail.start) if last else utterance
