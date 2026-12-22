@@ -350,19 +350,18 @@ describe("Screen receiver page (/ecran)", () => {
     const video = document.querySelector("video");
     await tick(100);
     expect(videoBox()).toContain("w-full");
-    expect(shown().map((l) => l.textContent)).toEqual(["Deux", "Trois"]);
+    expect(shown().map((l) => l.textContent)).toEqual(["Une", "Deux"]);
     expect(screen.getByText("Traduction automatique")).toBeTruthy();
+    await tick(2000);
+    expect(shown().map((l) => l.textContent)).toEqual(["Trois"]);
 
-    // A verse stands alone, with its reference.
-    segments = [...segments, said(4, "Craignez Allah", "33:70")];
-    await tick(1000);
+    // A verse stands alone, with its reference, and stays although speech follows at once.
+    segments = [...segments, said(4, "Craignez Allah", "33:70"), said(5, "Courte")];
+    await tick(2000);
     expect(shown().map((l) => l.textContent)).toEqual(["Craignez Allah"]);
     expect(screen.getByTestId("captions-panel").textContent).toContain("33:70");
-
-    // So does a long sentence.
-    segments = [...segments, said(5, "Courte"), said(6, "Longue ".repeat(30))];
-    await tick(1000);
-    expect(shown()).toHaveLength(1);
+    await tick(2000);
+    expect(shown().map((l) => l.textContent)).toEqual(["Courte"]);
 
     // Nothing said any more: nothing is left over the picture.
     await tick(21_000);

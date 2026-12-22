@@ -27,7 +27,7 @@ import {
   shouldNightlyReload,
   type ScreenPhase,
 } from "../screen/state";
-import { CAPTIONS_STALE_MS, SUBTITLES_STALE_MS, useCaptions } from "../screen/useCaptions";
+import { useCaptions } from "../screen/useCaptions";
 import { useHeld } from "../screen/useHeld";
 import { useRecitationPosition } from "../screen/useRecitationPosition";
 
@@ -572,7 +572,8 @@ export default function Screen() {
   const isLive = state.phase === "live";
   // Lite mode reads instead of watching: with captions on, the player and its <video> are never created.
   const captioned = isLive && Boolean(state.server?.captions_screens);
-  const textOnly = hostOpts.lite && captioned;
+  // Nothing is captioned outside a khutba: a class or a prayer keeps its picture, even in lite mode.
+  const textOnly = hostOpts.lite && captioned && state.server?.captions_live !== false;
   const playing = isLive && !textOnly;
   useEffect(() => {
     if (!playing || !state.credential || !videoRef.current) return;
@@ -644,7 +645,7 @@ export default function Screen() {
   const reciting = useHeld(position !== null, followRecitation);
   // French captions of the khutba are subtitles over the full picture: people watch the imam. Only the text-only
   // page gives them the whole screen. A recitation being followed always wins.
-  const captions = useCaptions(state.credential, isLive, captioned, textOnly ? CAPTIONS_STALE_MS : SUBTITLES_STALE_MS);
+  const captions = useCaptions(state.credential, isLive, captioned);
   const split = reciting;
   const recitationLabel = position
     ? `${position.surah}:${position.ayah}:${position.word}`
