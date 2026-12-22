@@ -105,7 +105,9 @@ jobs:
       - name: pip-audit (locked dependencies)
         run: |
           uv export --frozen --no-dev --no-emit-project --no-hashes -o "$RUNNER_TEMP/requirements.txt"
-          uvx pip-audit --disable-pip --no-deps -r "$RUNNER_TEMP/requirements.txt"
+          # CVE-2026-137940 (Pillow): no fixed release yet. A crafted image can crash ImageMath's integer divide, which
+          # this code never uses. Remove the exception once Pillow publishes a fix.
+          uvx pip-audit --disable-pip --no-deps --ignore-vuln CVE-2026-137940 -r "$RUNNER_TEMP/requirements.txt"
       - uses: actions/setup-node@v7
         with:
           node-version: 22
