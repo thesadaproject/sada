@@ -38,6 +38,23 @@ class Heard:
     logprob: float = 0.0
     no_speech: float = 0.0
     sure: bool = True  # False: it does not sound like Arabic speech (a chanted call to prayer, an echo, a noise)
+    # for the draft kept for after the live (draft.py): (word, start, end) from the start of the utterance, loudness
+    words: tuple[tuple[str, float, float], ...] = ()
+    levels: tuple[int, ...] = ()
+    model: str = ""
+
+
+def words_of(tokens: list[str], times: list[float], seconds: float) -> tuple[tuple[str, float, float], ...]:
+    """Words with their times, from the pieces of a CTC model (a piece that opens a word starts with a space)."""
+    words: list[list] = []
+    for token, at in zip(tokens, times, strict=False):
+        if token.startswith((" ", "\u2581")) or not words:
+            words.append([token.strip(" \u2581"), at, at])
+        else:
+            words[-1][0] += token
+        words[-1][2] = at
+    ends = [w[1] for w in words[1:]] + [seconds]
+    return tuple((w, s, min(e + 0.25, end)) for (w, s, e), end in zip(words, ends, strict=True) if w)
 
 
 class ArabicRecogniser:
@@ -48,6 +65,7 @@ class ArabicRecogniser:
 
         from .models import nemo_ctc
 
+        self.name = folder.name
         self.model = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
             str(nemo_ctc(folder)), str(folder / "vocab.txt"), num_threads=threads
         )
@@ -56,14 +74,17 @@ class ArabicRecogniser:
         stream = self.model.create_stream()
         stream.accept_waveform(RATE, np.frombuffer(utterance.pcm, np.int16).astype(np.float32) / 32768.0)
         self.model.decode_stream(stream)
-        text = stream.result.text.strip()
-        return Heard(text, "ar") if text else None
+        result = stream.result
+        text = result.text.strip()
+        words = words_of(result.tokens, result.timestamps, utterance.seconds)
+        return Heard(text, "ar", words=words, model=self.name) if text else None
 
 
 class WhisperRecogniser:
     def __init__(self, folder: Path, threads: int):
         from faster_whisper import WhisperModel
 
+        self.name = folder.name
         self.model = WhisperModel(str(folder), device="cpu", compute_type="int8", cpu_threads=threads, num_workers=1)
 
     def _listen(self, utterance: Utterance):
@@ -98,7 +119,9 @@ class WhisperRecogniser:
             return_no_speech_prob=True,
         )[0]
         text = tokenizer.decode(result.sequences_ids[0]).strip()
-        return Heard(text, language, float(result.scores[0]), float(result.no_speech_prob)) if text else None
+        if not text:
+            return None
+        return Heard(text, language, float(result.scores[0]), float(result.no_speech_prob), model=self.name)
 
 
 class BilingualRecogniser:
@@ -113,7 +136,11 @@ class BilingualRecogniser:
         if spoken.get("fr", 0.0) < MIN_FRENCH:
             arabic = self._without_french_edges(utterance)
             heard = self.arabic.recognise(arabic) if arabic is not None else None
-            return replace(heard, sure=spoken.get("ar", 0.0) >= MIN_ARABIC) if heard else None
+            if heard is None:
+                return None
+            late = arabic.start - utterance.start
+            words = tuple((w, s + late, e + late) for w, s, e in heard.words) if late else heard.words
+            return replace(heard, words=words, sure=spoken.get("ar", 0.0) >= MIN_ARABIC)
         if self._french is None:
             self._french = self._load()
         heard = self._french.recognise(utterance)

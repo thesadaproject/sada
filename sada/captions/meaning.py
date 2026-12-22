@@ -261,6 +261,7 @@ class Meaning:
         self._announced = False  # the last utterance ended on « Allah a dit »
         self._shown: dict[int, float] = {}
         self._last = ""
+        self.doubt = False  # the last utterance resembled the Quran without being recognised
 
     def reset(self) -> None:
         self._tail, self._tail_end, self._announced, self._last = [], -1e9, False, ""
@@ -269,6 +270,7 @@ class Meaning:
         """Captions of one utterance (`start`, `end` in seconds of the live). `remote_french` is a translation the
         remote provider already made of the whole utterance; it is only used when nothing in it is Quran."""
         text = " ".join(heard.text.split())
+        self.doubt = False
         if (
             not text
             or heard.logprob < MIN_LOGPROB
@@ -314,6 +316,7 @@ class Meaning:
         sung = formulas.find(words)
         found = self.quran.search(context + words, fresh=len(context))
         recited = found.quran[len(context) :]
+        self.doubt = any(recited) and not found.verses
         captions = [c for v in found.verses if (c := self._verse(v, end))]
         if not sure:  # hardly Arabic to the ear: only what is recognised word for word is worth showing
             return captions or [c for _s, _e, french in sung for c in self._once(french)]

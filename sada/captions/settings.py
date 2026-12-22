@@ -10,7 +10,7 @@ the speech): environment, then `data/captions.json` (or `SADA_CAPTIONS_CONFIG`),
     SADA_CAPTIONS_MT_MODEL       repository, or folder, of a translation model in GGUF
     SADA_CAPTIONS_MT_REVISION    commit of that repository
     SADA_CAPTIONS_MT_FILE        name of the GGUF file
-    SADA_CAPTIONS_LLAMA          path of llama.cpp's `llama-server` (default: downloaded with the models)
+    SADA_CAPTIONS_LLAMA          path of llama.cpp's `llama-server` (default: in the models folder, then the PATH)
     SADA_CAPTIONS_THREADS        CPU threads of the inference
     SADA_CAPTIONS_MAX_LAG_S      speech waiting longer than this is dropped rather than shown late
     SADA_CAPTIONS_REMOTE_MAX_S   hard limit of one remote session

@@ -482,7 +482,7 @@ export const en: typeof fr = {
     tabs: { mosque: "Mosque", prayer: "Prayer times", logo: "Logo", screens: "Screens", live: "Live", processing: "Processing", tarawih: "Tarawih" },
     screensHint: "Texts of the full-screen slates, one screen per tab.",
     captionsScreens: "Show the French translation of the khutba on screens",
-    captionsScreensHelp: "A few seconds behind the speech, marked “Traduction automatique”. Verses are shown in the Quran translation already in use, never translated by the machine. No audio is kept.",
+    captionsScreensHelp: "A few seconds behind the speech, marked “Traduction automatique”. Verses are shown in the Quran translation already in use, never translated by the machine. No audio is kept; the words are kept with the recording to prepare the transcript.",
     captionsEngine: "Khutba transcription",
     captionsEngineLocal: "On this machine (nothing leaves it)",
     captionsEngineGladia: "Gladia, online service",

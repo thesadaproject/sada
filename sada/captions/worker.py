@@ -1,6 +1,8 @@
-"""The captions process: reads the live's sound, writes French text to the back office. Nothing is kept.
+"""The captions process: reads the live's sound, writes French text to the back office. No sound is kept; the words
+are, beside the recording they belong to (`draft.py`).
 
-Started by `supervisor.py` with one JSON line on its standard input, then commands, one per line: `run`, `pause`.
+Started by `supervisor.py` with one JSON line on its standard input, then commands, one per line: `run`, `pause`,
+`at <recording> <clock time of its position 0>`.
 The end of the input ends the process, so it never outlives the orchestrator. It lowers its own priority: the
 encoder of the live always comes first. Its log never holds a word of what was said.
 """
@@ -8,6 +10,7 @@ encoder of the live always comes first. Its log never holds a word of what was s
 from __future__ import annotations
 
 import collections
+import dataclasses
 import json
 import logging
 import os
@@ -23,8 +26,9 @@ from .. import source
 from ..pipeline import binaries
 from ..pipeline.quran import load_verses
 from . import models
+from .draft import Draft, levels
 from .meaning import Caption, Meaning, Quran
-from .segmenter import FRAME_BYTES, RATE, Segmenter, Utterance
+from .segmenter import FRAME_BYTES, FRAME_MS, RATE, Segmenter, Utterance
 from .settings import FRENCH_MODEL, LANGUAGE_MODEL, Settings, load
 
 log = logging.getLogger("sada.captions")
@@ -149,7 +153,9 @@ class LocalEars:
 
     def feed(self, frame: bytes) -> None:
         if (utterance := self.segmenter.feed(frame)) is not None:
-            self.backlog.put(utterance)
+            # from the segmenter's own time, which stops with the sound, to the monotonic clock
+            shift = time.monotonic() - self.segmenter.n * FRAME_MS / 1000
+            self.backlog.put(Utterance(utterance.pcm, utterance.start + shift, utterance.end + shift))
 
     def gap(self) -> None:
         self.segmenter.reset()
@@ -164,7 +170,9 @@ class LocalEars:
             return None
         at, utterance = item
         heard = self.recogniser.recognise(utterance)
-        return (at, heard, utterance.start, utterance.end, None) if heard else None
+        if heard is None:
+            return None
+        return at, dataclasses.replace(heard, levels=tuple(levels(utterance.pcm))), utterance.start, utterance.end, None
 
     @property
     def dropped(self) -> int:
@@ -261,11 +269,12 @@ def build_remote(settings: Settings, publisher: Publisher, translate: bool):
 
 
 class Worker:
-    def __init__(self, ears, meaning: Meaning, publisher: Publisher, url: str):
+    def __init__(self, ears, meaning: Meaning, publisher: Publisher, url: str, draft: Draft | None = None):
         self.ears, self.meaning, self.publisher = ears, meaning, publisher
         self.running, self.over = threading.Event(), threading.Event()
         self.sound = Sound(url, self._frame, ears.gap)
         self.stats = Stats()
+        self.draft = draft or Draft(None)
 
     def _frame(self, frame: bytes) -> None:
         if self.running.is_set():
@@ -280,15 +289,29 @@ class Worker:
             self.sound.on.clear()
             self.ears.gap()
             self.ears.pause()
+        elif line.startswith("at "):
+            _at, recording, began = line.split()
+            self.draft.place(int(recording), float(began))
 
     def step(self, timeout: float = 0.5) -> None:
         item = self.ears.next(timeout)
         captions: list[Caption] = []
+        kept = None
         if item is not None and self.running.is_set():  # a microphone muted meanwhile: what was heard is dropped
             at, heard, start, end, french = item
             captions = self.meaning.read(heard, start, end, french)
             self.stats.add(at, len(captions))
+            kept = (
+                heard,
+                start,
+                end,
+                captions,
+                self.meaning.doubt or not heard.sure,
+                "gladia" if self.ears.state == "remote" else "local",
+            )
         self.publisher.send(self.ears.state, captions if self.running.is_set() else [])
+        if kept:
+            self.draft.add(*kept)
 
     def loop(self) -> None:
         self.sound.start()
@@ -330,7 +353,7 @@ def main() -> int:
     translator = build_translator(settings)
     meaning = Meaning(Quran(load_verses(), settings.threads), translator)
     ears = build_remote(settings, publisher, bool(config.get("translate"))) if remote else build_local(settings)
-    worker = Worker(ears, meaning, publisher, config["camera_url"])
+    worker = Worker(ears, meaning, publisher, config["camera_url"], Draft(config.get("draft")))
     threading.Thread(target=_commands, args=(worker,), daemon=True, name="captions-commands").start()
     log.info("captions: ready")
     try:

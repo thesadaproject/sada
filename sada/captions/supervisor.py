@@ -7,6 +7,7 @@ tried again later, less and less often.
 
 from __future__ import annotations
 
+import collections
 import json
 import logging
 import os
@@ -27,6 +28,7 @@ ASK_S = 10.0
 BACKOFF_S = (5.0, 15.0, 60.0, 300.0)
 STEADY_S = 120.0  # a process that lived this long starts again without waiting
 LEAVE_S = 5.0
+PLACES = 30  # the encoder tells its position late, never early: the earliest of these is the truest
 
 
 def launch(config: dict, threads: int) -> subprocess.Popen:
@@ -83,14 +85,19 @@ class Supervisor:
         start_process: Callable[[dict], subprocess.Popen] | None = None,
         models_ready: Callable[[], bool] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        draft: Callable[[], str] | None = None,
     ):
         self.url, self.port, self.camera_url, self.clock = backoffice_url, api_port, camera_url, clock
+        self.draft = draft or (lambda: "")
         self._ask, self._start, self._ready = (
             ask or self._fetch,
             start_process or self._launch,
             models_ready or self._models,
         )
         self.active = self.muted = self.warm = False
+        self.place: tuple[int, float] | None = None
+        self._placed: tuple[int, float] | None = None
+        self._begins: collections.deque[tuple[int, float]] = collections.deque(maxlen=PLACES)
         self.wanted: dict = {}
         self.process = None
         self.fetching = False  # the current process only downloads the models
@@ -103,9 +110,14 @@ class Supervisor:
 
     # -- the engine's side: no waiting, no I/O
 
-    def follow(self, active: bool, muted: bool, warm: bool = False) -> None:
-        """`active`: a khutba is on air. `warm`: one is about to be (the models are loaded meanwhile)."""
+    def follow(self, active: bool, muted: bool, warm: bool = False, position: tuple[int, float] | None = None) -> None:
+        """`active`: a khutba is on air. `warm`: one is about to be (the models are loaded meanwhile). `position`:
+        the recording being written and the seconds already in it."""
         self.active, self.muted, self.warm = active, muted, warm
+        if active and position is not None and position[1] > 0:
+            recording = position[0]
+            self._begins.append((recording, time.time() - position[1]))
+            self.place = recording, min(began for r, began in tuple(self._begins) if r == recording)
 
     def start(self) -> None:
         if self.url and self._thread is None:
@@ -167,6 +179,7 @@ class Supervisor:
             "engine": self.wanted.get("engine") or "local",
             "translate": bool(self.wanted.get("translate")),
             "fetch_only": fetch,
+            "draft": self.draft(),
         }
         if self.process is not None and not self.fetching and (not needed or config != self._config):
             self._end()
@@ -175,9 +188,14 @@ class Supervisor:
         if self.process is None and (needed or fetch) and now >= self._next:
             self.process, self._config, self.fetching = self._start(config), config, fetch
             self._started, self._told = now, ""
+            self._placed = None
             if not fetch:
                 log.info(_("Live captions: started"))
         if self.process is not None and not self.fetching:
+            place, known = self.place, self._placed
+            if place and (known is None or known[0] != place[0] or abs(known[1] - place[1]) > 0.1):
+                tell(self.process, f"at {place[0]} {place[1]:.3f}")
+                self._placed = place
             order = "run" if self.active and not self.muted else "pause"
             if order != self._told:
                 tell(self.process, order)

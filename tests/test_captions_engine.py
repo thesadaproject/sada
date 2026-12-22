@@ -401,10 +401,14 @@ def test_only_a_khutba_is_followed(monkeypatch):
 
     seen = []
     o = Orchestrator.__new__(Orchestrator)
-    o.captions = SimpleNamespace(follow=lambda active, muted, warm: seen.append((active, muted, warm)))
+    o.captions = SimpleNamespace(
+        follow=lambda active, muted, warm, position: seen.append((active, muted, warm, position))
+    )
+    o.encoder = SimpleNamespace(position=lambda: (1, 42.0), current_recording=lambda: "live_2.mkv")
     for state in State:
         o._follow_captions(SimpleNamespace(state=state, stream_on=state != State.IDLE, mic_muted=False))
-        assert seen[-1] == (state == State.KHUTBA, False, state == State.BEFORE), state
+        khutba = state == State.KHUTBA
+        assert seen[-1] == (khutba, False, state == State.BEFORE, (1, 42.0) if khutba else None), state
 
 
 def test_nothing_of_the_live_waits_for_the_captions():
@@ -430,3 +434,12 @@ def test_the_recognition_model_gets_its_metadata_without_touching_the_original(t
     out = models.nemo_ctc(tmp_path).read_bytes()
     assert out.startswith(b"weights") and b"vocab_size" in out and b"EncDecHybridRNNTCTCBPEModel" in out
     assert (tmp_path / "model.int8.onnx").read_bytes() == b"weights"
+
+
+def test_settled_words_are_given_to_the_translation_model():
+    from sada.captions.translate import prompt
+
+    assert "translates to" not in prompt("استثمرنا في كل شيء") and prompt("استثمرنا في كل شيء").endswith(
+        "استثمرنا في كل شيء"
+    )
+    assert "صلة الرحم translates to le maintien des liens de parenté" in prompt("أوصيكم بصِلة الرحم وصلة الرحم")
