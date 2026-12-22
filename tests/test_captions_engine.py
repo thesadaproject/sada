@@ -249,6 +249,9 @@ INTENTIONS = "إنما الأعمال بالنيات وإنما لكل امرئ 
         ("ليست كل بدعة ضلالة", "égarement"),
         ("ليست كل بدعة ضلالة وكل ضلالة في النار", "égarement"),
         ("وكل بدعة ضلالة وليس كل ضلالة في النار", "Feu"),
+        ("ليس إنما الأعمال بالنيات", "intention"),
+        ("كل بدعة ليست ضلالة", "égarement"),
+        ("وأشهد أن عيسى عبده ورسوله", "Muhammad"),
         ("ليس صحيحا أن من غشنا فليس منا", "trompe"),
         ("من غشنا فهو منا", "trompe"),
         ("وخلق الناس بخلق حسن", "comporte"),
@@ -298,7 +301,11 @@ def test_what_the_quran_says_is_shown_in_its_published_translation(quran, said, 
     ("said", "french"),
     [
         (INTENTIONS, "Les actes ne valent que par les intentions"),
-        (INTENTIONS.replace("بالنيات", "بالنياط"), None),  # another ending
+        ("إنما الأعمال بالنيات", "Les actes ne valent que par les intentions."),
+        ("اتق الله حيثما كنت", "Crains Allah où que tu sois."),
+        ("المؤمن للمؤمن كالبنيان", "Le croyant est pour le croyant comme un édifice."),
+        ("وكل بدعة ضلالة", "Toute innovation est un égarement."),
+        ("إنما الأعمال بالنياط", None),  # another ending
         (INTENTIONS.replace("الأعمال", "الأعمال الأعمال"), "Les actes ne valent"),  # a word repeated
         ("فإن أسدق الحديث كتاب الله وخير الهدي هدي محمد صلى الله عليه وسلم", "La parole la plus véridique"),
         ("فاستغفروه إنه هو الغفور الرحيم", "Demandez-Lui pardon"),

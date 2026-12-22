@@ -38,6 +38,16 @@ SENTENCES = {
         "Toute innovation est un égarement, et tout égarement mène au Feu."
     ),
     "أوصيكم ونفسي بتقوى الله": "Je vous recommande, ainsi qu'à moi-même, la crainte pieuse d'Allah.",
+    # the same, said in halves
+    "من يهده الله فلا مضل له": "Celui qu'Allah guide, nul ne peut l'égarer.",
+    "ومن يضلل فلا هادي له": "Celui qu'Allah égare, nul ne peut le guider.",
+    "فإن أصدق الحديث كتاب الله": "La parole la plus véridique est le Livre d'Allah.",
+    "وخير الهدي هدي محمد": "La meilleure guidée est celle de Muhammad ﷺ.",
+    "وخير الهدي هدي محمد صلى الله عليه وسلم": "La meilleure guidée est celle de Muhammad ﷺ.",
+    "وشر الأمور محدثاتها": "Les pires choses sont celles nouvellement introduites dans la religion.",
+    "وكل محدثة بدعة": "Toute chose nouvellement introduite dans la religion est une innovation.",
+    "وكل بدعة ضلالة": "Toute innovation est un égarement.",
+    "وكل ضلالة في النار": "Tout égarement mène au Feu.",
     # the call to prayer, just before the khutba and after it
     "الله أكبر": "Allah est le Plus Grand.",
     "حي على الصلاة": "Venez à la prière.",
@@ -54,6 +64,8 @@ SENTENCES = {
     "إنما الأعمال بالنيات وإنما لكل امرئ ما نوى": (
         "Les actes ne valent que par les intentions, et chacun n'a que ce dont il a eu l'intention."
     ),
+    "إنما الأعمال بالنيات": "Les actes ne valent que par les intentions.",
+    "وإنما لكل امرئ ما نوى": "Chacun n'a que ce dont il a eu l'intention.",
     "من غشنا فليس منا": "Celui qui nous trompe n'est pas des nôtres.",
     "لا يؤمن أحدكم حتى يحب لأخيه ما يحب لنفسه": (
         "Aucun de vous n'est vraiment croyant tant qu'il n'aime pas pour son frère ce qu'il aime pour lui-même."
@@ -62,16 +74,20 @@ SENTENCES = {
         "Il y a dans le corps un morceau de chair : s'il est sain, tout le corps est sain ;"
     ),
     "ألا وإن في الجسد مضغة": "Il y a dans le corps un morceau de chair :",
+    "إذا صلحت صلح الجسد كله": "S'il est sain, tout le corps est sain ;",
     "ألا وهي القلب": "c'est le cœur.",
     "وإذا فسدت فسد الجسد كله": "et s'il est corrompu, tout le corps est corrompu.",
     "المسلم من سلم المسلمون من لسانه ويده": (
         "Le musulman est celui dont la langue et la main épargnent les musulmans."
     ),
     "المسلم أخو المسلم لا يظلمه": "Le musulman est le frère du musulman : il ne l'opprime pas.",
+    "المسلم أخو المسلم": "Le musulman est le frère du musulman.",
+    "المؤمن للمؤمن كالبنيان": "Le croyant est pour le croyant comme un édifice.",
     "المؤمن للمؤمن كالبنيان يشد بعضه بعضا": (
         "Le croyant est pour le croyant comme un édifice dont les parties se soutiennent l'une l'autre."
     ),
     "كلكم راع وكلكم مسؤول عن رعيته": "Chacun de vous est un berger, et chacun est responsable de son troupeau.",
+    "كلكم راع وكلكم مسؤول": "Chacun de vous est un berger, et chacun est responsable.",
     "من كان يؤمن بالله واليوم الآخر فليقل خيرا أو ليصمت": (
         "Que celui qui croit en Allah et au Jour dernier dise du bien ou se taise."
     ),
@@ -88,6 +104,8 @@ SENTENCES = {
     "اتق الله حيثما كنت وأتبع السيئة الحسنة تمحها": (
         "Crains Allah où que tu sois, et fais suivre la mauvaise action d'une bonne, qui l'effacera."
     ),
+    "اتق الله حيثما كنت": "Crains Allah où que tu sois.",
+    "وأتبع السيئة الحسنة تمحها": "Fais suivre la mauvaise action d'une bonne, qui l'effacera.",
     "وخالق الناس بخلق حسن": "Et comporte-toi avec les gens avec un bon caractère.",
     # usually attributed to Umar, not to the Prophet
     "حاسبوا أنفسكم قبل أن تحاسبوا": "Demandez-vous des comptes avant qu'on ne vous en demande.",
@@ -100,6 +118,8 @@ SENTENCES = {
     "أقول قولي هذا وأستغفر الله العظيم لي ولكم": (
         "Je dis ces paroles et je demande pardon à Allah, l'Immense, pour moi et pour vous."
     ),
+    "بارك الله لي ولكم": "Qu'Allah nous bénisse, vous et moi.",
+    "وأستغفر الله العظيم لي ولكم": "Je demande pardon à Allah, l'Immense, pour moi et pour vous.",
     "فاستغفروه إنه هو الغفور الرحيم": "Demandez-Lui pardon : c'est Lui le Pardonneur, le Très Miséricordieux.",
     "اللهم اغفر للمسلمين والمسلمات والمؤمنين والمؤمنات الأحياء منهم والأموات": (
         "Ô Allah, pardonne aux musulmans et aux musulmanes, aux croyants et aux croyantes, vivants et morts."
@@ -110,7 +130,26 @@ SENTENCES = {
 
 #: Usable inside a longer sentence although they are short. The other short ones, and the ritual words, are only known
 #: when nothing else is said with them: « whoever says "there is no god but Allah" enters Paradise » is one sentence.
-_SHORT = {normalize(k) for k in ("من غشنا فليس منا", "وكونوا عباد الله إخوانا", "وخالق الناس بخلق حسن")}
+_SHORT = {
+    normalize(k)
+    for k in (
+        "إنما الأعمال بالنيات",
+        "من غشنا فليس منا",
+        "وكونوا عباد الله إخوانا",
+        "وخالق الناس بخلق حسن",
+        "اتق الله حيثما كنت",
+        "وأتبع السيئة الحسنة تمحها",
+        "المسلم أخو المسلم",
+        "المؤمن للمؤمن كالبنيان",
+        "كلكم راع وكلكم مسؤول",
+        "وخير الهدي هدي محمد",
+        "وشر الأمور محدثاتها",
+        "وكل محدثة بدعة",
+        "وكل بدعة ضلالة",
+        "وكل ضلالة في النار",
+        "بارك الله لي ولكم",
+    )
+}
 _RITUAL = {normalize("أشهد أن لا إله إلا الله")}
 #: First word to be heard as it is: without it, the sentence is the end of several verses.
 _EXACT = {normalize("فاستغفروه")}
@@ -155,7 +194,7 @@ def _opens(heard: str, word: str) -> bool:
         return True
     if word in _EXACT:
         return False
-    if heard in ("و" + word, "ف" + word):
+    if heard in ("و" + word, "ف" + word) or word == "و" + heard:
         return True
     bare = word[1:] if word[0] in "وف" and len(word) > 3 else word
     return len(bare) >= 3 and any(_same(heard, prefix + bare) for prefix in ("", "و", "ف"))
@@ -189,13 +228,17 @@ def find(words: list[str], every: bool = False) -> list[tuple[int, int, str]]:
             if end and not any(taken[at:end]):
                 taken[at:end] = [True] * (end - at)
                 found.append((at, end, french, inside))
-    known = taken[:]
+    found.sort()
+    if every:
+        return [(start, end, french) for start, end, french, _inside in found]
     whole = all(taken)
-    return [
-        (start, end, french)
-        for start, end, french, inside in sorted(found)
-        if every
-        or (inside or whole)
-        and not any(words[k] in _NEGATIONS and not known[k] for k in range(max(0, start - _NEGATION_REACH), start))
-        and words[end : end + 1] != ["الا"]
-    ]
+    shown = []
+    refused = -1  # what a denied formula goes on with is denied too: « not every … is …, and every … »
+    for start, end, french, inside in found:
+        before = range(max(0, start - _NEGATION_REACH), start)
+        denied = any(words[k] in _NEGATIONS and not taken[k] for k in before) or words[end : end + 1] == ["الا"]
+        if denied or start == refused:
+            refused = end
+        elif inside or whole:
+            shown.append((start, end, french))
+    return shown
