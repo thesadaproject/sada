@@ -13,6 +13,7 @@ import {
   notifyHostState,
   parseHostOptions,
 } from "../screen/host-bridge";
+import CaptionsSubtitles from "../screen/CaptionsSubtitles";
 import CaptionsPanel from "../screen/CaptionsPanel";
 import QuranFollow from "../screen/QuranFollow";
 import {
@@ -26,7 +27,7 @@ import {
   shouldNightlyReload,
   type ScreenPhase,
 } from "../screen/state";
-import { useCaptions } from "../screen/useCaptions";
+import { CAPTIONS_STALE_MS, SUBTITLES_STALE_MS, useCaptions } from "../screen/useCaptions";
 import { useHeld } from "../screen/useHeld";
 import { useRecitationPosition } from "../screen/useRecitationPosition";
 
@@ -641,10 +642,10 @@ export default function Screen() {
   const followRecitation = isLive && Boolean(state.server?.recitation_screens);
   const { position } = useRecitationPosition(state.credential, isLive, followRecitation);
   const reciting = useHeld(position !== null, followRecitation);
-  // French captions of the khutba take the same place. A recitation being followed always wins.
-  const captions = useCaptions(state.credential, isLive, captioned);
-  const captioning = useHeld(captions.length > 0, captioned) || textOnly;
-  const split = reciting || captioning;
+  // French captions of the khutba are subtitles over the full picture: people watch the imam. Only the text-only
+  // page gives them the whole screen. A recitation being followed always wins.
+  const captions = useCaptions(state.credential, isLive, captioned, textOnly ? CAPTIONS_STALE_MS : SUBTITLES_STALE_MS);
+  const split = reciting;
   const recitationLabel = position
     ? `${position.surah}:${position.ayah}:${position.word}`
     : followRecitation
@@ -714,12 +715,9 @@ export default function Screen() {
         </div>
       )}
 
-      {captioning && !reciting && (
-        <div
-          data-testid="captions-panel"
-          className={`pointer-events-none absolute inset-y-0 right-0 ${textOnly ? "w-full" : "w-[68%]"}`}
-        >
-          <CaptionsPanel captions={captions} />
+      {captioned && !reciting && (
+        <div data-testid="captions-panel" className="pointer-events-none absolute inset-0">
+          {textOnly ? <CaptionsPanel captions={captions} /> : <CaptionsSubtitles captions={captions} />}
         </div>
       )}
 

@@ -343,27 +343,31 @@ describe("Screen receiver page (/ecran)", () => {
   });
   const shown = () => [...screen.getByTestId("captions-panel").querySelectorAll("p[class*=leading]")];
 
-  it("shows the last sentences beside the picture, the newest emphasised, without remounting the player", async () => {
+  it("subtitles the full picture with what was just said, without remounting the player", async () => {
     let segments = [said(1, "Une"), said(2, "Deux"), said(3, "Trois")];
     captionedScreen((after) => captionsOf(segments)(after));
     await tick(0);
     const video = document.querySelector("video");
     await tick(100);
-    expect(videoBox()).toContain("w-[32%]");
+    expect(videoBox()).toContain("w-full");
+    expect(shown().map((l) => l.textContent)).toEqual(["Deux", "Trois"]);
     expect(screen.getByText("Traduction automatique")).toBeTruthy();
 
+    // A verse stands alone, with its reference.
     segments = [...segments, said(4, "Craignez Allah", "33:70")];
     await tick(1000);
-    const lines = shown();
-    expect(lines.map((l) => l.textContent)).toEqual(["Deux", "Trois", expect.stringContaining("Craignez Allah")]);
-    expect(lines.map((l) => l.hasAttribute("data-newest"))).toEqual([false, false, true]);
+    expect(shown().map((l) => l.textContent)).toEqual(["Craignez Allah"]);
+    expect(screen.getByTestId("captions-panel").textContent).toContain("33:70");
 
-    // Nothing said any more: the sentences leave, the layout is held a while, then the picture is back.
-    await tick(50_000);
+    // So does a long sentence.
+    segments = [...segments, said(5, "Courte"), said(6, "Longue ".repeat(30))];
+    await tick(1000);
+    expect(shown()).toHaveLength(1);
+
+    // Nothing said any more: nothing is left over the picture.
+    await tick(21_000);
     expect(shown()).toHaveLength(0);
-    expect(videoBox()).toContain("w-[32%]");
-    await tick(95_000);
-    expect(screen.queryByTestId("captions-panel")).toBeNull();
+    expect(screen.queryByText("Traduction automatique")).toBeNull();
     expect(videoBox()).toContain("w-full");
     expect(document.querySelector("video")).toBe(video);
     expect(playStreamMock).toHaveBeenCalledTimes(1);
@@ -389,7 +393,7 @@ describe("Screen receiver page (/ecran)", () => {
   it("lite: text only while captions are on, no player at all", async () => {
     captionedScreen(captionsOf([], 0), { entry: "/ecran?lite=1" });
     await tick(1000);
-    expect(screen.getByTestId("captions-panel").className).toContain("w-full");
+    expect(screen.getByText("Traduction automatique")).toBeTruthy();
     expect(document.querySelector("video")).toBeNull();
     expect(playStreamMock).not.toHaveBeenCalled();
   });
