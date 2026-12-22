@@ -175,6 +175,27 @@ def test_ordinary_speech_is_translated(quran):
     assert (caption.kind, caption.ref, len(asked)) == ("speech", None, 1)
 
 
+def test_a_formula_inside_a_sentence_is_never_left_to_the_machine(quran):
+    meaning, asked = reader(quran)
+    said = "إن الحمد لله نحمده تعالى ونستعينه ونستغفره ونعوذ بالله من شرور أنفس"
+    shown = [c.text for c in meaning.read(Heard("بسم الله الرحمن الرحيم " + said, "ar"), 0, 9)]
+    assert not asked and any("nous Le louons, nous implorons Son aide" in text for text in shown), shown
+    said = "أيها المؤمنون تذكروا قول نبيكم من غشنا فليس منا فاحذروا الغش في بيعكم وشرائكم"
+    shown = [c.text for c in meaning.read(Heard(said, "ar"), 20, 29)]
+    assert shown == [
+        "Phrase traduite numéro 1.",
+        "Celui qui nous trompe n'est pas des nôtres.",
+        "Phrase traduite numéro 2.",
+    ]
+    assert not any("غشنا" in text for text in asked)
+
+
+def test_a_sound_that_is_hardly_arabic_shows_only_what_is_known(quran):
+    meaning, asked = reader(quran)
+    assert meaning.read(Heard("شركة النطاع للتجارة العامة", "ar", sure=False), 0, 5) == [] and not asked
+    assert [c.text for c in meaning.read(Heard("حي على الصلاة", "ar", sure=False), 9, 12)] == ["Venez à la prière."]
+
+
 def test_a_known_formula_has_a_fixed_translation(quran):
     m, asked = reader(quran)
     (caption,) = m.read(Heard("إن الحمد لله نحمده ونستعينه ونستغفره", "ar"), 0, 6)

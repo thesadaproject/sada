@@ -23,9 +23,11 @@ from ..pipeline import glossary, honorifics
 from ..pipeline.arabic import normalize
 from ..pipeline.language import translit_ratio
 from ..pipeline.repair import is_boilerplate
-from ..pipeline.verses import FORM_NORM, THRESH, WIN
+from ..pipeline.verses import THRESH, WIN
 from ..text import arabic_ratio, has_arabic
+from . import formulas
 from .asr import Heard
+from .formulas import FIXED
 
 SUSPECT_WINDOW = 79.0
 SUSPECT_WHOLE = 74.0
@@ -42,31 +44,6 @@ MIN_COVERAGE = 0.4
 REPEAT_S = 60.0
 MAX_CHARS = 420  # a long verse is cut at a clause: a screen is read in a few seconds
 FIXED_MATCH = 78.0
-
-#: The opening of nearly every khutba (khutbat al-haja), whose wording is known: chanted, it is heard badly.
-OPENING = {
-    "إن الحمد لله نحمده ونستعينه ونستغفره": "Louange à Allah : nous Le louons, nous implorons Son aide et Son pardon.",
-    "ونعوذ بالله من شرور أنفسنا ومن سيئات أعمالنا": (
-        "Nous cherchons protection auprès d'Allah contre le mal de nos âmes et contre nos mauvaises actions."
-    ),
-    "من يهده الله فلا مضل له ومن يضلل فلا هادي له": (
-        "Celui qu'Allah guide, nul ne peut l'égarer ; celui qu'Il égare, nul ne peut le guider."
-    ),
-    "وأشهد أن محمدا عبده ورسوله": "J'atteste que Muhammad est Son serviteur et Son messager.",
-    "فإن أصدق الحديث كتاب الله وخير الهدي هدي محمد صلى الله عليه وسلم": (
-        "La parole la plus véridique est le Livre d'Allah, et la meilleure guidée est celle de Muhammad ﷺ."
-    ),
-    "وشر الأمور محدثاتها وكل محدثة بدعة": (
-        "Les pires choses sont les nouveautés, et toute nouveauté est une innovation."
-    ),
-    "وكونوا عباد الله إخوانا": "Soyez, ô serviteurs d'Allah, des frères.",
-    "وكل بدعة ضلالة وكل ضلالة في النار": (
-        "Toute innovation est un égarement, et tout égarement mène au Feu."
-    ),
-}  # fmt: skip
-#: Said after the Prophet's name: recognised with the rest, but it is no sentence of its own (honorifics write ﷺ).
-_BLESSING = normalize("صلى الله عليه وسلم")
-FIXED = {**{normalize(k): v for k, v in OPENING.items()}, **FORM_NORM, _BLESSING: ""}
 
 #: Announces a quotation of the Quran: what follows is recited, never translated here.
 _INTRO = re.compile(
@@ -225,7 +202,9 @@ def fixed(words: list[str]) -> str | None:
     for formula, french in sorted(FIXED.items(), key=lambda f: -len(f[0])):
         if len(formula) > len(text) * 1.25:
             continue
-        at = fuzz.partial_ratio_alignment(formula, text, score_cutoff=FIXED_MATCH)
+        at = fuzz.partial_ratio_alignment(
+            formula, text, score_cutoff=formulas.SHORT_MATCH if formula.count(" ") < 4 else FIXED_MATCH
+        )
         if at is None or sum(covered[at.dest_start : at.dest_end]) > 0.3 * len(formula):
             continue
         covered[at.dest_start : at.dest_end] = [True] * (at.dest_end - at.dest_start)
@@ -302,7 +281,7 @@ class Meaning:
         if arabic_ratio(text) < 0.3:
             self.reset()
             return self._french(text)
-        return self._arabic(text, start, end, remote_french)
+        return self._arabic(text, start, end, remote_french, heard.sure)
 
     def _french(self, text: str) -> list[Caption]:
         if len(_LATIN_WORD.findall(text)) < MIN_WORDS or translit_ratio(text) > 0.3:
@@ -315,7 +294,9 @@ class Meaning:
         self._last = text
         return [Caption(text)]
 
-    def _arabic(self, text: str, start: float, end: float, remote_french: str | None) -> list[Caption]:
+    def _arabic(
+        self, text: str, start: float, end: float, remote_french: str | None, sure: bool = True
+    ) -> list[Caption]:
         spoken: list[str] = []  # as heard, one entry per normalised word
         words: list[str] = []
         for token in text.split():
@@ -330,9 +311,12 @@ class Meaning:
             return []
         if known := fixed(words):
             return self._once(known)
+        sung = formulas.find(words)
         found = self.quran.search(context + words, fresh=len(context))
         recited = found.quran[len(context) :]
         captions = [c for v in found.verses if (c := self._verse(v, end))]
+        if not sure:  # hardly Arabic to the ear: only what is recognised word for word is worth showing
+            return captions or [c for _s, _e, french in sung for c in self._once(french)]
         # what follows an announcement is recited, whether it was recognised or not
         blocked = len(words) if announced and not any(recited) else 0
         joined = " ".join(words)
@@ -348,7 +332,9 @@ class Meaning:
         recited[:blocked] = [True] * blocked
         if honorifics.vocalised(text) and not all(recited):
             recited = [True] * len(words)  # speech is written bare: a vowelled text is a recitation
-        return self._speech(spoken, recited, remote_french, captions)
+        if not any(recited) and remote_french:
+            sung = []
+        return self._speech(spoken, recited, remote_french, captions, sung)
 
     def _verse(self, v: int, now: float) -> Caption | None:
         seen, self._shown[v] = self._shown.get(v), now
@@ -358,21 +344,33 @@ class Meaning:
         return Caption(shorten(verse["fr"]), "verse", f"{verse['surah']}:{verse['ayah']}")
 
     def _speech(
-        self, spoken: list[str], recited: list[bool], remote_french: str | None, verses: list[Caption]
+        self,
+        spoken: list[str],
+        recited: list[bool],
+        remote_french: str | None,
+        verses: list[Caption],
+        sung: list[tuple[int, int, str]],
     ) -> list[Caption]:
         runs: list[tuple[int, str]] = []
+        known = {start: (end, french) for start, end, french in sung if not any(recited[start:end])}
         n = 0
         while n < len(spoken):
             if recited[n]:
                 n += 1
                 continue
-            stop = next((k for k in range(n, len(spoken)) if recited[k]), len(spoken))
+            if n in known:
+                n = known[n][0]
+                continue
+            stop = next((k for k in range(n, len(spoken)) if recited[k] or k in known), len(spoken))
             if stop - n >= (WIN if any(recited) else MIN_WORDS):  # crumbs beside a recitation are misheard Quran
                 runs.append((n, " ".join(spoken[n:stop])))
             n = stop
         first_verse = next((k for k, r in enumerate(recited) if r), len(spoken))
         before, after = [], []
-        for at, piece in runs:
+        for at, piece in sorted([*runs, *((start, "") for start in known)]):
+            if not piece:
+                (before if at < first_verse else after).extend(self._once(known[at][1]))
+                continue
             french = remote_french if remote_french and not any(recited) else ""
             if not french:
                 bare = _CALL.sub("يا عباد الله،", _VOWELS.sub("", piece))

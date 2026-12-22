@@ -7,7 +7,7 @@ costs nearly all the time of a short utterance. The window is cut to `WINDOW_S`:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +23,8 @@ MIN_LANGUAGE = 0.12
 #: both languages, plain Arabic stays below it and plain French is above 0.9; what stands between is a sentence that
 #: mixes them (a French sentence around an Arabic formula), often scored as Arabic: the better model decides there.
 MIN_FRENCH = 0.045
+#: Share of Arabic below which the Arabic model may be writing down a noise ("company…" for a chanted call to prayer).
+MIN_ARABIC = 0.6
 MIN_MIXED_LOGPROB = -0.42  # both languages in one utterance, and neither model follows it
 EDGE_S = 3.5  # looked at on their own: a speaker changes language without a pause
 MIN_FRENCH_EDGE = 0.6
@@ -35,6 +37,7 @@ class Heard:
     language: str  # "ar" | "fr"
     logprob: float = 0.0
     no_speech: float = 0.0
+    sure: bool = True  # False: it does not sound like Arabic speech (a chanted call to prayer, an echo, a noise)
 
 
 class ArabicRecogniser:
@@ -106,9 +109,11 @@ class BilingualRecogniser:
         self.arabic, self.ears, self._load, self._french = arabic, ears, french, None
 
     def recognise(self, utterance: Utterance) -> Heard | None:
-        if self.ears.languages(utterance).get("fr", 0.0) < MIN_FRENCH:
+        spoken = self.ears.languages(utterance)
+        if spoken.get("fr", 0.0) < MIN_FRENCH:
             arabic = self._without_french_edges(utterance)
-            return self.arabic.recognise(arabic) if arabic is not None else None
+            heard = self.arabic.recognise(arabic) if arabic is not None else None
+            return replace(heard, sure=spoken.get("ar", 0.0) >= MIN_ARABIC) if heard else None
         if self._french is None:
             self._french = self._load()
         heard = self._french.recognise(utterance)
