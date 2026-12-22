@@ -3,7 +3,7 @@
 # Offline Qur'an recitation tracker (@tilawa/core + onnxruntime-node) for the post-live pipeline.
 # Keep only the Linux binary matching the target architecture (~25-46 MB instead of ~295 MB).
 # The scanner sources are required at build time; SADA_TILAWA=0 disables scanning at runtime.
-FROM node:22-bookworm-slim AS tilawa
+FROM node:23-bookworm-slim AS tilawa
 WORKDIR /tilawa
 COPY tools/tilawa/package.json tools/tilawa/package-lock.json tools/tilawa/scan.mjs tools/tilawa/NOTICE ./
 RUN npm ci --omit=dev \
