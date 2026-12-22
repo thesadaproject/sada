@@ -5,6 +5,8 @@ export const CAPTIONS_POLL_MS = 1_000;
 export const CAPTIONS_IDLE_POLL_MS = 5_000;
 /** A sentence leaves the screen this long after the server received it, even if nothing replaces it. */
 export const CAPTIONS_STALE_MS = 45_000;
+/** Subtitles cover the picture: they leave sooner, still long enough to read a long verse. */
+export const SUBTITLES_STALE_MS = 20_000;
 export const CAPTIONS_MAX_BACKOFF_MS = 30_000;
 export const CAPTIONS_KEPT = 3;
 
@@ -13,7 +15,12 @@ type Stored = { key: string; segments: ShownCaption[] } | null;
 const NONE: ShownCaption[] = [];
 
 /** The last French sentences of the khutba, oldest first, while the screen is live and the mosque enabled them. */
-export function useCaptions(credential: string | null, live: boolean, enabled: boolean): ShownCaption[] {
+export function useCaptions(
+  credential: string | null,
+  live: boolean,
+  enabled: boolean,
+  staleMs = CAPTIONS_STALE_MS,
+): ShownCaption[] {
   const [stored, setStored] = useState<Stored>(null);
   const key = credential && live && enabled ? credential : "";
 
@@ -61,7 +68,7 @@ export function useCaptions(credential: string | null, live: boolean, enabled: b
               ...kept,
               ...data.segments
                 .filter((s) => !known.has(s.seq))
-                .map((s) => ({ ...s, until: now + CAPTIONS_STALE_MS - s.age_ms })),
+                .map((s) => ({ ...s, until: now + staleMs - s.age_ms })),
             ];
           } else {
             kept = [];
@@ -89,7 +96,7 @@ export function useCaptions(credential: string | null, live: boolean, enabled: b
       controller?.abort();
       setStored(null);
     };
-  }, [key]);
+  }, [key, staleMs]);
 
   return key && stored?.key === key ? stored.segments : NONE;
 }
