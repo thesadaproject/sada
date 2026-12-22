@@ -63,6 +63,17 @@ mosques = sa.Table(
     sa.Column("captions_remote_translation", sa.Integer, nullable=False, server_default=_d("0")),
 )
 
+# Sessions of the remote captions still to be deleted at the provider (it keeps their sound until then). No address nor
+# text: only the number the provider gave. The row goes once the provider has deleted it (migration 10).
+captions_sessions = sa.Table(
+    "captions_sessions",
+    metadata,
+    sa.Column("id", sa.Text, primary_key=True),
+    sa.Column("mosque_id", sa.Integer, sa.ForeignKey("mosques.id"), nullable=False),
+    sa.Column("opened_at", sa.Float, nullable=False),
+    sa.Column("ended_at", sa.Float),
+)
+
 users = sa.Table(
     "users",
     metadata,
@@ -1021,6 +1032,10 @@ class DevicePairing(Base):
 
 class ScreenDevice(Base):
     __table__ = screen_devices
+
+
+class CaptionsSession(Base):
+    __table__ = captions_sessions
 
 
 class ScreenPairing(Base):

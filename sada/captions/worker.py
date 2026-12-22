@@ -19,6 +19,7 @@ import sys
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -125,6 +126,7 @@ class Publisher:
         self.url = backoffice_url.rstrip("/") + "/api/v1/internal/captions?" + urlencode({"port": api_port or 0})
         self.post = post or (lambda body: post_json(self.url, token(), body))
         self.run, self.n = uuid.uuid4().hex, 0
+        self.refused = False  # the back office answered that captions are off (or that this is a rehearsal)
         self._lock = threading.Lock()
         self._said = 0.0
 
@@ -136,8 +138,10 @@ class Publisher:
             segments = [{"text": c.text, "kind": c.kind, "ref": c.ref} for c in captions]
             try:
                 self.post({"run": self.run, "n": self.n, "state": state, "segments": segments[-8:]})
+                self.refused = False
                 return True
             except Exception as e:  # noqa: BLE001 — the back office being away never stops the captions
+                self.refused = getattr(getattr(e, "response", None), "status_code", 0) == 409
                 log.info("captions: not sent (%s)", type(e).__name__)
                 return False
 
@@ -226,12 +230,13 @@ def build_local(settings: Settings) -> LocalEars:
 
 
 def build_translator(settings: Settings):
+    """The translation model, or None when this machine cannot run it."""
     from .translate import LocalTranslator
 
     server = models.llama_server(settings)
     if server is None or not models.mt_path(settings).is_file():
         log.warning("captions: no translation model, only verses and formulas are shown")
-        return lambda _text: ""
+        return None
     return LocalTranslator(server, models.mt_path(settings), settings.threads)
 
 
@@ -269,7 +274,17 @@ def build_remote(settings: Settings, publisher: Publisher, translate: bool):
 
 
 class Worker:
-    def __init__(self, ears, meaning: Meaning, publisher: Publisher, url: str, draft: Draft | None = None):
+    def __init__(
+        self,
+        ears,
+        meaning: Meaning,
+        publisher: Publisher,
+        url: str,
+        draft: Draft | None = None,
+        translates: Callable[[str], bool] = lambda _state: True,
+    ):
+        """`translates(state)`: whether sentences are translated when the ears are in that state."""
+        self.translates = translates
         self.ears, self.meaning, self.publisher = ears, meaning, publisher
         self.running, self.over = threading.Event(), threading.Event()
         self.sound = Sound(url, self._frame, ears.gap)
@@ -309,8 +324,11 @@ class Worker:
                 self.meaning.doubt or not heard.sure,
                 "gladia" if self.ears.state == "remote" else "local",
             )
-        self.publisher.send(self.ears.state, captions if self.running.is_set() else [])
-        if kept:
+        state = self.ears.state
+        if state in ("local", "remote", "fallback") and not self.translates(state):
+            state = "untranslated"  # only verses and known formulas come out
+        self.publisher.send(state, captions if self.running.is_set() else [], force=kept is not None)
+        if kept and not self.publisher.refused:  # turned off meanwhile: nothing more is written
             self.draft.add(*kept)
 
     def loop(self) -> None:
@@ -323,6 +341,22 @@ class Worker:
         self.sound.on.clear()
         self.sound.close()
         self.ears.pause()
+
+
+def _wait_without_models(publisher: Publisher) -> None:
+    """A khutba is on air and the recognition model is not here: it is not fetched now, the live needs the network. The
+    console is told, until the orchestrator closes this process."""
+    over = threading.Event()
+
+    def listen() -> None:
+        for _line in sys.stdin:
+            pass
+        over.set()
+
+    threading.Thread(target=listen, daemon=True, name="captions-commands").start()
+    while not over.is_set():
+        publisher.send("unavailable")
+        over.wait(1.0)
 
 
 def _commands(worker: Worker) -> None:
@@ -339,21 +373,25 @@ def main() -> int:
     settings = load()
     remote = config.get("engine") == "gladia"
     publisher = Publisher(config["backoffice_url"], config.get("api_port") or 0)
-    if not models.asr_ready(settings) or not models.mt_path(settings).is_file() or not models.french_ready(settings):
+    if config.get("fetch_only"):  # the only time anything is downloaded: never during a live
         publisher.send("downloading", force=True)
-        try:
-            models.fetch(settings)
-        except Exception as e:  # noqa: BLE001
-            if not remote or config.get("fetch_only"):
-                raise
-            log.warning("captions: models not downloaded (%s)", type(e).__name__)
-    if config.get("fetch_only"):
+        models.fetch(settings)
+        return 0
+    if not remote and not models.asr_ready(settings):
+        log.warning("captions: the recognition model is not here, nothing is shown")
+        _wait_without_models(publisher)
+        publisher.send("off", force=True)
         return 0
     publisher.send("starting", force=True)
     translator = build_translator(settings)
-    meaning = Meaning(Quran(load_verses(), settings.threads), translator)
-    ears = build_remote(settings, publisher, bool(config.get("translate"))) if remote else build_local(settings)
-    worker = Worker(ears, meaning, publisher, config["camera_url"], Draft(config.get("draft")))
+    meaning = Meaning(Quran(load_verses(), settings.threads), translator or (lambda _text: ""))
+    remote_french = remote and bool(config.get("translate"))
+
+    def translates(state: str) -> bool:
+        return translator is not None or (remote_french and state == "remote")
+
+    ears = build_remote(settings, publisher, remote_french) if remote else build_local(settings)
+    worker = Worker(ears, meaning, publisher, config["camera_url"], Draft(config.get("draft")), translates)
     threading.Thread(target=_commands, args=(worker,), daemon=True, name="captions-commands").start()
     log.info("captions: ready")
     try:

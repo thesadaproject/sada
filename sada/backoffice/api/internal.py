@@ -285,6 +285,7 @@ def captions_wanted(
         return mid
     mosque = orm.first(conn, Mosque, id=mid) or {}
     wanted = captions_settings.wanted(mosque)
+    captions_live.air(mid, bool(air), bool(muted))
     if not wanted["enabled"] or wanted["engine"] != "local":
         captions_studio.clear(mid)
         return {"mosque_id": mid, **wanted}
@@ -324,7 +325,7 @@ def captions_session(request: Request, conn: ConnDep, port: int = 0):
     if not wanted["enabled"] or wanted["engine"] != "gladia" or setup_session.current(conn, mid) is not None:
         return JSONResponse({"error": _("live captions are off"), "code": "off"}, status_code=409)
     try:
-        return captions_remote.open_session(mid, wanted["translate"])
+        return captions_remote.open_session(conn, mid, wanted["translate"])
     except captions_remote.Refused as e:
         return JSONResponse({"error": _("remote transcription unavailable"), "code": e.code}, status_code=503)
 
@@ -335,7 +336,7 @@ def captions_session_end(request: Request, conn: ConnDep, port: int = 0):
     mid = _caller(request, conn, port)
     if isinstance(mid, JSONResponse):
         return mid
-    captions_remote.close_all(mid)
+    captions_remote.close_all(conn, mid)
     return {"ok": True}
 
 

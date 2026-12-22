@@ -63,6 +63,59 @@ def test_the_screen_contract(env, relay):  # noqa: F811
     assert off["enabled"] is False and off["segments"] == []
 
 
+def engine(env, air, **said):
+    c = client(env, headers={internal.HEADER: internal.local_token()})
+    params = {"air": int(air), **said}
+    assert c.get("/api/v1/internal/captions", params=params).status_code == 200
+
+
+def test_the_screen_knows_whether_captions_are_being_produced(env, relay):  # noqa: F811
+    cred, _sid = pair(env)
+    c = bearer(env, cred)
+
+    def live():
+        return c.get("/api/v1/screen/state").json()["captions_live"]
+
+    relay.online = True
+    screen_devices._health_cache.clear()
+    assert live() is False
+    enable(env)
+    send(env, 1)
+    assert live() is False  # ready, but this is a class or a prayer
+    engine(env, True)
+    assert live() is True  # nothing said yet, a silence between two sentences: still true
+    send(env, 2, state="untranslated")
+    captions_live._produced.clear()
+    assert live() is False  # only verses would come out: the picture is better
+    send(env, 3)
+    assert live() is True
+    engine(env, False)
+    assert live() is False  # the prayer begins
+    engine(env, True)
+    assert live() is True
+    enable(env, False)
+    assert live() is False
+
+
+def test_the_screens_do_not_change_when_the_work_moves():
+    captions_live.reset()
+    captions_live.air(1, True, False, now=100.0)
+    captions_live.publish(1, RUN, 1, [], "local", now=100.0)
+    assert captions_live.running(1, now=101.0)
+    captions_live.publish(1, "b" * 32, 1, [], "starting", now=102.0)
+    assert captions_live.running(1, now=110.0)
+    captions_live.air(1, True, False, now=121.5)
+    assert not captions_live.running(1, now=122.0)  # it lasts: the picture comes back
+    captions_live.publish(1, "b" * 32, 2, [], "studio", now=123.0)
+    captions_live.air(1, True, True, now=124.0)
+    captions_live.publish(1, "b" * 32, 3, [], "starting", now=125.0)  # muted, the remote session is closed
+    for now in range(126, 200, 10):
+        captions_live.air(1, True, True, now=now)
+        assert captions_live.running(1, now=now)
+    assert not captions_live.running(1, now=196 + captions_live.AIR_TTL_S)  # the orchestrator is gone
+    captions_live.reset()
+
+
 def test_twenty_segments_at_most_and_they_expire():
     captions_live.reset()
     for n in range(1, 31):

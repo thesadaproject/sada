@@ -362,6 +362,16 @@ def test_a_translation_is_checked_before_it_is_shown(french, shown):
     assert meaning.polish(french, "اتقوا الله") == shown
 
 
+def test_a_long_verse_shows_the_clauses_recited():
+    text = " ".join(f"Proposition numéro {n} de ce long verset," for n in range(30))
+    first, middle, last = (meaning.excerpt(text, part) for part in ((0, 0.2), (0.5, 0.6), (0.9, 1)))
+    assert first.startswith("Proposition numéro 0 ") and first.endswith(" […]")
+    assert middle.startswith("[…] Proposition") and "numéro 15 " in middle and middle.endswith(" […]")
+    assert last.startswith("[…] Proposition") and last.endswith("numéro 29 de ce long verset,")
+    assert max(map(len, (first, middle, last))) <= meaning.MAX_CHARS + 10
+    assert meaning.excerpt("Un verset court.", (0.5, 1)) == "Un verset court."
+
+
 def test_a_long_text_is_cut_at_a_clause():
     text = "Une proposition assez longue pour le test, " * 20
     out = meaning.shorten(text)
@@ -404,6 +414,42 @@ def test_nothing_is_heard_nor_shown_while_paused(quran):
     assert set(sent[-1]) == {"run", "n", "state", "segments"}
 
 
+def test_the_console_is_told_when_nothing_is_translated(quran):
+    sent = []
+    w = worker.Worker(
+        Ears([]), reader(quran)[0], worker.Publisher("http://x", 0, post=sent.append), "none",
+        translates=lambda state: state == "remote",
+    )  # fmt: skip
+    w.step(0)
+    w.ears.state = "starting"
+    w.publisher.send(w.ears.state, force=True)
+    w.publisher._said = 0.0
+    w.ears.state = "remote"
+    w.publisher._said = float("-inf")
+    w.step(0)
+    assert [body["state"] for body in sent] == ["untranslated", "starting", "remote"]
+
+
+def test_nothing_more_is_written_once_the_captions_are_turned_off(quran, tmp_path):
+    import httpx
+
+    from sada.captions.draft import Draft
+
+    status = [200]
+
+    def post(_body):
+        httpx.Response(status[0], request=httpx.Request("POST", "http://x")).raise_for_status()
+
+    item = (0.0, Heard("أيها الإخوة الكرام إن حق الجار على جاره عظيم", "ar"), 40, 46, None)
+    book = Draft(str(tmp_path / "captions.jsonl"), clock=lambda: 1000.0, monotonic=lambda: 50.0)
+    book.place(0, 900.0)
+    w = worker.Worker(Ears([item] * 3), reader(quran)[0], worker.Publisher("http://x", 0, post=post), "none", book)
+    w.running.set()
+    for status[0], lines in ((200, 1), (409, 1), (200, 2)):
+        w.step(0)
+        assert len(book.path.read_text(encoding="utf-8").splitlines()) == lines
+
+
 def test_a_back_office_that_does_not_answer_is_not_an_error():
     def post(_body):
         raise OSError("down")
@@ -436,7 +482,7 @@ class Process:
         return self.returncode
 
 
-def supervise(wanted, ready=True):
+def supervise(wanted, ready=True, ready_when=None):
     now, started = [0.0], []
 
     def start(config):
@@ -445,7 +491,7 @@ def supervise(wanted, ready=True):
 
     s = supervisor.Supervisor(
         "http://x", 0, lambda: "rtsp://cam", ask=lambda: wanted, start_process=start,
-        models_ready=lambda: ready, clock=lambda: now[0],
+        models_ready=ready_when or (lambda: ready), clock=lambda: now[0],
     )  # fmt: skip
 
     def look(after=1.0):
@@ -489,6 +535,70 @@ def test_models_are_fetched_ahead_of_the_first_live():
     assert started[0].config["fetch_only"] is True
 
 
+def test_nothing_is_downloaded_during_a_live():
+    s, started, look = supervise({"enabled": True}, ready=False)
+    look()
+    assert started[0].config["fetch_only"] is True
+    s.follow(False, False, live=True)  # a class, a prayer: the network belongs to the live
+    look()
+    assert started[0].returncode == 0 and s.process is None
+    s.follow(True, False, live=True)
+    look()
+    assert len(started) == 2 and started[1].config["fetch_only"] is False
+    s.follow(False, False)
+    look()
+    look()
+    assert started[-1].config["fetch_only"] is True and len(started) == 3
+
+
+def test_a_download_that_leaves_a_file_missing_is_a_failure():
+    here = []
+    s, started, look = supervise({"enabled": True}, ready_when=lambda: bool(here))
+    look()
+    for wait in (*supervisor.FETCH_BACKOFF_S, supervisor.FETCH_BACKOFF_S[-1]):
+        started[-1].returncode = 0  # says it worked
+        n = len(started)
+        look()
+        look(wait - 2)
+        assert len(started) == n, wait
+        look(2)
+        assert len(started) == n + 1 and started[-1].config["fetch_only"], wait
+    started[-1].returncode = 1
+    look()
+    n = len(started)
+    s.follow(True, False)  # a failed download does not delay a khutba
+    look()
+    assert len(started) == n + 1 and started[-1].config["fetch_only"] is False
+    s.follow(False, False)
+    here.append(1)
+    look()
+    look(9000)
+    assert len(started) == n + 1
+
+
+def test_a_download_is_checked_and_goes_on_where_it_stopped(monkeypatch, tmp_path):
+    import huggingface_hub
+
+    monkeypatch.setenv("SADA_CAPTIONS_MODELS", str(tmp_path))
+    monkeypatch.setenv("SADA_CAPTIONS_MT_FILE", "another.gguf")
+    folders = []
+
+    def download(_name, revision, local_dir, allow_patterns):
+        folders.append(local_dir)
+        local_dir.mkdir(parents=True, exist_ok=True)
+        if len(folders) == 1:
+            raise OSError("cut")
+        for name in ("model.int8.onnx", "vocab.txt", "model.bin"):
+            (local_dir / name).write_bytes(b"x")
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", download)
+    with pytest.raises(OSError):
+        models.fetch(settings.load())
+    with pytest.raises(models.ModelError):  # the translation file has another name in that repository
+        models.fetch(settings.load())
+    assert folders[0] == folders[1] and models.asr_ready(settings.load())
+
+
 def test_a_crash_is_retried_less_and_less_often():
     s, started, look = supervise({"enabled": True})
     s.follow(True, False)
@@ -526,7 +636,7 @@ def test_only_a_khutba_is_followed(monkeypatch):
     seen = []
     o = Orchestrator.__new__(Orchestrator)
     o.captions = SimpleNamespace(
-        follow=lambda active, muted, warm, position: seen.append((active, muted, warm, position))
+        follow=lambda active, muted, warm, position, live: seen.append((active, muted, warm, position))
     )
     o.encoder = SimpleNamespace(position=lambda: (1, 42.0), current_recording=lambda: "live_2.mkv")
     for state in State:

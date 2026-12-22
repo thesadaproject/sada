@@ -176,6 +176,8 @@ def test_a_draft_that_covers_too_little_changes_nothing(session):
     assert live_draft.transcribe([{**u, "language": "fr"} for u in said], wav, work, again) is None
     other = [{**u, "levels": said[(n + 3) % 6]["levels"][::-1]} for n, u in enumerate(said)]
     assert live_draft.transcribe(other, wav, work, again) is None  # not the sound of this recording
+    blind = [{**u, "levels": []} for u in said]
+    assert live_draft.transcribe(blind, wav, work, again) is None  # nothing to find their place with
     assert calls == []
 
 

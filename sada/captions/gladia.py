@@ -16,6 +16,7 @@ import time
 from collections.abc import Callable
 
 from .asr import Heard
+from .draft import levels
 from .segmenter import FRAME_MS
 
 log = logging.getLogger("sada.captions")
@@ -27,6 +28,39 @@ CHUNK_FRAMES = 4  # 120 ms of sound per message
 TRANSLATION_WAIT_S = 3.0
 END_WAIT_S = 3.0
 MIN_CONFIDENCE = 0.3
+MEMORY_S = 60.0  # of sound just sent, kept to know when it was captured and how loud it was
+HOLE_S = 0.5  # two frames captured further apart than this were not said one after the other
+
+
+class Sent:
+    """The sound sent to one session. The provider counts the seconds it received: only this knows when they were
+    captured, since what is said during a slow opening or a cut is late or never sent."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._frames: collections.deque[tuple[float, bytes]] = collections.deque(
+            maxlen=round(MEMORY_S * 1000 / FRAME_MS)
+        )
+        self._count = 0
+
+    def add(self, frames: list[tuple[float, bytes]]) -> None:
+        with self._lock:
+            self._frames += frames
+            self._count += len(frames)
+
+    def place(self, start: float, end: float) -> tuple[float, float, tuple[int, ...]] | None:
+        """(capture times of `start` and `end`, loudness) of seconds of the provider's clock; None when forgotten."""
+        with self._lock:
+            first = self._count - len(self._frames)
+            a = round(start * 1000 / FRAME_MS) - first
+            b = round(end * 1000 / FRAME_MS) - first
+            if a < 0 or a >= len(self._frames) or b <= a:
+                return None
+            said = [self._frames[n] for n in range(a, min(b, len(self._frames)))]
+        whole = next((n for n in range(1, len(said)) if said[n][0] - said[n - 1][0] > HOLE_S), len(said))
+        begun = said[0][0]
+        over = max(said[-1][0], begun + (len(said) - 1) * FRAME_MS / 1000) + FRAME_MS / 1000  # a burst came late
+        return begun, over, tuple(levels(b"".join(pcm for _at, pcm in said[:whole])))
 
 
 class RemoteEars:
@@ -47,7 +81,9 @@ class RemoteEars:
         self.left_s, self.backoff = max_s, backoff
         self._fallback, self._local, self._built = fallback, None, False
         self._connect = connect or self._websocket
-        self._frames: collections.deque[bytes] = collections.deque(maxlen=round(max_lag_s * 1000 / FRAME_MS))
+        self._frames: collections.deque[tuple[float, bytes]] = collections.deque(
+            maxlen=round(max_lag_s * 1000 / FRAME_MS)
+        )
         self._heard: queue.Queue = queue.Queue()
         self._waiting: collections.OrderedDict[str, list] = collections.OrderedDict()  # transcripts without French yet
         self._lock = threading.Lock()
@@ -71,7 +107,7 @@ class RemoteEars:
         self._wanted.set()
         if len(self._frames) == self._frames.maxlen:
             self.dropped_late += 1  # the oldest sound leaves: never late
-        self._frames.append(frame)
+        self._frames.append((time.monotonic(), frame))
         if not self._up.is_set() and self._local is not None:
             self._local.feed(frame)
 
@@ -150,12 +186,12 @@ class RemoteEars:
     def _session(self, session: dict) -> str:
         """Runs one session to its end: "paused", or why it stopped. A socket that falls is taken up again."""
         until = time.monotonic() + min(self.left_s, float(session.get("max_s") or self.left_s))
-        base = time.monotonic()  # the provider's clock starts with the first sound
+        began, sent = time.monotonic(), Sent()
         try:
             for _attempt in range(RESUMES + 1):
                 try:
                     with self._connect(session["url"]) as socket:
-                        ending = self._talk(socket, until, base)
+                        ending = self._talk(socket, until, sent)
                 except Exception as e:  # noqa: BLE001 — refused or cut: the same address resumes the session
                     ending = "" if self._wanted.is_set() else "paused"
                     log.info("captions: connection lost (%s)", type(e).__name__)
@@ -166,16 +202,16 @@ class RemoteEars:
                 self._over.wait(self.backoff[0] / 2)
             return "lost"
         finally:
-            self.left_s -= time.monotonic() - base
+            self.left_s -= time.monotonic() - began
 
-    def _talk(self, socket, until: float, base: float) -> str:
+    def _talk(self, socket, until: float, sent: Sent) -> str:
         """Sends the sound until paused ("paused"), out of time ("limit") or cut ("")."""
         gone = threading.Event()
 
         def listen() -> None:
             try:
                 for message in socket:
-                    self._message(message, base)
+                    self._message(message, sent)
             except Exception:  # noqa: BLE001 — closed
                 pass
             gone.set()
@@ -193,12 +229,14 @@ class RemoteEars:
             if len(self._frames) < CHUNK_FRAMES:
                 time.sleep(FRAME_MS / 1000)
                 continue
-            socket.send(b"".join(self._frames.popleft() for _n in range(min(CHUNK_FRAMES, len(self._frames)))))
+            frames = [self._frames.popleft() for _n in range(CHUNK_FRAMES)]
+            sent.add(frames)
+            socket.send(b"".join(pcm for _at, pcm in frames))
         socket.send(json.dumps({"type": "stop_recording"}))
         gone.wait(END_WAIT_S)  # the last sentence
         return "limit" if self._wanted.is_set() and not self._over.is_set() else "paused"
 
-    def _message(self, raw, base: float) -> None:
+    def _message(self, raw, sent: Sent) -> None:
         try:
             message = json.loads(raw)
             kind, data = message.get("type"), message.get("data") or {}
@@ -208,7 +246,10 @@ class RemoteEars:
                 text, language = str(said["text"]).strip(), str(said.get("language") or "ar")
                 if not text or float(said.get("confidence", 1.0)) < MIN_CONFIDENCE:
                     return
-                item = [time.monotonic(), Heard(text, language), base + start, base + end, None]
+                now = time.monotonic()
+                # sound forgotten since: about now, and no loudness, so that the draft does not use it
+                start, end, loud = sent.place(start, end) or (now - (end - start), now, ())
+                item = [now, Heard(text, language, levels=loud), start, end, None]
                 with self._lock:
                     if self.translate and language != "fr":
                         self._waiting[str(data["id"])] = item

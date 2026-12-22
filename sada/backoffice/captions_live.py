@@ -13,13 +13,19 @@ import time
 TTL_S = 60.0
 STATUS_TTL_S = 30.0
 MAX_SEGMENTS = 20
-STATES = ("off", "starting", "downloading", "local", "studio", "remote", "fallback", "unavailable")
+STATES = ("off", "starting", "downloading", "local", "studio", "remote", "fallback", "untranslated", "unavailable")
+#: Sentences come out. "untranslated" (verses and formulas only) would leave a text-only screen empty.
+PRODUCING = ("local", "studio", "remote", "fallback")
+AIR_TTL_S = 30.0  # the orchestrator says every few seconds whether a khutba is on air
+HOLD_S = 20.0  # one computer taking over from another, a process started again: the screens do not change for that
 
 _lock = threading.Lock()
 _segments: dict[int, collections.deque[dict]] = {}
 _seq: dict[int, int] = {}
 _last: dict[int, tuple[str, int]] = {}  # newest (run, n) received from the orchestrator
 _status: dict[int, tuple[float, str]] = {}
+_air: dict[int, tuple[float, bool, bool]] = {}  # (when it was said, a khutba is on air, microphone muted)
+_produced: dict[int, float] = {}  # last time the captions of the khutba on air were being produced
 
 
 def publish(mosque_id: int, run: str, n: int, segments: list[dict], state: str, now: float | None = None) -> bool:
@@ -67,13 +73,41 @@ def status(mosque_id: int, now: float | None = None) -> str:
         return state if now - at < STATUS_TTL_S else "off"
 
 
+def air(mosque_id: int, on_air: bool, muted: bool, now: float | None = None) -> None:
+    """What the mosque's orchestrator says: a khutba is on air, or not."""
+    now = time.time() if now is None else now
+    with _lock:
+        _air[mosque_id] = (now, on_air, muted)
+        if not on_air:
+            _produced.pop(mosque_id, None)
+    running(mosque_id, now)
+
+
+def running(mosque_id: int, now: float | None = None) -> bool:
+    """A khutba is on air and its captions are being produced, whether or not something is being said."""
+    now = time.time() if now is None else now
+    state = status(mosque_id, now)
+    with _lock:
+        said, on_air, muted = _air.get(mosque_id, (float("-inf"), False, False))
+        if not on_air or now - said >= AIR_TTL_S:
+            _produced.pop(mosque_id, None)
+            return False
+        last = _produced.get(mosque_id)
+        held = last is not None and now - last < HOLD_S
+        if state in PRODUCING or (muted and held):  # muted: a provider closes its session, the khutba goes on
+            _produced[mosque_id] = now
+            return True
+        return held
+
+
 def clear(mosque_id: int) -> None:
     """Forgets the text (live over, setting turned off). `seq` goes on, so a screen never takes old for new."""
     with _lock:
         _segments.pop(mosque_id, None)
+        _produced.pop(mosque_id, None)
 
 
 def reset() -> None:
     with _lock:
-        for store in (_segments, _seq, _last, _status):
+        for store in (_segments, _seq, _last, _status, _air, _produced):
             store.clear()

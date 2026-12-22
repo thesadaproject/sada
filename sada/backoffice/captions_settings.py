@@ -85,7 +85,7 @@ def save(conn, mosque: dict, form: dict) -> dict:
         if not enabled or engine != "local":
             captions_studio.clear(mosque["id"])
         if not enabled or engine != "gladia":
-            captions_remote.close_all(mosque["id"])
+            captions_remote.close_all(conn, mosque["id"])
     return changed
 
 

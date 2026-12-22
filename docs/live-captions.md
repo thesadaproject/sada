@@ -12,9 +12,10 @@ live: speech that waited more than 12 s is dropped. It runs only while the state
 1. `segmenter.py` cuts the sound into utterances on the pauses, 11 s at most.
 2. `asr.py`: a small model tells the language first. Arabic goes to the Arabic model, French to a French one, and a
    sentence that is neither for certain shows nothing.
-3. `meaning.py` decides what may be shown. The Quran is never machine-translated: a verse recognised for certain is
-   shown in the published translation with its reference, one that only resembles the Quran shows nothing. Known
-   formulas and hadiths have a fixed French (`formulas.py`). The rest is translated.
+3. `meaning.py` decides what may be shown. The Quran is searched first and never machine-translated: a verse recognised
+   for certain is shown in the published translation with its reference (the clauses recited, when it is long), one that
+   only resembles the Quran shows nothing. Known formulas and hadiths have a fixed French (`formulas.py`), shown only
+   when every word of them was heard and nothing denies them. The rest is translated.
 4. The back office keeps the last captions in memory for 60 s and serves them on `GET /api/v1/screen/captions`.
 
 ## On the Sada Studio computer
@@ -27,7 +28,10 @@ orchestrator fetches them for the draft of the transcript.
 
 ## Models
 
-Fetched once, when the setting is turned on and no live is running; or ahead: `python -m sada.captions.models`.
+Fetched once, when the setting is turned on, and never while anything is on air: a download that a live interrupts goes
+on afterwards, one that fails is tried again after 1 min, 5 min, 30 min, then every 2 h. Or ahead:
+`python -m sada.captions.models`. A khutba that begins without the recognition model is not captioned, and the console
+says so.
 
 | Use | Model | Licence | Size |
 |---|---|---|---|
@@ -38,7 +42,7 @@ Fetched once, when the setting is turned on and no live is running; or ahead: `p
 
 The translation also needs `llama-server` from [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) (MIT), which
 is not downloaded: put its release folder under `<models>/llama/`, or have it on the `PATH`. Without it, only verses and
-known formulas are shown.
+known formulas are shown: the console says “No translation”, and text-only screens keep the picture.
 
 | Variable | Default |
 |---|---|
@@ -55,6 +59,10 @@ A mosque may choose it in the same place, after a notice that the khutba's sound
 the platform's and stays in the back office; a key alone never sends anything. A session is open only while the khutba is
 on air, 75 min at most, and the local model takes over if it fails.
 
+Gladia keeps the sound of a session until it is deleted. The number of each session stays in the table
+`captions_sessions` until the provider has deleted it: tried at the end of the khutba, then every 10 min and at every
+start of the back office.
+
 ## What is kept
 
 No sound. The words are kept: one line per utterance (times in the recording, text, French shown, model) in
@@ -62,6 +70,7 @@ No sound. The words are kept: one line per utterance (times in the recording, te
 or to the telemetry.
 
 After the live, `sada/pipeline/live_draft.py` uses that file as a first draft: only speech the live missed, doubtful
-sentences and French are transcribed again, by the backend chosen in the settings. With no such file, or one that covers
+sentences and French are transcribed again, by the backend chosen in the settings. Each sentence is
+placed by comparing its loudness with the recording; one without loudness is not used. With no such file, or one that covers
 too little, everything is transcribed as before. `draft` in `transcript.json` says what came from the live; the
 transcript is still to be validated by a human. `--model force` ignores the draft.

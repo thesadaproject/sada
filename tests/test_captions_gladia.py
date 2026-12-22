@@ -10,12 +10,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from conftest import client, one
+from sqlalchemy import select
 from test_captions_api import enable
 from websockets.sync.server import serve
 
-from sada.backoffice import captions_remote, internal, models, setup_session
+from sada.backoffice import captions_remote, db, internal, models, setup_session
+from sada.captions import gladia as remote_ears
 from sada.captions.asr import Heard
-from sada.captions.gladia import CHUNK_FRAMES, RemoteEars
+from sada.captions.gladia import CHUNK_FRAMES, RemoteEars, Sent
 from sada.captions.segmenter import FRAME_BYTES
 from sada.captions.worker import NoSession
 from sada.pipeline import remote
@@ -116,8 +118,12 @@ def gladia(monkeypatch, tmp_path):
     monkeypatch.delenv("SADA_LIVE_TRANSCRIPTION_KEY", raising=False)
     monkeypatch.setattr(captions_remote, "DELETE_AFTER_S", (0.0, 0.01, 0.01))
     captions_remote.reset()
+    db.init(tmp_path / "remote.db")
+    g.conn = db.connect(tmp_path / "remote.db")
+    db.create_mosque(g.conn, "exemple", "Mosquée Exemple")
     yield g
     g.close()
+    g.conn.close()
     captions_remote.reset()
 
 
@@ -154,7 +160,7 @@ class Local:
 def ears(g, closed=None, **options):
     closed = closed if closed is not None else []
     given = {"translate": False, "max_lag_s": 12.0, "max_s": 60.0, "backoff": (0.02, 0.05), **options}
-    opener = given.pop("open_session", lambda: captions_remote.open_session(1, given["translate"]))
+    opener = given.pop("open_session", lambda: captions_remote.open_session(g.conn, 1, given["translate"]))
     return RemoteEars(opener, lambda: closed.append(1), **given)
 
 
@@ -173,6 +179,7 @@ def test_a_session_from_the_first_sound_to_the_pause(gladia):
     _at, heard, start, end, french = until(lambda: e.next(0.05))
     assert (heard.text, heard.language, round(end - start), french) == ("جملة رقم 1", "ar", 1, None)
     assert e.state == "remote" and gladia.connections == 1
+    assert len(heard.levels) == 20 and abs(end - time.monotonic()) < 10  # what the draft is aligned with
     until(lambda: gladia.heard == 120 * FRAME_BYTES)
     e.pause()
     until(lambda: closed)
@@ -183,6 +190,33 @@ def test_a_session_from_the_first_sound_to_the_pause(gladia):
     assert len(gladia.opened) == 1  # paused: no new session
     talk(e)
     until(lambda: len(gladia.opened) == 2)
+    e.close()
+
+
+def frames(at, count, value=1000):
+    return [(at + n * 0.03, value.to_bytes(2, "little", signed=True) * (FRAME_BYTES // 2)) for n in range(count)]
+
+
+def test_times_are_those_of_the_capture_not_of_the_provider():
+    sent = Sent()
+    sent.add(frames(100.0, 100))  # 3 s, sent after a slow opening: the provider starts at 0 whenever that was
+    sent.add(frames(109.0, 100))  # nothing was sent for 6 s: a cut, or a muted microphone
+    start, end, levels = sent.place(0.3, 1.5)
+    assert (round(start, 2), round(end, 2), len(levels)) == (100.3, 101.5, 24) and set(levels) == {60}
+    start, end, _levels = sent.place(3.6, 4.5)
+    assert (round(start, 2), round(end, 2)) == (109.6, 110.5)
+    start, end, levels = sent.place(2.4, 3.6)  # over the hole: only what comes before it can be compared
+    assert (round(start, 2), round(end, 2), len(levels)) == (102.4, 109.6, 12)
+    sent.add(frames(112.0, round(remote_ears.MEMORY_S / 0.03)))
+    assert sent.place(0.3, 1.5) is None
+
+
+def test_a_transcript_of_forgotten_sound_carries_no_loudness(gladia):
+    e = ears(gladia)
+    raw = {"text": "جملة قديمة جدا", "language": "ar", "start": 5, "end": 7, "confidence": 0.9}
+    e._message(json.dumps({"type": "transcript", "data": {"id": "1", "is_final": True, "utterance": raw}}), Sent())
+    _at, heard, start, end, _french = e.next(0.05)
+    assert heard.levels == () and round(end - start) == 2
     e.close()
 
 
@@ -340,12 +374,55 @@ def test_sessions_are_limited_in_time_and_one_at_a_time(env, gladia, monkeypatch
     ask(env)
     until(lambda: gladia.deleted == [first["id"]])
     later = time.time() + captions_remote.MAX_S * 4
-    captions_remote.close_all(env["mid"])
+    captions_remote.close_all(env["conn"], env["mid"])
     captions_remote._sessions[env["mid"]] = [
         {"id": f"s{n}", "at": later - 5000, "end": later} for n in range(3)
     ]  # three hours already used
     r = ask(env)
     assert r.status_code == 503 and r.json()["code"] == "limit"
+
+
+def kept(conn):
+    return sorted(conn.scalars(select(models.CaptionsSession.id)))
+
+
+def test_a_session_the_provider_did_not_delete_is_tried_again_later(env, gladia):
+    remote.save_live_key(KEY)
+    choose(env)
+    sid = ask(env).json()["id"]
+    assert kept(env["conn"]) == [sid]
+    gladia.delete_status = [500]
+    assert ask(env, "session/end").status_code == 200
+    time.sleep(0.2)
+    assert gladia.deleted == [] and kept(env["conn"]) == [sid]
+    captions_remote.reset()  # the back office starts again: nothing left in its memory
+    gladia.delete_status = [202]
+    captions_remote.sweep(env["conn"], time.time() + 200)
+    assert gladia.deleted == [sid] and kept(env["conn"]) == []
+
+
+def test_a_restart_during_a_khutba_does_not_end_its_session(env, gladia):
+    remote.save_live_key(KEY)
+    choose(env)
+    sid = ask(env).json()["id"]
+    captions_remote.reset()
+    captions_remote.sweep(env["conn"])
+    assert gladia.deleted == [] and kept(env["conn"]) == [sid]
+    ask(env, "session/end")  # known again from the database
+    until(lambda: gladia.deleted == [sid])
+    until(lambda: kept(env["conn"]) == [])
+
+
+def test_a_session_nobody_ended_is_deleted_in_the_end(env, gladia):
+    remote.save_live_key(KEY)
+    choose(env)
+    sid = ask(env).json()["id"]
+    remote.save_live_key("")
+    captions_remote.sweep(env["conn"], time.time() + captions_remote.MAX_S + 60)
+    assert kept(env["conn"]) == [sid]  # no key for now: not forgotten
+    remote.save_live_key(KEY)
+    captions_remote.sweep(env["conn"], time.time() + captions_remote.MAX_S + 60)
+    assert gladia.deleted == [sid] and kept(env["conn"]) == []
 
 
 def test_leaving_the_remote_provider_ends_its_session(env, gladia):

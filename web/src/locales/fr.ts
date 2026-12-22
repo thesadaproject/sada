@@ -497,6 +497,7 @@ export const fr = {
       off: "En attente d'une khutba", starting: "Démarrage", downloading: "Téléchargement des modèles",
       local: "En marche, sur cette machine", studio: "En marche, sur l'ordinateur de Sada Studio", remote: "En marche, avec Gladia",
       fallback: "Gladia ne répond pas : transcription sur cette machine", unavailable: "Indisponible pour le moment",
+      untranslated: "Sans traduction : le modèle de traduction manque sur cette machine, seuls les versets et les formules connues s'affichent",
     },
     recitationScreens: "Afficher le texte du Coran sur les écrans pendant la récitation",
     recitationScreensHelp: "Les écrans reçoivent uniquement la référence et la position numérique du verset, jamais le son.",

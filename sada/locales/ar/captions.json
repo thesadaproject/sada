@@ -13,5 +13,6 @@
   "live draft: covers too little of the session, everything is transcribed": "مسودة البث المباشر: لا تغطي ما يكفي من الجلسة، سيُفرَّغ كل شيء",
   "live draft: nothing to gain from it, everything is transcribed": "مسودة البث المباشر: لا فائدة منها، سيُفرَّغ كل شيء",
   "live draft: {share:.0%} of the speech kept, {seconds:.0f} s to transcribe again in {count} pieces": "مسودة البث المباشر: أُبقي على {share:.0%} من الكلام، و{seconds:.0f} ث يُعاد تفريغها في {count} مقاطع",
-  "live draft: {count} passages still without text, heard once more": "مسودة البث المباشر: {count} مقاطع ما زالت بلا نص، يُعاد الاستماع إليها مرة"
+  "live draft: {count} passages still without text, heard once more": "مسودة البث المباشر: {count} مقاطع ما زالت بلا نص، يُعاد الاستماع إليها مرة",
+  "Live captions: models not downloaded, new attempt in {seconds:.0f} s": "ترجمة البث المباشر: لم يتم تنزيل النماذج، محاولة جديدة بعد {seconds:.0f} ث"
 }

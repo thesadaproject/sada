@@ -73,6 +73,7 @@ APRES_LA_BASE = {
     "screen_pairings",
     "processing",
     "translation_jobs",
+    "captions_sessions",
 }
 
 

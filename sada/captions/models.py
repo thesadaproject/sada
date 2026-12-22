@@ -4,14 +4,13 @@
     <models>/llama/…/llama-server        the program that runs the translation model
 
 `python -m sada.captions.models` fetches everything, so that the first live does not wait. A download goes to a
-temporary folder and is renamed at the end: an interrupted one is never mistaken for a model.
+folder beside and is renamed at the end: an interrupted one is never mistaken for a model.
 """
 
 from __future__ import annotations
 
 import os
 import shutil
-import tempfile
 from pathlib import Path
 
 from .settings import FRENCH_MODEL, LANGUAGE_MODEL, Settings
@@ -71,6 +70,11 @@ def llama_server(s: Settings) -> str | None:
     return next((str(p) for p in sorted((s.models / "llama").glob(f"**/{name}"))), None) or shutil.which(name)
 
 
+def files_ready(s: Settings) -> bool:
+    """Everything that is downloaded is here."""
+    return asr_ready(s) and mt_path(s).is_file() and french_ready(s)
+
+
 def mt_ready(s: Settings) -> bool:
     return mt_path(s).is_file() and llama_server(s) is not None
 
@@ -82,13 +86,11 @@ def _fetch(s: Settings, name: str, revision: str, files: list[str]) -> None:
     if Path(name).is_absolute():
         raise ModelError("no model in the configured folder")
     target.parent.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix=".part-", dir=target.parent))
-    try:
-        snapshot_download(name, revision=revision or None, local_dir=work / "model", allow_patterns=files)
-        shutil.rmtree(target, ignore_errors=True)
-        (work / "model").replace(target)
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
+    # always the same folder: a download stopped by the start of a live goes on from there, and leaves nothing else
+    work = target.with_name(f".part-{target.name}-{revision[:12] or 'main'}")
+    snapshot_download(name, revision=revision or None, local_dir=work, allow_patterns=files)
+    shutil.rmtree(target, ignore_errors=True)
+    work.replace(target)
 
 
 def fetch(s: Settings) -> None:
@@ -100,6 +102,8 @@ def fetch(s: Settings) -> None:
         for name, revision in (LANGUAGE_MODEL, FRENCH_MODEL):
             if not is_whisper(folder(s, name)):
                 _fetch(s, name, revision, ASR_FILES)
+    if not files_ready(s):  # a repository or a file name that is not the right one
+        raise ModelError("a file is still missing after the download")
 
 
 def _field(number: int, data: bytes) -> bytes:

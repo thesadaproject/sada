@@ -29,6 +29,7 @@ ASK_S = 10.0
 ASK_LIVE_S = 2.0  # while a khutba is on air or about to be: a Studio may take the work, or leave it
 STUDIO_DELAY_S = 1.0  # about: from the Studio's microphone to the recording (the draft is then placed by its loudness)
 BACKOFF_S = (5.0, 15.0, 60.0, 300.0)
+FETCH_BACKOFF_S = (60.0, 300.0, 1800.0, 7200.0)  # downloads: gigabytes each time
 STEADY_S = 120.0  # a process that lived this long starts again without waiting
 LEAVE_S = 5.0
 PLACES = 30  # the encoder tells its position late, never early: the earliest of these is the truest
@@ -97,7 +98,7 @@ class Supervisor:
             start_process or self._launch,
             models_ready or self._models,
         )
-        self.active = self.muted = self.warm = False
+        self.active = self.muted = self.warm = self.live = False
         self.place: tuple[int, float] | None = None
         self._placed: tuple[int, float] | None = None
         self._begins: collections.deque[tuple[int, float]] = collections.deque(maxlen=PLACES)
@@ -110,16 +111,24 @@ class Supervisor:
         self._book: Draft | None = None
         self._told = ""
         self._asked = self._started = self._next = float("-inf")
-        self._failures = 0
+        self._next_fetch = float("-inf")
+        self._failures = self._fetch_failures = 0
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
     # -- the engine's side: no waiting, no I/O
 
-    def follow(self, active: bool, muted: bool, warm: bool = False, position: tuple[int, float] | None = None) -> None:
+    def follow(
+        self,
+        active: bool,
+        muted: bool,
+        warm: bool = False,
+        position: tuple[int, float] | None = None,
+        live: bool = False,
+    ) -> None:
         """`active`: a khutba is on air. `warm`: one is about to be (the models are loaded meanwhile). `position`:
-        the recording being written and the seconds already in it."""
-        self.active, self.muted, self.warm = active, muted, warm
+        the recording being written and the seconds already in it. `live`: anything is on air (nothing is downloaded)."""
+        self.active, self.muted, self.warm, self.live = active, muted, warm, live or active
         if active and position is not None and position[1] > 0:
             recording = position[0]
             self._begins.append((recording, time.time() - position[1]))
@@ -168,8 +177,7 @@ class Supervisor:
         from . import models
         from .settings import load
 
-        settings = load()
-        return models.asr_ready(settings) and models.mt_path(settings).is_file() and models.french_ready(settings)
+        return models.files_ready(load())
 
     def _run(self) -> None:
         while not self._stop.is_set():
@@ -202,7 +210,8 @@ class Supervisor:
         running = self.process is not None and not self.fetching
         elsewhere = bool(studio.get("working") or (studio.get("claims") and not running))
         needed = enabled and (self.active or self.warm) and not elsewhere
-        fetch = enabled and not needed and not elsewhere and not self._ready()
+        quiet = not (self.active or self.warm or self.live)
+        fetch = enabled and quiet and not elsewhere and not self._ready()
         config = {
             "camera_url": self.camera_url(),
             "backoffice_url": self.url,
@@ -214,9 +223,9 @@ class Supervisor:
         }
         if self.process is not None and not self.fetching and (not needed or config != self._config):
             self._end()
-        if self.process is not None and self.fetching and not enabled:
-            self._end()
-        if self.process is None and (needed or fetch) and now >= self._next:
+        if self.process is not None and self.fetching and not (enabled and quiet):
+            self._end()  # goes on from there after the live
+        if self.process is None and (needed or fetch) and now >= (self._next_fetch if fetch else self._next):
             self.process, self._config, self.fetching = self._start(config), config, fetch
             self._started, self._told = now, ""
             self._placed = None
@@ -235,6 +244,15 @@ class Supervisor:
     def _ended(self, code: int, now: float) -> None:
         self._sweep()
         self.process = None
+        if self.fetching:
+            if self._ready():
+                self._fetch_failures = 0
+                return
+            wait = FETCH_BACKOFF_S[min(self._fetch_failures, len(FETCH_BACKOFF_S) - 1)]
+            self._fetch_failures += 1
+            self._next_fetch = now + wait
+            log.warning(_("Live captions: models not downloaded, new attempt in {seconds:.0f} s", seconds=wait))
+            return
         if code == 0:
             self._failures, self._next = 0, now
             return

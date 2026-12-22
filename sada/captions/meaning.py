@@ -42,6 +42,7 @@ MIN_COVERED = 7  # words of a long verse that are enough to name it
 MIN_COVERAGE = 0.4
 FIRM_COVERED = 10  # fewer words, left in the middle of a verse for others: a hadith may open with the same ones
 REPEAT_S = 60.0
+EXCERPT_MARGIN = 0.08
 MAX_CHARS = 420  # a long verse is cut at a clause: a screen is read in a few seconds
 
 #: Announces a quotation of the Quran: what follows is recited, never translated here.
@@ -86,6 +87,7 @@ class Found:
     verses: list[int]  # indices of the verses recognised for certain, in reading order
     quran: list[bool]  # for each word heard: it belongs to the Quran, or resembles it too much
     places: list[tuple[int, int]]  # words heard of each of `verses`: first, and after the last
+    shares: list[tuple[float, float]]  # which part of each of `verses` was recited, 0 to 1
 
 
 class Quran:
@@ -143,6 +145,7 @@ class Quran:
                 hits += [(int(i), p) for p in self.places[k]]
         verses: list[int] = []
         places: list[tuple[int, int]] = []
+        shares: list[tuple[float, float]] = []
         for i0, i1, positions in self._passages(hits, heard):
             if i1 <= fresh:
                 continue  # wholly in the previous utterance
@@ -156,6 +159,8 @@ class Quran:
                 if covered >= MIN_COVERED or (share >= MIN_COVERAGE and covered >= min(WIN, self.length[v])):
                     verses.append(v)
                     places.append(self._trim(heard, i0, i1, said))
+                    begun = min(said) - self.first[v]
+                    shares.append((begun / self.length[v], (max(said) + 1 - self.first[v]) / self.length[v]))
             quran[i0:i1] = [True] * (i1 - i0)
         whole = " ".join(heard[fresh:])
         if not all(quran[fresh:]) and len(heard) - fresh >= WIN:
@@ -163,15 +168,17 @@ class Quran:
             if row.max() >= SUSPECT_WHOLE:
                 quran[fresh:] = [True] * (len(heard) - fresh)
         if not verses and (v := self._exactly(heard[fresh:])) is not None:
-            verses, places, quran[fresh:] = [v], [(fresh, len(heard))], [True] * (len(heard) - fresh)
+            verses, places, shares = [v], [(fresh, len(heard))], [(0.0, 1.0)]
+            quran[fresh:] = [True] * (len(heard) - fresh)
         for at in range(fresh, len(heard) - WIN + 2):
             v, stop = self.short.get(" ".join(heard[at : at + WIN - 1])), at + WIN - 1
             if v is not None and all(stop <= i0 or at >= i1 for i0, i1 in places):
                 n = sum(1 for i0, _i1 in places if i0 < at)
                 verses.insert(n, v)
                 places.insert(n, (at, stop))
+                shares.insert(n, (0.0, 1.0))
                 quran[at:stop] = [True] * (stop - at)
-        return Found(verses, quran, places)
+        return Found(verses, quran, places, shares)
 
     def _trim(self, heard: list[str], i0: int, i1: int, positions: Iterable[int]) -> tuple[int, int]:
         """The words of the passage that come from there: its first and last windows overlap what was said around."""
@@ -199,7 +206,7 @@ class Quran:
     def _short(self, heard: list[str], quran: list[bool]) -> Found:
         """Fewer words than a window: only a whole verse, nearly word for word."""
         if len(heard) < MIN_WORDS:
-            return Found([], quran, [])
+            return Found([], quran, [], [])
         text = " ".join(heard)
         same = [
             v
@@ -210,7 +217,8 @@ class Quran:
         if (exact := self._exactly(heard)) is not None:
             same = [exact]
         one = len(same) == 1
-        return Found(same if one else [], [near] * len(heard), [(0, len(heard))] if one else [])
+        whole = [(0.0, 1.0)] if one else []
+        return Found(same if one else [], [near] * len(heard), [(0, len(heard))] if one else [], whole)
 
     def _passages(self, hits: list[tuple[int, int]], heard: list[str]):
         """The recited passages: windows that advance together through the Quran, the best place for each."""
@@ -264,6 +272,23 @@ def shorten(text: str, limit: int = MAX_CHARS) -> str:
     cuts = [m.start() for m in _CLAUSE.finditer(text[:limit])]
     cut = cuts[-1] if cuts and cuts[-1] > limit // 2 else text[:limit].rfind(" ")
     return text[:cut].rstrip(" ,;:") + " […]"
+
+
+def excerpt(text: str, part: tuple[float, float], limit: int = MAX_CHARS) -> str:
+    """The clauses of a long verse that were recited: `part` of its words, in Arabic, taken for the same part of its
+    letters in French, with a margin since the two languages do not order a sentence alike."""
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    low, high = (part[0] - EXCERPT_MARGIN) * len(text), (part[1] + EXCERPT_MARGIN) * len(text)
+    starts = [0, *(m.end() + 1 for m in _CLAUSE.finditer(text))]
+    start = max((s for s in starts if s <= max(low, 0)), default=0)
+    ends = [m.end() for m in _CLAUSE.finditer(text) if m.end() >= high]
+    end = ends[0] if ends else len(text)
+    out = text[start:end] if end - start <= limit else shorten(text[start:], limit)
+    if end - start <= limit and end < len(text):
+        out = out.rstrip(" ,;:") + " […]"
+    return ("[…] " if start else "") + out
 
 
 def _allah(found: re.Match) -> str:
@@ -374,11 +399,11 @@ class Meaning:
             recited[start:stop] = [False] * (stop - start)
         verses = [
             (i0, caption)
-            for v, (i0, i1) in zip(found.verses, places, strict=True)
+            for v, (i0, i1), part in zip(found.verses, places, found.shares, strict=True)
             if not any(_holds((start, stop), (i0, i1)) for start, stop, _french in sung)
             # « there is no god but Allah », give or take a word, does not tell the verse that quotes it
             and (i1 - i0 >= self.quran.length[v] or not any(_holds((a - 1, b + 1), (i0, i1)) for a, b in ritual))
-            and (caption := self._verse(v, end))
+            and (caption := self._verse(v, end, part))
         ]
         self.doubt = any(recited) and not found.verses
         captions = [caption for _at, caption in verses]
@@ -408,12 +433,12 @@ class Meaning:
             sung = []
         return self._speech(spoken, recited, remote_french, captions, sung)
 
-    def _verse(self, v: int, now: float) -> Caption | None:
+    def _verse(self, v: int, now: float, part: tuple[float, float]) -> Caption | None:
         seen, self._shown[v] = self._shown.get(v), now
         verse = self.quran.verses[v]
         if (seen is not None and now - seen < REPEAT_S) or not (verse.get("fr") or "").strip():
             return None
-        return Caption(shorten(verse["fr"]), "verse", f"{verse['surah']}:{verse['ayah']}")
+        return Caption(excerpt(verse["fr"], part), "verse", f"{verse['surah']}:{verse['ayah']}")
 
     def _speech(
         self,

@@ -2,7 +2,8 @@
 
 The captions process asks the back office for a session and only receives a one-time address: the key stays here. A
 session is opened when a khutba is on air, bounded in number and in time, and deleted at the provider once it is over
-(it keeps the audio of a session until then). Nothing said, no key and no address is ever logged.
+(it keeps the audio of a session until then). Its number stays in the database until the provider has deleted it, so
+that a restart or an outage never leaves a khutba there. Nothing said, no key and no address is ever logged.
 """
 
 from __future__ import annotations
@@ -15,9 +16,12 @@ import time
 from urllib.parse import urlparse
 
 import httpx
+from sqlalchemy import delete, insert, or_, select, update
 
 from .. import httpclient
 from ..pipeline import remote as remote_transcription
+from . import orm
+from .models import CaptionsSession
 from .throttle import SlidingWindow
 
 log = logging.getLogger("sada.backoffice")
@@ -30,6 +34,8 @@ MAX_S = 75 * 60  # one session; a khutba lasts an hour at most
 WINDOW_S = 12 * 3600.0
 WINDOW_MAX_S = 3 * 3600.0  # audio time of one mosque in twelve hours: a bill never runs away
 DELETE_AFTER_S = (0.0, 5.0, 30.0, 120.0)
+SWEEP_S = 600.0  # then what is left is tried again this often, and at every start
+GIVE_UP_S = 30 * 86400.0
 _ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 
 _lock = threading.Lock()
@@ -91,12 +97,12 @@ def _call(method: str, path: str, key: str, **kwargs) -> httpx.Response:
     return httpx.request(method, _base() + path, headers=headers, timeout=TIMEOUT_S, **kwargs)
 
 
-def open_session(mosque_id: int, translate: bool) -> dict:
+def open_session(conn, mosque_id: int, translate: bool) -> dict:
     """{id, url, max_s} of a new session. Any earlier one of this mosque is over."""
     key = remote_transcription.live_key()
     if not key:
         raise Refused("no_key")
-    close_all(mosque_id)
+    close_all(conn, mosque_id)
     now = time.time()
     with _lock:
         left = WINDOW_MAX_S - _used(mosque_id, now)
@@ -116,33 +122,73 @@ def open_session(mosque_id: int, translate: bool) -> dict:
     except (KeyError, TypeError, ValueError):
         raise Refused("refused") from None
     secure = urlparse(url).scheme == "wss" or _base() != URL  # a test server on this machine has no certificate
-    if not _ID.match(sid) or not secure:
+    if not _ID.match(sid):
+        raise Refused("refused")
+    conn.execute(insert(CaptionsSession).values(id=sid, mosque_id=mosque_id, opened_at=now))
+    orm.done(conn)
+    if not secure:
+        close_all(conn, mosque_id)
         raise Refused("refused")
     with _lock:
         _sessions.setdefault(mosque_id, []).append({"id": sid, "at": now, "end": None})
     return {"id": sid, "url": url, "max_s": int(min(MAX_S, left))}
 
 
-def close_all(mosque_id: int) -> None:
+def close_all(conn, mosque_id: int) -> None:
     """The sessions of this mosque are over: their audio is deleted at the provider, in the background."""
     now = time.time()
     with _lock:
-        over = [s for s in _sessions.get(mosque_id, []) if s["end"] is None]
-        for s in over:
-            s["end"] = now
-    for s in over:
-        threading.Thread(target=_delete, args=(s["id"],), daemon=True, name="captions-delete").start()
+        for s in _sessions.get(mosque_id, []):
+            s["end"] = s["end"] or now
+    open_here = (CaptionsSession.mosque_id == mosque_id, CaptionsSession.ended_at.is_(None))
+    over = list(conn.scalars(select(CaptionsSession.id).where(*open_here)))
+    if not over:
+        return
+    conn.execute(update(CaptionsSession).where(*open_here).values(ended_at=now))
+    orm.done(conn)
+    threading.Thread(target=_delete_all, args=(conn.get_bind(), over), daemon=True, name="captions-delete").start()
 
 
-def _delete(sid: str) -> None:
+def _delete_all(engine, ids: list[str]) -> None:
     for wait in DELETE_AFTER_S:  # 403 while the provider is still finishing the session
         time.sleep(wait)
-        try:
-            if _call("DELETE", f"/v2/live/{sid}", remote_transcription.live_key()).status_code in (202, 204, 404):
-                return
-        except httpx.HTTPError:
-            pass
-    log.warning("live captions: a session could not be deleted at the provider")
+        ids = [sid for sid in ids if not _delete(engine, sid)]
+        if not ids:
+            return
+    log.warning("live captions: a session could not be deleted at the provider yet, tried again later")
+
+
+def _delete(engine, sid: str) -> bool:
+    """Deleted at the provider, or already gone there: its number is then forgotten here."""
+    key = remote_transcription.live_key()
+    try:
+        if not key or _call("DELETE", f"/v2/live/{sid}", key).status_code not in (200, 202, 204, 404):
+            return False
+        _forget(engine, sid)
+        return True
+    except Exception as e:  # noqa: BLE001 — provider or database away: the number stays, for the next round
+        log.info("live captions: session not deleted (%s)", type(e).__name__)
+        return False
+
+
+def _forget(engine, sid: str) -> None:
+    conn = orm.Db(engine)
+    try:
+        conn.execute(delete(CaptionsSession).where(CaptionsSession.id == sid))
+        orm.done(conn)
+    finally:
+        conn.close()
+
+
+def sweep(conn, now: float | None = None) -> None:
+    """Deletes what an earlier attempt, or a process stopped meanwhile, left at the provider. A session that nobody
+    ended is left alone for as long as it may still be used: the captions process outlives a restart from here."""
+    now = time.time() if now is None else now
+    over = or_(CaptionsSession.ended_at < now - sum(DELETE_AFTER_S), CaptionsSession.opened_at < now - MAX_S)
+    for sid, opened in conn.execute(select(CaptionsSession.id, CaptionsSession.opened_at).where(over)).all():
+        if not _delete(conn.get_bind(), sid) and now - opened > GIVE_UP_S:
+            log.warning("live captions: a session of more than a month could never be deleted at the provider")
+            _forget(conn.get_bind(), sid)
 
 
 def reset() -> None:

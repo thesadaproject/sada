@@ -241,6 +241,7 @@ def test_state_is_the_heartbeat(env, relay):
         "rev": 1,
         "recitation_screens": False,
         "captions_screens": False,
+        "captions_live": False,
     }
     assert st.headers["cache-control"] == "no-store"
     row = one(env["conn"], models.ScreenDevice, id=sid)

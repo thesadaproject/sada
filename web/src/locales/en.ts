@@ -494,6 +494,7 @@ export const en: typeof fr = {
       off: "Waiting for a khutba", starting: "Starting", downloading: "Downloading the models",
       local: "Running, on this machine", studio: "Running, on the Sada Studio computer", remote: "Running, with Gladia",
       fallback: "Gladia does not answer: transcribed on this machine", unavailable: "Unavailable for now",
+      untranslated: "No translation: the translation model is missing on this machine, only verses and known formulas are shown",
     },
     recitationScreens: "Show Qur'an text on screens during recitation",
     recitationScreensHelp: "Screens receive only the verse reference and numeric position, never audio.",

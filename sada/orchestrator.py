@@ -270,7 +270,7 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
         if self.captions is not None:
             on_air = m.stream_on and m.state == State.KHUTBA
             position = self.encoder.position() if on_air and self.encoder.current_recording() else None
-            self.captions.follow(on_air, m.mic_muted, warm=m.state == State.BEFORE, position=position)
+            self.captions.follow(on_air, m.mic_muted, warm=m.state == State.BEFORE, position=position, live=m.stream_on)
 
     captions: CaptionsSupervisor | None = None
     _tarawih_open = False  # a tarawih / qiyam session is on air (see _watch_night_end)

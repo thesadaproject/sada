@@ -63,7 +63,9 @@ def load(run_dir: Path, data: dict, s: dict, media: session_media.Media) -> list
 
 
 def align(said: list[dict], audio: np.ndarray) -> list[dict]:
-    """Puts each utterance where its loudness is found in the recording. One that is not found is left out."""
+    """Puts each utterance where its loudness is found in the recording. One that is not found, or whose loudness was
+    not kept, is left out: the times of the live alone may be seconds away."""
+    said = [u for u in said if u.get("levels")]
     heard = np.array(loudness(audio.tobytes()), np.float32)
     placed = []
     for n in range(0, len(said), BLOCK):
@@ -76,7 +78,7 @@ def align(said: list[dict], audio: np.ndarray) -> list[dict]:
             values = np.array(u.get("levels") or [], np.float32)[: size - at]
             shape[at : at + len(values)], known[at : at + len(values)] = values, True
         best = (0.0, 0)
-        if known.any():
+        if known.any():  # always, but for a line somebody edited
             for shift in range(-round(SEARCH_S / LEVEL_S), round(SEARCH_S / LEVEL_S) + 1):
                 at = round(first / LEVEL_S) + shift + np.flatnonzero(known)
                 inside = (at >= 0) & (at < len(heard))
@@ -85,8 +87,6 @@ def align(said: list[dict], audio: np.ndarray) -> list[dict]:
                 a, b = shape[known][inside], heard[at[inside]]
                 if a.std() > 0 and b.std() > 0:
                     best = max(best, (float(np.corrcoef(a, b)[0, 1]), shift))
-        else:  # a remote transcription keeps no loudness: its own times are trusted
-            best = (1.0, 0)
         if best[0] >= MIN_MATCH:
             shift = best[1] * LEVEL_S
             placed += [{**u, "start": u["start"] + shift, "end": u["end"] + shift} for u in block]
