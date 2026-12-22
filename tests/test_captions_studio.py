@@ -15,7 +15,7 @@ from test_screen_receiver import bearer, mosque, pair_studio
 
 from sada.backoffice import captions_live, captions_studio, internal, live_input, models, setup_session, studio_devices
 from sada.backoffice.api import studio as studio_api
-from sada.captions import draft
+from sada.captions import draft, meaning
 from sada.captions.meaning import Quran
 from sada.pipeline.arabic import normalize
 
@@ -31,6 +31,7 @@ def _setup(monkeypatch, tmp_path):
     monkeypatch.setattr(live_input, "current", lambda conn, m: {"mode": "push", "url": ""})
     quran = Quran([{**v, "norm": normalize(v["text"])} for v in SAMPLE_VERSES], threads=1)
     monkeypatch.setattr(captions_studio, "_quran", quran)
+    monkeypatch.setattr(meaning, "doubtful", lambda _arabic, _french: "")  # the answers of these tests are made up
     studio_api.reset()
     captions_live.reset()
     yield

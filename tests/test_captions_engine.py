@@ -167,6 +167,12 @@ def quran():
     return Quran([{**v, "norm": normalize(v["text"])} for v in [*NEAR_FORMULAS, *known]], threads=1)
 
 
+@pytest.fixture(autouse=True)
+def _made_up_answers(monkeypatch):
+    """The translator of these tests answers anything: what is thought of an answer is in test_captions_translation."""
+    monkeypatch.setattr(meaning, "doubtful", lambda _arabic, _french: "")
+
+
 def reader(quran):
     asked: list[str] = []
 

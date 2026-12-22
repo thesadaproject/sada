@@ -27,6 +27,7 @@ from ..pipeline.verses import THRESH, WIN
 from ..text import arabic_ratio, has_arabic
 from . import formulas
 from .asr import Heard
+from .doubt import doubtful
 
 SUSPECT_WINDOW = 79.0
 SUSPECT_WHOLE = 74.0
@@ -301,7 +302,7 @@ def polish(french: str, source: str) -> str | None:
     text = " ".join(french.split())
     if not text or has_arabic(text) or looping(text) or len(text) > 4 * len(source) + 40:
         return None
-    if len(_LATIN_WORD.findall(text)) < 2:
+    if len(_LATIN_WORD.findall(text)) < 2 or doubtful(source, text):
         return None
     if any(w.endswith(("الله", "لله", "اللهم")) for w in normalize(source).split()):
         text = _DIEU.sub(_allah, text)
