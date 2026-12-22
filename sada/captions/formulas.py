@@ -1,17 +1,14 @@
 """Sentences said in nearly every khutba, translated by hand: the opening, the call to prayer, well-known hadiths, the
-closing invocations. They are said fast or chanted, so they are heard badly and translated worse, and they are the
-ones everybody in the room knows. Recognised with a few misheard letters, inside a longer sentence too.
+closing invocations. They are said fast or chanted, so they are translated badly, and they are the ones everybody in
+the room knows.
+
+A fixed text is shown only when every word of it was heard: a hadith whose last word differs is another hadith. What the
+Quran says is not here, its verses are looked up first (see `meaning`).
 """
 
 from __future__ import annotations
 
-from rapidfuzz import fuzz
-
 from ..pipeline.arabic import normalize
-from ..pipeline.verses import FORM_NORM
-
-MATCH = 80.0  # on the letters of the whole formula
-SHORT_MATCH = 90.0  # three words: one of them misheard makes another sentence
 
 #: Arabic as it is said -> French as it is shown ("" : said with the rest, nothing of its own to show).
 SENTENCES = {
@@ -34,18 +31,25 @@ SENTENCES = {
         "La parole la plus véridique est le Livre d'Allah, et la meilleure guidée est celle de Muhammad ﷺ."
     ),
     "وشر الأمور محدثاتها وكل محدثة بدعة": (
-        "Les pires choses sont les nouveautés, et toute nouveauté est une innovation."
+        "Les pires choses sont celles nouvellement introduites dans la religion, et toute chose nouvellement introduite "
+        "dans la religion est une innovation."
     ),
     "وكل بدعة ضلالة وكل ضلالة في النار": (
         "Toute innovation est un égarement, et tout égarement mène au Feu."
     ),
     "أوصيكم ونفسي بتقوى الله": "Je vous recommande, ainsi qu'à moi-même, la crainte pieuse d'Allah.",
     # the call to prayer, just before the khutba and after it
-    "الله أكبر الله أكبر": "Allah est le Plus Grand.",
+    "الله أكبر": "Allah est le Plus Grand.",
     "حي على الصلاة": "Venez à la prière.",
     "حي على الفلاح": "Venez à la réussite.",
     "قد قامت الصلاة": "La prière va commencer.",
     "لا إله إلا الله": "Il n'y a de divinité qu'Allah.",
+    "أشهد أن لا إله إلا الله": "J'atteste qu'il n'y a de divinité qu'Allah.",
+    "أعوذ بالله من الشيطان الرجيم": "Je cherche protection auprès d'Allah contre Satan le banni.",
+    "لا إله إلا الله وحده لا شريك له له الملك وله الحمد وهو على كل شيء قدير": (
+        "Il n'y a de divinité qu'Allah, Seul, sans associé. À Lui la royauté, à Lui la louange, et Il est capable de "
+        "toute chose."
+    ),
     # hadiths
     "إنما الأعمال بالنيات وإنما لكل امرئ ما نوى": (
         "Les actes ne valent que par les intentions, et chacun n'a que ce dont il a eu l'intention."
@@ -71,10 +75,21 @@ SENTENCES = {
     "من كان يؤمن بالله واليوم الآخر فليقل خيرا أو ليصمت": (
         "Que celui qui croit en Allah et au Jour dernier dise du bien ou se taise."
     ),
+    "من كان يؤمن بالله واليوم الآخر فليكرم ضيفه": "Que celui qui croit en Allah et au Jour dernier honore son hôte.",
+    "من كان يؤمن بالله واليوم الآخر فلا يؤذ جاره": (
+        "Que celui qui croit en Allah et au Jour dernier ne fasse pas de tort à son voisin."
+    ),
+    "من كان يؤمن بالله واليوم الآخر فلا يؤذي جاره": (
+        "Que celui qui croit en Allah et au Jour dernier ne fasse pas de tort à son voisin."
+    ),
+    "من كان يؤمن بالله واليوم الآخر فليصل رحمه": (
+        "Que celui qui croit en Allah et au Jour dernier maintienne ses liens de parenté."
+    ),
     "اتق الله حيثما كنت وأتبع السيئة الحسنة تمحها": (
         "Crains Allah où que tu sois, et fais suivre la mauvaise action d'une bonne, qui l'effacera."
     ),
     "وخالق الناس بخلق حسن": "Et comporte-toi avec les gens avec un bon caractère.",
+    # usually attributed to Umar, not to the Prophet
     "حاسبوا أنفسكم قبل أن تحاسبوا": "Demandez-vous des comptes avant qu'on ne vous en demande.",
     "وكونوا عباد الله إخوانا": "Soyez, ô serviteurs d'Allah, des frères.",
     # the end of a khutba
@@ -92,30 +107,95 @@ SENTENCES = {
     "اللهم اغفر للمسلمين والمسلمات": "Ô Allah, pardonne aux musulmans et aux musulmanes.",
     "الأحياء منهم والأموات": "aux vivants et aux morts.",
 }  # fmt: skip
-#: Said after the Prophet's name: `honorifics` writes ﷺ there.
-_BLESSING = normalize("صلى الله عليه وسلم")
-FIXED: dict[str, str] = {**FORM_NORM, **{normalize(k): v for k, v in SENTENCES.items()}, _BLESSING: ""}
-#: Longest first: a formula often opens another one.
-_BY_LENGTH = sorted(((k, k.split(), v) for k, v in FIXED.items() if v), key=lambda f: -len(f[1]))
+
+#: Usable inside a longer sentence although they are short. The other short ones, and the ritual words, are only known
+#: when nothing else is said with them: « whoever says "there is no god but Allah" enters Paradise » is one sentence.
+_SHORT = {normalize(k) for k in ("من غشنا فليس منا", "وكونوا عباد الله إخوانا", "وخالق الناس بخلق حسن")}
+_RITUAL = {normalize("أشهد أن لا إله إلا الله")}
+#: First word to be heard as it is: without it, the sentence is the end of several verses.
+_EXACT = {normalize("فاستغفروه")}
+#: Said in passing in the middle of a formula, without changing it.
+_PASSING = {normalize(k) for k in ("تعالى", "وتعالى", "سبحانه", "سيدنا")}
+#: Before a formula, they make another sentence of it.
+_NEGATIONS = {
+    normalize(k) for k in ("لا", "ليس", "ليست", "ليسوا", "ما", "لم", "لن", "غير", "بل", "هل", "لو", "لولا", "أ")
+}
+_NEGATIONS |= {prefix + word for prefix in "وف" for word in _NEGATIONS}
+_NEGATION_REACH = 3
+#: Letters the recogniser takes for one another, only ever inside a word: its first letter and its ending tell the
+#: person, the number and the conjunction.
+_ALIKE = [set(group) for group in ("سصث", "تط", "دض", "ضظ", "ذزظ", "هح", "حخ", "قك", "قغ", "عا")]
+
+_BY_LENGTH = sorted(
+    ((k, k.split(), french) for k, french in ((normalize(k), v) for k, v in SENTENCES.items())),
+    key=lambda f: -len(f[1]),
+)
 
 
-def find(words: list[str]) -> list[tuple[int, int, str]]:
-    """(first word, word after the last, French) of the formulas in `words` (normalised), in reading order."""
+def _same(heard: str, word: str) -> bool:
+    """The same word, give or take one letter misheard inside it."""
+    if heard == word or heard == word * 2:
+        return True
+    if {heard, word} == {"محمد", "محمدا"}:
+        return True
+    if len(word) < 4 or word in _EXACT or heard[0] != word[0] or heard[-1] != word[-1]:
+        return False
+    if len(heard) == len(word):
+        wrong = [{a, b} for a, b in zip(heard, word, strict=True) if a != b]
+        return len(wrong) == 1 and any(wrong[0] <= group for group in _ALIKE)
+    long, short = sorted((heard, word), key=len, reverse=True)
+    return len(long) == len(short) + 1 and any(
+        long[i] == long[i - 1] and long[:i] + long[i + 1 :] == short for i in range(1, len(long))
+    )
+
+
+def _opens(heard: str, word: str) -> bool:
+    """The first word: « and » or « so » before it changes nothing."""
+    if _same(heard, word):
+        return True
+    if word in _EXACT:
+        return False
+    if heard in ("و" + word, "ف" + word):
+        return True
+    bare = word[1:] if word[0] in "وف" and len(word) > 3 else word
+    return len(bare) >= 3 and any(_same(heard, prefix + bare) for prefix in ("", "و", "ف"))
+
+
+def _match(words: list[str], at: int, parts: list[str]) -> int:
+    """Where the formula said from `at` ends, 0 when a single word of it is missing, added or changed."""
+    if not _opens(words[at], parts[0]):
+        return 0
+    n, k = at + 1, 1
+    while k < len(parts):
+        if n >= len(words):
+            return 0
+        if _same(words[n], parts[k]):
+            k += 1
+        elif words[n] not in _PASSING and (words[n] != words[n - 1] or words[n] in _NEGATIONS):
+            return 0
+        n += 1
+    return n
+
+
+def find(words: list[str], every: bool = False) -> list[tuple[int, int, str]]:
+    """(first word, word after the last, French) of the formulas in `words` (normalised), in reading order. `every`
+    adds those that must not be shown there: ritual words quoted in a sentence, formulas under a negation."""
     taken = [False] * len(words)
-    found = []
+    found: list[tuple[int, int, str, bool]] = []
     for formula, parts, french in _BY_LENGTH:
-        n = len(parts)
-        limit = SHORT_MATCH if n <= 4 else MATCH
-        best = (limit, 0, 0)
-        for size in (n, n - 1, n + 1) if n > 4 else (n,):
-            for at in range(len(words) - size + 1):
-                if any(taken[at : at + size]):
-                    continue
-                score = fuzz.ratio(formula, " ".join(words[at : at + size]))
-                if score > best[0] or (score == best[0] and not best[2]):
-                    best = (score, at, at + size)
-        _score, start, end = best
-        if end:
-            taken[start:end] = [True] * (end - start)
-            found.append((start, end, french))
-    return sorted(found)
+        inside = formula in _SHORT or (len(parts) >= 5 and formula not in _RITUAL)
+        for at in range(len(words)):
+            end = 0 if taken[at] else _match(words, at, parts)
+            if end and not any(taken[at:end]):
+                taken[at:end] = [True] * (end - at)
+                found.append((at, end, french, inside))
+    known = taken[:]
+    whole = all(taken)
+    return [
+        (start, end, french)
+        for start, end, french, inside in sorted(found)
+        if every
+        or (inside or whole)
+        and not any(words[k] in _NEGATIONS and not known[k] for k in range(max(0, start - _NEGATION_REACH), start))
+        and words[end : end + 1] != ["الا"]
+    ]

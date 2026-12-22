@@ -125,9 +125,46 @@ def test_speech_that_waited_too_long_is_dropped():
 # ------------------------------------------------------------------ verse safety
 
 
+#: Verses a formula or a hadith of the khutba shares its words with.
+NEAR_FORMULAS = [
+    {
+        "surah": 37,
+        "ayah": 35,
+        "text": "إنهم كانوا إذا قيل لهم لا إله إلا الله يستكبرون",
+        "fr": "Quand on leur disait: «Point de divinité à part Allah», ils se gonflaient d'orgueil,",
+    },
+    {
+        "surah": 1,
+        "ayah": 1,
+        "text": "بسم الله الرحمن الرحيم",
+        "fr": "Au nom d'Allah, le Tout Miséricordieux, le Très Miséricordieux.",
+    },
+    {
+        "surah": 16,
+        "ayah": 98,
+        "text": "فإذا قرأت القرآن فاستعذ بالله من الشيطان الرجيم",
+        "fr": "Lorsque tu lis le Coran, demande la protection d'Allah contre le Diable banni.",
+    },
+    {
+        "surah": 28,
+        "ayah": 16,
+        "text": "قال رب إني ظلمت نفسي فاغفر لي فغفر له إنه هو الغفور الرحيم",
+        "fr": "Il dit: «Seigneur, je me suis fait du tort à moi-même; pardonne-moi». Et Il lui pardonna. C'est Lui "
+        "vraiment le Pardonneur, le Miséricordieux!",
+    },
+    {
+        "surah": 65,
+        "ayah": 2,
+        "text": "وأقيموا الشهادة لله ذلكم يوعظ به من كان يؤمن بالله واليوم الآخر ومن يتق الله يجعل له مخرجا",
+        "fr": "Voilà ce à quoi est exhorté celui qui croit en Allah et au Jour dernier.",
+    },
+]
+
+
 @pytest.fixture(scope="module")
 def quran():
-    return Quran([{**v, "norm": normalize(v["text"])} for v in SAMPLE_VERSES], threads=1)
+    known = [v for v in SAMPLE_VERSES if (v["surah"], v["ayah"]) != (1, 1)]
+    return Quran([{**v, "norm": normalize(v["text"])} for v in [*NEAR_FORMULAS, *known]], threads=1)
 
 
 def reader(quran):
@@ -177,7 +214,7 @@ def test_ordinary_speech_is_translated(quran):
 
 def test_a_formula_inside_a_sentence_is_never_left_to_the_machine(quran):
     meaning, asked = reader(quran)
-    said = "إن الحمد لله نحمده تعالى ونستعينه ونستغفره ونعوذ بالله من شرور أنفس"
+    said = "إن الحمد لله نحمده تعالى ونستعينه ونستغفره ونعوذ بالله من شرور أنفسنا"
     shown = [c.text for c in meaning.read(Heard("بسم الله الرحمن الرحيم " + said, "ar"), 0, 9)]
     assert not asked and any("nous Le louons, nous implorons Son aide" in text for text in shown), shown
     said = "أيها المؤمنون تذكروا قول نبيكم من غشنا فليس منا فاحذروا الغش في بيعكم وشرائكم"
@@ -194,6 +231,86 @@ def test_a_sound_that_is_hardly_arabic_shows_only_what_is_known(quran):
     meaning, asked = reader(quran)
     assert meaning.read(Heard("شركة النطاع للتجارة العامة", "ar", sure=False), 0, 5) == [] and not asked
     assert [c.text for c in meaning.read(Heard("حي على الصلاة", "ar", sure=False), 9, 12)] == ["Venez à la prière."]
+
+
+INTENTIONS = "إنما الأعمال بالنيات وإنما لكل امرئ ما نوى"
+
+
+@pytest.mark.parametrize(
+    ("said", "never"),
+    [
+        ("من كان يؤمن بالله واليوم الآخر فليكرم ضيفه", "se taise"),
+        ("من كان يؤمن بالله واليوم الآخر فلا يؤذ جاره", "se taise"),
+        ("من كان يؤمن بالله واليوم الآخر فليصل رحمه", "se taise"),
+        ("من كان يؤمن بالله واليوم الآخر فليحسن إلى والديه", "se taise"),
+        ("وأشهد أن موسى عبده ورسوله", "Muhammad"),
+        ("لا يؤمن أحدكم حتى يحب لأخيه ما يكره لنفسه", "aime"),
+        ("المسلم أخو المسلم لا يخذله", "opprime"),
+        ("ليست كل بدعة ضلالة", "égarement"),
+        ("ليست كل بدعة ضلالة وكل ضلالة في النار", "égarement"),
+        ("وكل بدعة ضلالة وليس كل ضلالة في النار", "Feu"),
+        ("ليس صحيحا أن من غشنا فليس منا", "trompe"),
+        ("من غشنا فهو منا", "trompe"),
+        ("وخلق الناس بخلق حسن", "comporte"),
+        ("إنما الأعمال بالنيات وإنما لكل امرئ ما نوى إلا القليل", "intention"),
+        ("فغفر له إنه هو الغفور الرحيم", "Demandez"),
+        ("من قال لا إله إلا الله دخل الجنة", "Il n'y a de divinité"),
+    ],
+)
+def test_a_fixed_text_is_never_shown_for_another_sentence(quran, said, never):
+    m, _asked = reader(quran)
+    shown = [c.text for c in m.read(Heard(said, "ar"), 0, 6)]
+    assert not any(never in text for text in shown), shown
+
+
+@pytest.mark.parametrize("said", ["ولا إله إلا الله", "يقول لا إله إلا الله", "لهم لا إله إلا الله محمد"])
+def test_ritual_words_do_not_name_the_verse_that_quotes_them(quran, said):
+    m, _asked = reader(quran)
+    assert all(c.kind == "speech" for c in m.read(Heard(said, "ar"), 0, 5))
+
+
+def test_a_hadith_that_opens_like_a_verse_is_not_that_verse(quran):
+    m, asked = reader(quran)
+    assert m.read(Heard("من كان يؤمن بالله واليوم الآخر فليحسن إلى والديه", "ar"), 0, 6) == [] and asked == []
+    (caption,) = m.read(Heard("من كان يؤمن بالله واليوم الآخر فليكرم ضيفه", "ar"), 9, 15)
+    assert caption.kind == "speech" and "honore son hôte" in caption.text
+
+
+@pytest.mark.parametrize(
+    ("said", "ref"),
+    [
+        ("الحمد لله رب العالمين", "1:2"),
+        ("الحمد لله رب العالمين والصلاة والسلام على أشرف المرسلين", "1:2"),
+        ("بسم الله الرحمن الرحيم إن الحمد لله نحمده ونستعينه ونستغفره", "1:1"),
+        ("فغفر له إنه هو الغفور الرحيم", "28:16"),
+    ],
+)
+def test_what_the_quran_says_is_shown_in_its_published_translation(quran, said, ref):
+    m, _asked = reader(quran)
+    first = m.read(Heard(said, "ar"), 0, 6)[0]
+    assert (first.kind, first.ref) == ("verse", ref)
+    if "نحمده" in said:
+        assert "nous Le louons" in reader(quran)[0].read(Heard("هذا كلام " + said, "ar"), 99, 105)[-1].text
+    assert first.text == next(v["fr"] for v in quran.verses if f"{v['surah']}:{v['ayah']}" == ref)
+
+
+@pytest.mark.parametrize(
+    ("said", "french"),
+    [
+        (INTENTIONS, "Les actes ne valent que par les intentions"),
+        (INTENTIONS.replace("بالنيات", "بالنياط"), None),  # another ending
+        (INTENTIONS.replace("الأعمال", "الأعمال الأعمال"), "Les actes ne valent"),  # a word repeated
+        ("فإن أسدق الحديث كتاب الله وخير الهدي هدي محمد صلى الله عليه وسلم", "La parole la plus véridique"),
+        ("فاستغفروه إنه هو الغفور الرحيم", "Demandez-Lui pardon"),
+        ("أعوذ بالله من الشيطان الرجيم", "Je cherche protection"),
+        ("ولا إله إلا الله", "Il n'y a de divinité qu'Allah."),
+        ("الله أكبر الله أكبر الله أكبر الله أكبر", "Allah est le Plus Grand."),
+    ],
+)
+def test_a_formula_is_recognised_word_by_word(quran, said, french):
+    m, asked = reader(quran)
+    shown = m.read(Heard(said, "ar"), 0, 6)
+    assert len(shown) == 1 and (shown[0].text.startswith(french) and not asked if french else asked)
 
 
 def test_a_known_formula_has_a_fixed_translation(quran):

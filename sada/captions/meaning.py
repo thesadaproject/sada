@@ -13,7 +13,7 @@ speech stays below 79 on a window and 71 on a whole utterance; misheard recitati
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 import numpy as np
@@ -27,7 +27,6 @@ from ..pipeline.verses import THRESH, WIN
 from ..text import arabic_ratio, has_arabic
 from . import formulas
 from .asr import Heard
-from .formulas import FIXED
 
 SUSPECT_WINDOW = 79.0
 SUSPECT_WHOLE = 74.0
@@ -41,9 +40,9 @@ RIVAL_MARGIN = 4.0  # another place of the Quran this close to the best one: whi
 RIVAL_KEYS = 24
 MIN_COVERED = 7  # words of a long verse that are enough to name it
 MIN_COVERAGE = 0.4
+FIRM_COVERED = 10  # fewer words, left in the middle of a verse for others: a hadith may open with the same ones
 REPEAT_S = 60.0
 MAX_CHARS = 420  # a long verse is cut at a clause: a screen is read in a few seconds
-FIXED_MATCH = 78.0
 
 #: Announces a quotation of the Quran: what follows is recited, never translated here.
 _INTRO = re.compile(
@@ -86,6 +85,7 @@ class Pending:
 class Found:
     verses: list[int]  # indices of the verses recognised for certain, in reading order
     quran: list[bool]  # for each word heard: it belongs to the Quran, or resembles it too much
+    places: list[tuple[int, int]]  # words heard of each of `verses`: first, and after the last
 
 
 class Quran:
@@ -109,6 +109,12 @@ class Quran:
         for positions in surahs.values():
             for p in positions[: max(0, len(positions) - WIN + 1)]:
                 places.setdefault(" ".join(self.words[p : p + WIN]), []).append(p)
+        #: Whole verses shorter than a window, looked for word for word inside longer speech.
+        short: dict[str, list[int]] = {}
+        for i, n in enumerate(self.length):
+            if n == WIN - 1:
+                short.setdefault(verses[i]["norm"], []).append(i)
+        self.short = {text: at[0] for text, at in short.items() if len(at) == 1}
         self.keys = list(places)
         self.places = list(places.values())
         self.surah_texts = []  # pieces long enough for an utterance, overlapping by half
@@ -136,26 +142,64 @@ class Quran:
             for k in np.flatnonzero(scores[i] >= max(THRESH, best[i] - RIVAL_MARGIN))[:RIVAL_KEYS]:
                 hits += [(int(i), p) for p in self.places[k]]
         verses: list[int] = []
+        places: list[tuple[int, int]] = []
         for i0, i1, positions in self._passages(hits, heard):
             if i1 <= fresh:
                 continue  # wholly in the previous utterance
+            left = len(heard) - self._trim(heard, i0, i1, positions)[1] >= 2  # something else was said after it
             for v in sorted({self.owner[p] for p in positions}):
-                covered = sum(1 for p in positions if self.owner[p] == v)
+                said = [p for p in positions if self.owner[p] == v]
+                covered, end = len(said), self.first[v] + self.length[v] - 1
                 share = covered / self.length[v]
+                if left and covered < FIRM_COVERED and max(said) == max(positions) < end - 1:
+                    continue
                 if covered >= MIN_COVERED or (share >= MIN_COVERAGE and covered >= min(WIN, self.length[v])):
                     verses.append(v)
+                    places.append(self._trim(heard, i0, i1, said))
             quran[i0:i1] = [True] * (i1 - i0)
         whole = " ".join(heard[fresh:])
         if not all(quran[fresh:]) and len(heard) - fresh >= WIN:
             row = process.cdist([whole], self.surah_texts, scorer=fuzz.partial_ratio, workers=self.threads)
             if row.max() >= SUSPECT_WHOLE:
                 quran[fresh:] = [True] * (len(heard) - fresh)
-        return Found(verses, quran)
+        if not verses and (v := self._exactly(heard[fresh:])) is not None:
+            verses, places, quran[fresh:] = [v], [(fresh, len(heard))], [True] * (len(heard) - fresh)
+        for at in range(fresh, len(heard) - WIN + 2):
+            v, stop = self.short.get(" ".join(heard[at : at + WIN - 1])), at + WIN - 1
+            if v is not None and all(stop <= i0 or at >= i1 for i0, i1 in places):
+                n = sum(1 for i0, _i1 in places if i0 < at)
+                verses.insert(n, v)
+                places.insert(n, (at, stop))
+                quran[at:stop] = [True] * (stop - at)
+        return Found(verses, quran, places)
+
+    def _trim(self, heard: list[str], i0: int, i1: int, positions: Iterable[int]) -> tuple[int, int]:
+        """The words of the passage that come from there: its first and last windows overlap what was said around."""
+        verse = [self.words[p] for p in sorted(positions)]
+        alike = process.cdist(heard[i0:i1], verse, scorer=fuzz.ratio, score_cutoff=70)
+        # the best alignment in order, each word of the verse once: (score, first and last words heard in it)
+        line = [(0.0, -1, -1)] * (len(verse) + 1)
+        for i in range(i1 - i0):
+            above, line = line, [(0.0, -1, -1)]
+            for k in range(len(verse)):
+                best = max(above[k + 1], line[k], key=lambda cell: cell[0])
+                if alike[i][k] and above[k][0] + alike[i][k] > best[0]:
+                    first = above[k][1] if above[k][1] >= 0 else i
+                    best = (above[k][0] + float(alike[i][k]), first, i)
+                line.append(best)
+        _score, first, last = line[-1]
+        return (i0 + first, i0 + last + 1) if first >= 0 else (i0, i1)
+
+    def _exactly(self, words: list[str]) -> int | None:
+        """The one verse made of exactly these words: they may also be found inside longer ones."""
+        text = " ".join(words)
+        same = [v for v, n in enumerate(self.length) if n == len(words) and self.verses[v]["norm"] == text]
+        return same[0] if len(same) == 1 else None
 
     def _short(self, heard: list[str], quran: list[bool]) -> Found:
         """Fewer words than a window: only a whole verse, nearly word for word."""
         if len(heard) < MIN_WORDS:
-            return Found([], quran)
+            return Found([], quran, [])
         text = " ".join(heard)
         same = [
             v
@@ -163,7 +207,10 @@ class Quran:
             if abs(n - len(heard)) <= 1 and fuzz.ratio(text, self.verses[v]["norm"]) >= 88
         ]
         near = bool(same) or process.extractOne(text, self.keys, scorer=fuzz.partial_ratio, score_cutoff=88) is not None
-        return Found(same if len(same) == 1 else [], [near] * len(heard))
+        if (exact := self._exactly(heard)) is not None:
+            same = [exact]
+        one = len(same) == 1
+        return Found(same if one else [], [near] * len(heard), [(0, len(heard))] if one else [])
 
     def _passages(self, hits: list[tuple[int, int]], heard: list[str]):
         """The recited passages: windows that advance together through the Quran, the best place for each."""
@@ -198,28 +245,6 @@ class Quran:
             ]
             kept.append((i0, i1, set() if rivals else positions))
         return sorted(kept, key=lambda k: k[0])
-
-
-def fixed(words: list[str]) -> str | None:
-    """French of an utterance made (almost) only of formulas whose translation is known."""
-    text = " ".join(words)
-    if len(words) < MIN_WORDS:
-        return None
-    said = []
-    covered = [False] * len(text)
-    for formula, french in sorted(FIXED.items(), key=lambda f: -len(f[0])):
-        if len(formula) > len(text) * 1.25:
-            continue
-        at = fuzz.partial_ratio_alignment(
-            formula, text, score_cutoff=formulas.SHORT_MATCH if formula.count(" ") < 4 else FIXED_MATCH
-        )
-        if at is None or sum(covered[at.dest_start : at.dest_end]) > 0.3 * len(formula):
-            continue
-        covered[at.dest_start : at.dest_end] = [True] * (at.dest_end - at.dest_start)
-        said.append((at.dest_start, french))
-    if not any(french for _at, french in said) or len(said) > 3 or covered.count(False) > max(8, 0.25 * len(text)):
-        return None
-    return " ".join(french for _at, french in sorted(said) if french)
 
 
 def looping(text: str) -> bool:
@@ -259,6 +284,10 @@ def polish(french: str, source: str) -> str | None:
     return shorten(text[0].upper() + text[1:])
 
 
+def _holds(formula: tuple[int, int], verse: tuple[int, int]) -> bool:
+    return formula[0] <= verse[0] and verse[1] <= formula[1]
+
+
 class Meaning:
     """Turns transcripts into captions. Keeps a few words of the last utterance, and which verses were just shown."""
 
@@ -296,7 +325,7 @@ class Meaning:
             or heard.logprob < MIN_LOGPROB
             or heard.no_speech >= NO_SPEECH
             or is_boilerplate(text)
-            or looping(text)
+            or (looping(text) and not formulas.find(normalize(text).split()))
         ):
             self.reset()
             return []
@@ -331,15 +360,31 @@ class Meaning:
         self._tail, self._tail_end, self._announced = words[-CONTEXT_WORDS:], end, False
         if len(words) < MIN_WORDS:
             return []
-        if known := fixed(words):
-            return self._once(known)
-        sung = formulas.find(words)
         found = self.quran.search(context + words, fresh=len(context))
         recited = found.quran[len(context) :]
+        places = [(max(0, i0 - len(context)), i1 - len(context)) for i0, i1 in found.places]
+        ritual = [(start, stop) for start, stop, _french in formulas.find(words, every=True)]
+        # a verse is shown in its published translation; a formula only wins over a piece of verse it contains
+        sung = [
+            (start, stop, french)
+            for start, stop, french in formulas.find(words)
+            if all(stop <= i0 or start >= i1 or _holds((start, stop), (i0, i1)) for i0, i1 in places)
+        ]
+        for start, stop, _french in sung:
+            recited[start:stop] = [False] * (stop - start)
+        verses = [
+            (i0, caption)
+            for v, (i0, i1) in zip(found.verses, places, strict=True)
+            if not any(_holds((start, stop), (i0, i1)) for start, stop, _french in sung)
+            # « there is no god but Allah », give or take a word, does not tell the verse that quotes it
+            and (i1 - i0 >= self.quran.length[v] or not any(_holds((a - 1, b + 1), (i0, i1)) for a, b in ritual))
+            and (caption := self._verse(v, end))
+        ]
         self.doubt = any(recited) and not found.verses
-        captions = [c for v in found.verses if (c := self._verse(v, end))]
+        captions = [caption for _at, caption in verses]
         if not sure:  # hardly Arabic to the ear: only what is recognised word for word is worth showing
-            return captions or [c for _s, _e, french in sung for c in self._once(french)]
+            said = sorted([*verses, *((start, french) for start, _stop, french in sung)], key=lambda x: x[0])
+            return [c for _at, x in said for c in ([x] if isinstance(x, Caption) else self._once(x))]
         # what follows an announcement is recited, whether it was recognised or not
         blocked = len(words) if announced and not any(recited) else 0
         joined = " ".join(words)
@@ -351,11 +396,15 @@ class Meaning:
                 if not any(recited[after:])
                 else [r or n < after - first for n, r in enumerate(recited[first:])]
             )
+            for start, stop, _french in sung:
+                if first <= start and stop <= after:  # the announcement is itself a formula
+                    recited[start:stop] = [False] * (stop - start)
             self._announced = len(words) - after < MIN_WORDS
         recited[:blocked] = [True] * blocked
         if honorifics.vocalised(text) and not all(recited):
-            recited = [True] * len(words)  # speech is written bare: a vowelled text is a recitation
-        if not any(recited) and remote_french:
+            # speech is written bare: a vowelled text is a recitation
+            recited = [not any(start <= n < stop for start, stop, _french in sung) for n in range(len(words))]
+        if not any(recited) and remote_french and sum(stop - start for start, stop, _f in sung) < len(words):
             sung = []
         return self._speech(spoken, recited, remote_french, captions, sung)
 
