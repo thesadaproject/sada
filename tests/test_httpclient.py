@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -139,14 +140,15 @@ def test_text_and_status_probe(server):
 
 def test_the_model_call_waits_out_a_rate_limit_then_answers(server, monkeypatch):
     waits = []
-    monkeypatch.setattr(llm.time, "sleep", waits.append)
+    # the module's own `time`: the real one is shared with the background threads of the other tests
+    monkeypatch.setattr(llm, "time", SimpleNamespace(sleep=waits.append))
     assert llm._post(server + "/limited", {"q": 1}, {"Authorization": "Bearer k"}, 5) == {"choices": [1]}
     assert len(waits) == 2 and all(w >= 2.0 for w in waits)  # exponential backoff when Retry-After is 0
     assert _Handler.seen[-1]["ua"] == httpclient.USER_AGENT
 
 
 def test_the_model_call_gives_up_after_its_retries(server, monkeypatch):
-    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    monkeypatch.setattr(llm, "time", SimpleNamespace(sleep=lambda s: None))
     monkeypatch.setattr(llm, "RATE_LIMIT_RETRIES", 2)
     with pytest.raises(httpx.HTTPStatusError) as e:
         llm._post(server + "/always429", {}, {}, 5)
