@@ -77,6 +77,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      - name: "Clips : build"
+        run: npm -w apps/clips/web run build
       - name: "@sada/ui : types et tests"
         run: npm -w @sada/ui run typecheck && npm -w @sada/ui run test
       - name: "@sada/ui : Storybook (dev uniquement, jamais dans l'image)"

@@ -16,6 +16,13 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+      # Packages that only work at matching major versions.
+      storybook:
+        patterns: ["storybook", "@storybook/*"]
+        update-types: [major]
+      vite:
+        patterns: ["vite", "@vitejs/*", "vitest"]
+        update-types: [major]
   - package-ecosystem: github-actions
     directory: /
     schedule:
