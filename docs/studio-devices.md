@@ -182,6 +182,23 @@ The latest position expires after 15 seconds without an update and is cleared wh
 observe the programme stop. The cache is process-local: a back-office restart clears it, and multiple
 back-office replicas do not share positions.
 
+### The imam at the minbar
+
+The orchestrator starts a khutba or a dars when the imam takes place at the minbar. A stream composed by the Studio
+shows the waiting screen at that moment, not the camera: only the Studio can see it. While it publishes the live, it
+looks at its own camera and sends every 2 s, and at once on a change:
+
+`POST /api/v1/studio/live/face` with the device bearer and `{"absence_s": 12.5, "settled_s": 0}`
+
+* `absence_s`: seconds since a frontal face was last seen; `null` when none has been seen yet;
+* `settled_s`: seconds the same face has been standing at the same place (0: nobody).
+
+Two durations (0 to 86400), never a picture nor who it is: this is detection, not recognition. `204`; `422 bad_face`;
+`409 not_publishing` for a device that is not publishing the live (a rehearsal included); at most four per second.
+Forgotten after 8 s without news: a Studio that disappears neither starts nor ends a session. `GET
+/internal/studio-live` hands them to the orchestrator as `face`, which asks every second (instead of 5) while the
+waiting screen is up. An older server answers `404`: the Studio then stops sending.
+
 ### The control room drives the studio
 
 The web control room is the studio's remote control. With a push input, a command that puts the mosque on air

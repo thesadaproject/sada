@@ -19,6 +19,7 @@ from .. import (
     db,
     destinations,
     events_store,
+    face_live,
     gabarit,
     internal,
     live_input,
@@ -307,4 +308,9 @@ def studio_live(request: Request, conn: ConnDep, port: int = 0):
     live_position = recitation(mid)
     if live_position and live_position.get("position"):
         out["recitation"] = live_position["position"]
+    # what the publishing Studio sees at the minbar (durations only): the stream it sends hides the camera
+    # behind the waiting screen
+    seen = face_live.current(mid)
+    if seen is not None:
+        out["face"] = seen
     return out

@@ -8,6 +8,7 @@ Inputs at each tick:
   voice_run    real seconds of continuous voice               -> VAD
   silence_run  real seconds of continuous silence             -> VAD
   presence     True/False, or None if detection is disabled
+  face_settled real seconds the same face has been standing at the minbar -> start of the session
 
 The automatic proposes, the human disposes: any manual scene command suspends
 the automatic (override) until the "auto" command.
@@ -143,6 +144,10 @@ class Machine(MachineCommands, MachineTicks):
         self.paused_from: State | None = None
         self.cut: tuple[SessionRec | None, State] | tuple[None, None] = (None, None)  # session cut by the prayer
         self.last_reason = ""
+        # A session started on a face alone, until a voice confirms it: the screen it was opened from. The start is
+        # undone (not ended) if nobody speaks and the face leaves (see `_tick_unheard`).
+        self._unheard_from: State | None = None
+        self.start_undone = False  # the last session start was undone: it is still to come
         self._adhoc: SessionRec | None = None  # off-programme session about to open (see start_adhoc)
         self._adhoc_over = False  # the off-programme session just ended: its end screen hands back to the plan
         self.overlays: dict[str, dict] = default_overlays()
@@ -255,6 +260,9 @@ class Machine(MachineCommands, MachineTicks):
         self.entered_now = sig.now
         self.grace_until = None
         self.last_reason = reason
+        self._unheard_from = None
+        if new in SESSION_STATES:
+            self.start_undone = False
         if new != State.PRAYER:
             self.paused_from = None
             self.cut = (None, None)
@@ -387,6 +395,29 @@ class Machine(MachineCommands, MachineTicks):
 
     def _voice_ok(self, sig: Signals) -> bool:
         return sig.voice_run >= self.p.voice_start_s
+
+    def _face_ok(self, sig: Signals) -> bool:
+        """The imam is standing at the minbar, close enough to the time: the waiting screen is up (or due)."""
+        s, need = self.session, self.p.face_start_s
+        if s is None or need <= 0 or sig.face_settled < need:
+            return False
+        return sig.now >= s - dt.timedelta(minutes=self.p.avant_before_min)
+
+    def face_needed(self) -> bool:
+        """Does anything depend on the face now? Otherwise the camera is not even read."""
+        return self.state in (State.BEFORE, State.INTERMISSION, *SESSION_STATES)
+
+    def _undo_start(self, sig: Signals) -> None:
+        """The session opened on a face that was not the imam's: it goes back to the sessions to come."""
+        r, back = self.live, self._unheard_from or State.BEFORE
+        if r is None:
+            return
+        r.status = "pending"
+        r.recording = r.start_pos = r.start_clock = None
+        r.verse_marks = []
+        self.live = None
+        self._go(back, sig, "visage reparti sans prise de parole : retour à l'attente")
+        self.start_undone = True
 
     def clock_only(self, now: dt.datetime) -> bool:
         """True if only the clock can move the machine forward (no signal expected): the simulated clock may speed up."""

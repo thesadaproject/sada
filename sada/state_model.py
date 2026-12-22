@@ -67,6 +67,7 @@ class Signals:
     silence_run: float = 0.0
     presence: bool | None = None  # motion at the minbar; None = detection disabled
     face_run: float | None = None  # seconds without a frontal face at the minbar; None = detection unavailable
+    face_settled: float = 0.0  # seconds the same face has been standing at the minbar (0: nobody, or no detection)
 
 
 @dataclass
@@ -106,6 +107,9 @@ class MachineParams:
     # durations in REAL seconds: the signal is in real time
     voice_start_s: float = 20.0  # sustained voice => start of khutba
     min_session_s: float = 120.0  # no stop before this duration, whatever the session
+    # face at the minbar: the imam takes place (the same face, at the same place, for this long) => start of the
+    # khutba or dars, without waiting for the voice. 0 = never start on the face.
+    face_start_s: float = 4.0
     # face at the minbar: the imam turns his back during the prayer (0 = signal ignored)
     face_absence_s: float = 45.0  # no frontal face for this long ...
     face_silence_ratio: float = 0.5  # ... AND at least this share of FACE_SILENCE_REF_S

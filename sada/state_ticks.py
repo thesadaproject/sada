@@ -116,12 +116,22 @@ class MachineTicks:
             return
         if self._voice_ok(sig) and sig.now >= s:
             self._go(self._entry_state(), sig, f"voix {sig.voice_run:.0f}s (horaire)")
+        elif self._face_ok(sig):
+            self._start_on_face(sig)
+
+    def _start_on_face(self, sig: Signals) -> None:
+        """The imam took place at the minbar: the camera is shown now, the voice confirms it later."""
+        back = self.state
+        self._go(self._entry_state(), sig, f"imam au minbar : visage stable {sig.face_settled:.0f}s")
+        self._unheard_from = back
 
     def _wait_intermission(self, sig: Signals, s: dt.datetime) -> None:
         if self._window_closed(sig):
             return
         if sig.now >= s and self._voice_ok(sig):
             self._go(self._entry_state(), sig, "voix (2e session)")
+        elif self._face_ok(sig):
+            self._start_on_face(sig)
 
     def _tick_khutba(self, sig: Signals) -> None:
         self._tick_session(sig, end=State.PRAYER, face_ends=True)
@@ -141,6 +151,9 @@ class MachineTicks:
             return
         if sig.t < self.extend_until_t:
             self.grace_until = None
+            return
+        if self._unheard_from is not None:
+            self._tick_unheard(sig, silence_s)
             return
         # silence alone concludes nothing (a full room is never silent):
         # we need silence AND a minbar empty of any frontal face
@@ -173,6 +186,21 @@ class MachineTicks:
                 self.log(_("voice or face back during the grace period: carrying on"))
             elif sig.t >= self.grace_until:
                 self._go(end, sig, self.grace_reason or "silence prolongé")
+
+    def _tick_unheard(self, sig: Signals, silence_s: float) -> None:
+        """A session started on a face, nobody has spoken yet. Ending it would show the prayer screen and use the
+        session up: if it was somebody setting the microphone, it is undone and the wait resumes."""
+        if self._voice_ok(sig):
+            self._unheard_from = None
+            return
+        waited = sig.t - self.entered_t
+        gone_s = self.p.face_absence_s or silence_s
+        if sig.face_run is None:  # the camera says nothing any more: only the silence is left to judge
+            gone = min(waited, sig.silence_run) >= silence_s
+        else:
+            gone = min(waited, sig.face_run) >= gone_s
+        if gone:
+            self._undo_start(sig)
 
     def _tick_prayer(self, sig: Signals) -> None:
         if self.paused_from is not None:

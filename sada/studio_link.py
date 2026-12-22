@@ -29,6 +29,8 @@ from .state import SESSION_STATES
 log = logging.getLogger("sada")
 
 POLL_S = 5.0
+#: While the waiting screen is up: the Studio may say at any moment that the imam is at the minbar.
+WAIT_POLL_S = 1.0
 #: How long a live whose picture disappeared is kept open on the destinations (on the reconnection screen) before it
 #: ends as a normal stop. One constant for the whole product: the orchestrator's grace after a signal loss, and the
 #: back office's silence delay for a manual live whose device no longer answers (`studio_plan.MANUAL_SILENCE_S`).
@@ -59,6 +61,19 @@ def _position(value) -> dict | None:
     return {"surah": surah, "ayah": ayah, "word": word}
 
 
+def _face(value) -> tuple[float | None, float] | None:
+    """What the publishing Studio sees at the minbar, (seconds without a face, seconds the same face has been there);
+    None when it says nothing (older Studio, detection off, or news too old). Numbers only."""
+    if not isinstance(value, dict):
+        return None
+    try:
+        absent = None if value.get("absence_s") is None else max(0.0, float(value["absence_s"]))
+        settled = max(0.0, float(value.get("settled_s") or 0.0))
+    except (TypeError, ValueError):
+        return None
+    return absent, settled
+
+
 @dataclass(frozen=True)
 class Announcement:
     """What the back office says about the studio live: {live, source, type, title, slot_id, publisher}."""
@@ -75,6 +90,7 @@ class Announcement:
     # the verse being recited right now, as the publishing Studio reports it: {surah, ayah, word} or None.
     # The engine draws the verse from it (see `verset.py`): the Studio no longer composes the picture.
     recitation: dict | None = None
+    face: tuple[float | None, float] | None = None  # see `_face`
 
     @property
     def compositing(self) -> str | None:
@@ -96,6 +112,7 @@ class Announcement:
             publisher=data.get("publisher") if data.get("publisher") in PUBLISHERS else None,
             publisher_known="publisher" in data,
             recitation=_position(data.get("recitation")),
+            face=_face(data.get("face")),
         )
 
 
@@ -156,7 +173,8 @@ class Follower:
         return note
 
     def _step(self, machine, sig, ann: Announcement | None) -> str | None:
-        ended = self._was_on_air and not self._on_air(machine)
+        # a start undone (a face that was not the imam's) ends nothing: the session is still to come
+        ended = self._was_on_air and not self._on_air(machine) and not machine.start_undone
         if ann is None:
             self._ended_here = self._ended_here or ended  # stale until a fresh answer says otherwise
             return None  # silence of the back office: nothing changes
