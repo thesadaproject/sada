@@ -184,7 +184,7 @@ back-office replicas do not share positions.
 
 ### The imam at the minbar
 
-The orchestrator starts a khutba or a dars when the imam takes place at the minbar. A stream composed by the Studio
+The orchestrator starts a khutba or a dars when the imam is at the minbar and begins to speak (the voice is read from the stream). A stream composed by the Studio
 shows the waiting screen at that moment, not the camera: only the Studio can see it. While it publishes the live, it
 looks at its own camera and sends every 2 s, and at once on a change:
 

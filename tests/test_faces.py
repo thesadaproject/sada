@@ -191,13 +191,16 @@ class Watch:
         return self.m.state
 
 
-HERE = {"face_run": 0.0, "face_settled": 10.0}
+SEEN = {"face_run": 0.0, "face_settled": 10.0}  # in front of the camera, silent
+HERE = {**SEEN, "voice_run": 4.0}  # ... and he has begun to speak
 
 
-def test_l_imam_au_minbar_lance_la_khutba_sans_attendre_la_voix():
+def test_l_imam_au_minbar_qui_commence_a_parler_lance_la_khutba():
     w = Watch()
     assert w.until(12, 29) is State.BEFORE
-    assert w.step(face_run=0.0, face_settled=3.0) is State.BEFORE  # not settled yet
+    assert w.step(voice_run=4.0, face_run=0.0, face_settled=3.0) is State.BEFORE  # not settled yet
+    assert w.step(60, **SEEN) is State.BEFORE  # there, but silent
+    assert w.step(voice_run=2.0, **SEEN) is State.BEFORE
     assert w.step(**HERE) is State.KHUTBA
     assert w.m.live.status == "live" and "imam au minbar" in w.m.last_reason
 
@@ -269,3 +272,10 @@ def test_la_camera_n_est_lue_que_quand_il_le_faut():
     assert not w.m.face_needed()  # idle for days
     w.until(12, 29)
     assert w.m.face_needed()
+
+
+def test_ni_le_visage_seul_ni_quelques_mots_seuls():
+    w = Watch()
+    assert w.until(12, 35, **SEEN) is State.BEFORE  # five minutes past the time, he still has not spoken
+    assert w.step(60, voice_run=15.0) is State.BEFORE  # somebody speaks, nobody at the minbar
+    assert w.step(voice_run=20.0) is State.KHUTBA  # no face seen at all: a sustained voice, as before

@@ -144,9 +144,9 @@ class Machine(MachineCommands, MachineTicks):
         self.paused_from: State | None = None
         self.cut: tuple[SessionRec | None, State] | tuple[None, None] = (None, None)  # session cut by the prayer
         self.last_reason = ""
-        # A session started on a face alone, until a voice confirms it: the screen it was opened from. The start is
-        # undone (not ended) if nobody speaks and the face leaves (see `_tick_unheard`).
-        self._unheard_from: State | None = None
+        # A session started on a face and its first words, until a sustained voice confirms it: the screen it was
+        # opened from. The start is undone (not ended) if the face leaves before that (see `_tick_unconfirmed`).
+        self._unconfirmed_from: State | None = None
         self.start_undone = False  # the last session start was undone: it is still to come
         self._adhoc: SessionRec | None = None  # off-programme session about to open (see start_adhoc)
         self._adhoc_over = False  # the off-programme session just ended: its end screen hands back to the plan
@@ -260,7 +260,7 @@ class Machine(MachineCommands, MachineTicks):
         self.entered_now = sig.now
         self.grace_until = None
         self.last_reason = reason
-        self._unheard_from = None
+        self._unconfirmed_from = None
         if new in SESSION_STATES:
             self.start_undone = False
         if new != State.PRAYER:
@@ -397,9 +397,9 @@ class Machine(MachineCommands, MachineTicks):
         return sig.voice_run >= self.p.voice_start_s
 
     def _face_ok(self, sig: Signals) -> bool:
-        """The imam is standing at the minbar, close enough to the time: the waiting screen is up (or due)."""
+        """The imam is at the minbar and has begun to speak, close enough to the time. A face alone starts nothing."""
         s, need = self.session, self.p.face_start_s
-        if s is None or need <= 0 or sig.face_settled < need:
+        if s is None or need <= 0 or sig.face_settled < need or sig.voice_run < self.p.face_voice_s:
             return False
         return sig.now >= s - dt.timedelta(minutes=self.p.avant_before_min)
 
@@ -408,15 +408,15 @@ class Machine(MachineCommands, MachineTicks):
         return self.state in (State.BEFORE, State.INTERMISSION, *SESSION_STATES)
 
     def _undo_start(self, sig: Signals) -> None:
-        """The session opened on a face that was not the imam's: it goes back to the sessions to come."""
-        r, back = self.live, self._unheard_from or State.BEFORE
+        """The session opened on somebody who was not the imam (a microphone test): it goes back to the sessions to come."""
+        r, back = self.live, self._unconfirmed_from or State.BEFORE
         if r is None:
             return
         r.status = "pending"
         r.recording = r.start_pos = r.start_clock = None
         r.verse_marks = []
         self.live = None
-        self._go(back, sig, "visage reparti sans prise de parole : retour à l'attente")
+        self._go(back, sig, "visage reparti sans parole soutenue : retour à l'attente")
         self.start_undone = True
 
     def clock_only(self, now: dt.datetime) -> bool:

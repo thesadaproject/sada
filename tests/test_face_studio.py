@@ -122,9 +122,9 @@ def test_a_start_undone_does_not_end_the_studio_slot():
             f.step(m, s, ann)
 
     run(9 * 60)
-    run(1, face_run=0.0, face_settled=5.0)
+    run(1, voice_run=4.0, face_run=0.0, face_settled=5.0)
     assert m.state is State.KHUTBA
     run(60, face_run=60.0, silence_run=60.0)
     assert m.state is State.BEFORE
-    run(2, face_run=0.0, face_settled=5.0)
+    run(2, voice_run=4.0, face_run=0.0, face_settled=5.0)
     assert m.state is State.KHUTBA and m.live.title == "Le bon voisinage"  # the announcement is still attached

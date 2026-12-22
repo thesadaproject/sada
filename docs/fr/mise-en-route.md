@@ -219,10 +219,12 @@ Au premier direct :
    à blanc. Un back-office fermé ne casse jamais un direct.
 3. Les écrans pleins s'affichent avant la khutba, puis l'image part vers toutes les destinations
    actives en même temps.
-3 bis. La caméra passe à l'antenne quand l'imam prend place au minbar : le même visage, de face, au même
-   endroit pendant 4 secondes, à partir de 2 minutes avant l'heure. Une personne qui traverse l'image ne
-   compte pas. Sans visage visible, la voix lance la khutba comme avant (20 secondes de parole). Si le
-   visage repart sans que personne n'ait parlé, l'écran d'attente revient et la khutba reste à venir.
+3 bis. La caméra passe à l'antenne quand l'imam est au minbar **et** commence à parler, à partir de
+   2 minutes avant l'heure : le même visage, de face, au même endroit pendant 4 secondes, et quelques
+   secondes de parole (environ 7). Ni un visage silencieux ni quelques mots sans visage ne suffisent. Si la
+   caméra ne voit aucun visage, 20 secondes de parole continue lancent la khutba à partir de l'heure, comme
+   avant. Si c'était un essai de micro et que la personne repart, l'écran d'attente revient et la khutba
+   reste à venir.
 4. Le direct est enregistré sur la machine.
 5. À l'arrêt, les enregistrements partent en tâche de fond vers le compartiment, si vous l'avez activé.
    Le traitement d'après-direct produit ensuite la transcription et les clips ; le back-office les
@@ -241,7 +243,8 @@ n'a pas été terminée ou passée. Vous pouvez aussi tout reprendre dans Régla
 Le visage doit être de face et assez grand : au moins 1/20 de la hauteur de l'image. Pour ne regarder que
 le minbar, donnez sa zone à l'orchestrateur, en fractions de l'image (gauche, haut, droite, bas) :
 `SADA_FACE_ROI=0.3,0.1,0.7,0.8`. La zone est agrandie avant l'analyse, donc un visage plus petit y est vu.
-`SADA_FACE_START_S=0` désactive ce départ ; une valeur plus grande que 4 le rend plus prudent.
+`SADA_FACE_VOICE_S` (3 par défaut) règle la parole demandée en plus du visage. `SADA_FACE_START_S=0`
+désactive ce départ : seule la voix compte.
 
 **Sada reconnaît-il l'imam ?**
 Non. Il voit qu'un visage est là, jamais à qui il est : aucune image n'est gardée, aucune empreinte de

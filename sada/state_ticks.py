@@ -120,10 +120,12 @@ class MachineTicks:
             self._start_on_face(sig)
 
     def _start_on_face(self, sig: Signals) -> None:
-        """The imam took place at the minbar: the camera is shown now, the voice confirms it later."""
+        """The imam is at the minbar and speaks: the camera is shown now, a sustained voice confirms it later."""
         back = self.state
-        self._go(self._entry_state(), sig, f"imam au minbar : visage stable {sig.face_settled:.0f}s")
-        self._unheard_from = back
+        self._go(
+            self._entry_state(), sig, f"imam au minbar : visage {sig.face_settled:.0f}s et voix {sig.voice_run:.0f}s"
+        )
+        self._unconfirmed_from = back
 
     def _wait_intermission(self, sig: Signals, s: dt.datetime) -> None:
         if self._window_closed(sig):
@@ -152,8 +154,8 @@ class MachineTicks:
         if sig.t < self.extend_until_t:
             self.grace_until = None
             return
-        if self._unheard_from is not None:
-            self._tick_unheard(sig, silence_s)
+        if self._unconfirmed_from is not None:
+            self._tick_unconfirmed(sig, silence_s)
             return
         # silence alone concludes nothing (a full room is never silent):
         # we need silence AND a minbar empty of any frontal face
@@ -187,11 +189,11 @@ class MachineTicks:
             elif sig.t >= self.grace_until:
                 self._go(end, sig, self.grace_reason or "silence prolongé")
 
-    def _tick_unheard(self, sig: Signals, silence_s: float) -> None:
-        """A session started on a face, nobody has spoken yet. Ending it would show the prayer screen and use the
-        session up: if it was somebody setting the microphone, it is undone and the wait resumes."""
+    def _tick_unconfirmed(self, sig: Signals, silence_s: float) -> None:
+        """A session started on a face and a few words. Ending it would show the prayer screen and use the session
+        up: if it was somebody testing the microphone, it is undone and the wait resumes."""
         if self._voice_ok(sig):
-            self._unheard_from = None
+            self._unconfirmed_from = None
             return
         waited = sig.t - self.entered_t
         gone_s = self.p.face_absence_s or silence_s

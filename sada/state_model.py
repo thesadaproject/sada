@@ -107,9 +107,11 @@ class MachineParams:
     # durations in REAL seconds: the signal is in real time
     voice_start_s: float = 20.0  # sustained voice => start of khutba
     min_session_s: float = 120.0  # no stop before this duration, whatever the session
-    # face at the minbar: the imam takes place (the same face, at the same place, for this long) => start of the
-    # khutba or dars, without waiting for the voice. 0 = never start on the face.
+    # the imam at the minbar (the same face, at the same place, for `face_start_s`) AND a voice for `face_voice_s`
+    # => start of the khutba or dars. Neither is enough alone, but together they need far less voice than
+    # `voice_start_s`. face_start_s = 0: the face never helps a start.
     face_start_s: float = 4.0
+    face_voice_s: float = 3.0
     # face at the minbar: the imam turns his back during the prayer (0 = signal ignored)
     face_absence_s: float = 45.0  # no frontal face for this long ...
     face_silence_ratio: float = 0.5  # ... AND at least this share of FACE_SILENCE_REF_S
