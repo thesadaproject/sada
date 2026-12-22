@@ -26,6 +26,7 @@ npm -w @sada/ui run typecheck && npm -w @sada/ui run test      # si packages/ui 
 - Ne jamais nommer une variable `_` : masque la fonction de traduction `_()`.
 - Requêtes base : SQLAlchemy Core sur les `Table` de `models.py`, jamais de SQL texte. Tout changement de `models.py` exige sa migration Alembic (vérifié par `test_migrations.py`).
 - `Invalid` renvoie 422, pas 400. Multi-mosquées : tout est cloisonné par mosquée.
+- Valeurs reprises par Sada Studio (variables de gabarit, transitions, décompte, sourates, slug) : `python -m sada.studio_contract` régénère `contract/studio.json`, à recopier dans `sada-studio` (`npm run contract:update`).
 - Données fictives uniquement (« Mosquée Exemple », slug `exemple`) ; aucun chemin de machine ni nom réel.
 - Pas d'assistant IA intégré à l'interface (`docs/fr/agent-gabarit-ecrans.md`).
 - Relancer le serveur après ajout de route (tuer par PID, pas `pkill -f`). Compatibilité Windows pour le poste du direct (cp1252, pas de symlink de dossier sans droits admin).
