@@ -17,7 +17,7 @@ from sqlalchemy import delete, update
 
 from ..i18n import _
 from . import db, live_input, live_watch, orm, recitation_live
-from .models import Device, StudioClaim, StudioRun, User
+from .models import Device, StudioClaim, StudioRun
 from .studio_devices import HOLD_S
 
 SOURCES = ("device", "obs", "regie")
@@ -169,8 +169,3 @@ def takeover(conn, mosque: dict, user: dict, ip: str | None, now: float | None =
         libelle=holder["label"],
     )
     return holder
-
-
-def user_label(conn, user_id: int | None) -> str:
-    u = orm.first(conn, User, id=user_id) if user_id else None
-    return (u or {}).get("display_name") or (u or {}).get("username") or ""

@@ -27,7 +27,6 @@ first occurrence. The end is the start plus the duration: `max_min` of the entry
 from __future__ import annotations
 
 import datetime as dt
-import json
 import time
 from dataclasses import asdict, dataclass, field
 from typing import Protocol
@@ -38,7 +37,7 @@ from .. import events as events_mod
 from .. import prayers, studio_link
 from ..i18n import _
 from . import db, events_store, orm, prayer_times, tarawih
-from .models import Device, Mosque, StudioRun, StudioSettings
+from .models import Device, StudioRun, StudioSettings
 
 UTC = dt.UTC
 DEFAULTS = {"start_margin_s": 120, "offline_alert_min": 10, "khutba_min": 60, "dars_min": 90, "preflight_min": 30}
@@ -422,11 +421,3 @@ def announce_slot(conn, mosque_id: int, device_id: int, slot_key: str, kind: str
         )
     )
     orm.done(conn)
-
-
-def mosque_row(conn, mosque_id: int) -> dict | None:
-    return orm.first(conn, Mosque, id=mosque_id)
-
-
-def dump(obj) -> str:
-    return json.dumps(obj, ensure_ascii=False)

@@ -121,7 +121,7 @@ def _platform() -> str:
     return "linux64"
 
 
-def fetch_engine(version: str | None = None, keep_zip: bool = False) -> Path:
+def fetch_engine(version: str | None = None) -> Path:
     """Downloads the rendering engine shipped with the application, into ``vendor/chromium``.
 
     Written for an offline parish computer: one command, no package manager, no administrator
