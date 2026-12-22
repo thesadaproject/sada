@@ -20,6 +20,6 @@ npm -w @sada/ui run typecheck && npm -w @sada/ui run test
 - Hauteur <= ~800 px par `[role=tabpanel]` (aussi à 390 px) : onglets, un formulaire visible à la fois, aide en `role="tooltip"`. Mesurer par script (`scrollHeight`, `scrollWidth <= innerWidth`).
 - `<button>` dans `<form>` : poser `type="button"` (`Btn`, `Tabs`, `Segmented` le font). Bouton inactif neutre et plat.
 - Tout `.map` sur donnée serveur passe par `liste()`/`libelles()` de `format.ts`.
-- Parité i18n fr/en vérifiée par `tests/test_i18n_front.py` (lit `i18n.ts` comme texte). Valeur ouverte : `t(cle, { defaultValue })`.
+- Parité i18n fr/en vérifiée par `tests/test_i18n_front.py` (lit `src/locales/*.ts` comme texte). Valeur ouverte : `t(cle, { defaultValue })`.
 - Image `blob:` : exige `img-src 'self' data: blob:` dans la CSP (`sada/backoffice/app.py`).
 - Mobile : vérifier à 390 et 768 px (Chromium + WebKit). Un écran React arrive avec son API d'écriture complète.
