@@ -140,10 +140,10 @@ def test_setup_encoder_ports_never_overlap_the_live_block_and_can_be_configured(
 
 
 def test_custom_scene_images_are_bounded_and_the_scenes_on_air_survive(monkeypatch, tmp_path):
-    from sada import orchestrator as orchestrator_mod
+    from sada import orchestrator_picture
 
     o = make(monkeypatch)
-    monkeypatch.setattr(orchestrator_mod, "MAX_CUSTOM_IMAGES", 3)
+    monkeypatch.setattr(orchestrator_picture, "MAX_CUSTOM_IMAGES", 3)
     png = _png()
     for i in range(6):
         o.set_custom_scene(f"custom:s{i}", png)

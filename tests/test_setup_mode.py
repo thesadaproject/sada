@@ -12,7 +12,7 @@ from PIL import Image
 
 from sada import encoder as enc_mod
 from sada import orchestrator as orch
-from sada import setup_mode
+from sada import orchestrator_setup, setup_mode
 from sada.config import Config
 from sada.state import Machine, MachineParams, State
 
@@ -168,7 +168,7 @@ class FakeRenderer:
 
 
 def make(monkeypatch, preview="rtmp://receiver:1935/live/x-prog"):
-    monkeypatch.setattr(orch, "Encoder", FakeEncoder)
+    monkeypatch.setattr(orchestrator_setup, "Encoder", FakeEncoder)
     o = object.__new__(orch.Orchestrator)
     o.cfg = Config(preview_url=preview, rtmp_urls=["rtmp://youtube.example/live/KEY"])
     o.clock = SimpleNamespace(now=lambda: dt.datetime(2026, 11, 20, 12, 0, 0), speed=1.0)
