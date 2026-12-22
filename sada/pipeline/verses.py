@@ -29,7 +29,6 @@ THRESH = 86.0
 # French-translation detection: lower threshold than for Arabic (Whisper rephrases), content words only,
 # and confidence capped at « trad » — a verse recognised from French alone is suggested, never taken for granted.
 THRESH_FR = 85.0  # 68 suggérait un verset pour presque n'importe quelle phrase : seuil relevé
-MIN_FR_WORDS = 4
 
 
 @dataclass

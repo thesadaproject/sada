@@ -421,13 +421,11 @@ async def setup_enter(request: Request, a: DeviceDep):
 @router.post("/studio/setup/whep")
 async def setup_whep_offer(request: Request, a: DeviceDep):
     """Reads the programme of the device's mosque (WHEP), only while its setup lease holds."""
-    from .regie import MAX_SDP
-
     if setup_session.current(a.conn, a.mosque["id"]) is None:
         return JSONResponse({"error": _("setup mode is not active"), "code": "setup_off"}, status_code=409)
     path = setup_session.program_path(a.conn, a.mosque)
     sdp = await request.body()
-    if not sdp or len(sdp) > MAX_SDP:
+    if not sdp or len(sdp) > live_watch.MAX_SDP:
         return JSONResponse({"error": _("bad offer")}, status_code=400)
     try:
         status, answer, session = await live_watch.whep_offer(path, sdp)

@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from sqlalchemy import select, update
@@ -30,8 +31,10 @@ def _theme(path: Path) -> str:
     return notes.theme_from_markdown(path.read_text(encoding="utf-8")) if path.exists() else ""
 
 
-def _extract_video(rec: str | None, start: float | None, end: float | None, out: Path, log) -> str | None:
-    """Extracts the session from the live recording (stream copy, no re-encoding) into an MP4 playable on a phone."""
+def _session_mp4(
+    rec: str | None, start: float | None, end: float | None, out: Path, log, arguments: Callable[[float | None], list]
+) -> str | None:
+    """Runs ffmpeg once to make the session's MP4, written aside then renamed. `arguments(duration)`: inputs and codecs."""
     if out.exists() and out.stat().st_size > 0:
         return str(out)
     ffmpeg = binaries.find_ffmpeg()
@@ -42,20 +45,9 @@ def _extract_video(rec: str | None, start: float | None, end: float | None, out:
     if dur is not None and dur <= 0:
         log(_("video extraction impossible ({recording}): empty duration", recording=rec))
         return None
-    tmp = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.tmp{out.suffix}")
-    cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{start:.2f}", "-i", rec]
-    cmd += (["-t", f"{dur:.2f}"] if dur is not None else []) + [
-        "-map",
-        "0:v:0",
-        "-map",
-        "0:a:0?",
-        "-c",
-        "copy",
-        "-movflags",
-        "+faststart",
-        str(tmp),
-    ]
+    tmp = _aside(out, out.suffix)
     try:
+        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", *arguments(dur), "-movflags", "+faststart", str(tmp)]
         subprocess.run(cmd, check=True, timeout=max(600, int((dur or 0) * 0.5)), capture_output=True)
         tmp.replace(out)
         log(_("session video -> {path}", path=out))
@@ -65,6 +57,23 @@ def _extract_video(rec: str | None, start: float | None, end: float | None, out:
         return None
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def _aside(out: Path, suffix: str) -> Path:
+    """Temporary neighbour of `out`, its own per process and thread."""
+    return out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.tmp{suffix}")
+
+
+def _cut(rec: str | None, start: float | None, dur: float | None) -> list[str]:
+    """Input arguments: the session's part of the recording."""
+    return ["-ss", f"{start:.2f}", "-i", str(rec)] + (["-t", f"{dur:.2f}"] if dur is not None else [])
+
+
+def _extract_video(rec: str | None, start: float | None, end: float | None, out: Path, log) -> str | None:
+    """Extracts the session from the live recording (stream copy, no re-encoding) into an MP4 playable on a phone."""
+    return _session_mp4(
+        rec, start, end, out, log, lambda dur: [*_cut(rec, start, dur), "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy"]
+    )
 
 
 def khutba_label(session: dict) -> str:
@@ -232,34 +241,17 @@ def import_run(conn, mosque: dict, run_id: str, extract_video: bool = True, log=
 def _slate_video(rec: str | None, start: float | None, end: float | None, slate: bytes, out: Path, log) -> str | None:
     """MP4 of an audio-only night: the fixed slate as the picture, the recording's sound only.
     The camera was hidden on air, it stays hidden in the replay (its picture is never read)."""
-    if out.exists() and out.stat().st_size > 0:
-        return str(out)
-    ffmpeg = binaries.find_ffmpeg()
-    if not rec or start is None or not Path(rec).exists() or not ffmpeg:
-        log(_("video extraction impossible ({recording}): ffmpeg or recording missing", recording=rec))
-        return None
-    dur = (end - start) if end is not None else None
-    if dur is not None and dur <= 0:
-        log(_("video extraction impossible ({recording}): empty duration", recording=rec))
-        return None
-    tag = f"{os.getpid()}.{threading.get_ident()}"
-    png = out.with_name(f".{out.stem}.{tag}.tmp.png")
-    tmp = out.with_name(f".{out.stem}.{tag}.tmp{out.suffix}")
-    try:
+    png = _aside(out, ".png")
+
+    def arguments(dur: float | None) -> list[str]:
         png.write_bytes(slate)
-        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-loop", "1", "-framerate", "1", "-i", str(png)]
-        cmd += ["-ss", f"{start:.2f}", "-i", rec] + (["-t", f"{dur:.2f}"] if dur is not None else [])
-        cmd += ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-tune", "stillimage", "-pix_fmt", "yuv420p"]
-        cmd += ["-r", "1", "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", str(tmp)]
-        subprocess.run(cmd, check=True, timeout=max(600, int((dur or 0) * 0.5)), capture_output=True)
-        tmp.replace(out)
-        log(_("session video -> {path}", path=out))
-        return str(out)
-    except Exception as e:  # noqa: BLE001
-        log(_("video extraction impossible ({recording}): {error}", recording=rec, error=e))
-        return None
+        args = ["-loop", "1", "-framerate", "1", "-i", str(png), *_cut(rec, start, dur)]
+        args += ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-tune", "stillimage", "-pix_fmt", "yuv420p"]
+        return [*args, "-r", "1", "-c:a", "aac", "-b:a", "128k", "-shortest"]
+
+    try:
+        return _session_mp4(rec, start, end, out, log, arguments)
     finally:
-        tmp.unlink(missing_ok=True)
         png.unlink(missing_ok=True)
 
 
