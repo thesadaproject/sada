@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.0.0-alpha.53](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.53...sada-v1.0.0-alpha.53) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **live:** a source without the Studio (OBS, a camera read by the server) is relayed as it arrives: no screen, banner or mute, the prayer included.
+
+### Features
+
+* **live:** start the khutba when the imam is at the minbar and begins to speak ([#244](https://github.com/thesadaproject/sada/issues/244)) ([044b044](https://github.com/thesadaproject/sada/commit/044b044784076865f8db37e48ce974ba547d1425))
+* **live:** the orchestrator relays the stream and no longer composes it ([#252](https://github.com/thesadaproject/sada/issues/252)) ([3220c43](https://github.com/thesadaproject/sada/commit/3220c433aa1ec226b7e0ec31795e7bbba434c56f))
+* **screens:** French subtitles of the khutba, live on the mosque's screens ([#247](https://github.com/thesadaproject/sada/issues/247)) ([38d2b70](https://github.com/thesadaproject/sada/commit/38d2b70a47017d87712a1e8265f76a6a3e5b2b6e))
+* show the Studio's picture on the mosque screens directly over the local network ([#250](https://github.com/thesadaproject/sada/issues/250)) ([4a08a1d](https://github.com/thesadaproject/sada/commit/4a08a1d369d71c11113c815490ec0f4599f2379f))
+
+
+### Bug Fixes
+
+* **clips:** the vertical crop follows the imam ([#248](https://github.com/thesadaproject/sada/issues/248)) ([5f5cc08](https://github.com/thesadaproject/sada/commit/5f5cc08c367d1e8aa1d1ae4de3e8259cceb46f18))
+* never name a verse from a set phrase of the khutba ([#249](https://github.com/thesadaproject/sada/issues/249)) ([6e811b6](https://github.com/thesadaproject/sada/commit/6e811b6e6defccb7fa8fdefb4aee99b0cbf14dec))
+* **screens:** leave WebRTC when a TV box decodes no picture ([#245](https://github.com/thesadaproject/sada/issues/245)) ([2e45c63](https://github.com/thesadaproject/sada/commit/2e45c63706fcbd31a9b35e962549f8c129c217d9))
+
 ## [0.1.0-alpha.53](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.52...sada-v0.1.0-alpha.53) (2026-12-22)
 
 
