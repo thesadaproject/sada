@@ -952,6 +952,7 @@ export const fr = {
     touchForSound: "Touchez l'écran pour le son",
     touchForSoundAr: "المس الشاشة لتشغيل الصوت",
     captionsPanel: "Traduction de la khutba",
+    captionsWaiting: "En attente de la traduction…",
     captionsVerse: "Coran {{ref}}",
     quranPanel: "Suivi de la récitation",
     quranSurahAr: "سورة {{name}}",

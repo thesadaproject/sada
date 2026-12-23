@@ -22,7 +22,15 @@ export default function CaptionsPanel({ captions: all }: { captions: ShownCaptio
       aria-label={t("screen.captionsPanel")}
       className="@container-[size] flex size-full flex-col bg-night px-[4%] py-[3%] text-night-ink"
     >
-      <div aria-live="polite" className="flex min-h-0 flex-1 flex-col justify-end gap-[3cqh] overflow-hidden">
+      <div
+        aria-live="polite"
+        className={`flex min-h-0 flex-1 flex-col gap-[3cqh] overflow-hidden ${
+          captions.length === 0 ? "items-center justify-center text-center" : "justify-end"
+        }`}
+      >
+        {captions.length === 0 && (
+          <p className="m-0 text-[4cqmin] text-night-muted">{t("screen.captionsWaiting")}</p>
+        )}
         {captions.map((c, i) => {
           const isNewest = i === newest;
           return (
