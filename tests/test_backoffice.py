@@ -436,6 +436,7 @@ def test_nombre_d_extraits_reglable_depuis_le_backoffice(env, tmp_path, monkeypa
 
     assert c.ecrire("/settings/processing", {"clips": "0"}, methode="PUT").status_code == 422
     assert c.ecrire("/settings/processing", {"clips": "99"}, methode="PUT").status_code == 422
+    assert c.ecrire("/settings/processing", {"clips": True}, methode="PUT").status_code == 422
     assert c.ecrire("/settings/processing", {"clips": "beaucoup"}, methode="PUT").status_code == 422
     assert json.loads(cfg.read_text())["clips"] == 5  # refusé : le fichier n'a pas bougé
 

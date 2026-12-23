@@ -179,7 +179,10 @@ async def processing_save(ctx: CtxDep):
     ctx.require("admin")
     actif = str(f.get("enabled", "1")).strip().lower() not in ("0", "off", "false", "non", "")
     try:
-        clips = int(f.get("clips", ""))
+        raw = f.get("clips", "")
+        if isinstance(raw, bool):
+            raise ValueError("invalid")
+        clips = int(raw)
         if not (pipeline_settings.MIN_CLIPS <= clips <= pipeline_settings.MAX_CLIPS):
             raise ValueError("out of range")
         _seed(ctx.mosque, "pipeline")
