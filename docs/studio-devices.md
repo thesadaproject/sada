@@ -155,12 +155,14 @@ holds the stream. The WHIP start/end are journaled (`studio.whip.debut|fin`, wit
 Live overlays are independent of the active scene and live in the server's state (`overlays` in the status
 payload, `rev` incremented on every mutation). Supported `kind` values:
 
+The server draws none of them on air ([decision 0001](decisions/0001-the-studio-composes.md)).
+
 | `kind` | Fields | Rendered by |
 |---|---|---|
-| `qr` | `{visible: bool, url: "https://…", label, corner: "tl"\|"tr"\|"bl"\|"br"}` | Server |
-| `banner` | `{visible: bool, title, subtitle}` | Sada Studio or server |
-| `logo` | `{visible: bool}` | Sada Studio or server |
-| `verse` | `{visible: bool, translation?: bool}` | Server (see `sada/verset.py`): the Studio reports the numeric position `{surah, ayah, word}` on `POST /studio/live/recitation`, the engine draws the verse |
+| `qr` | `{visible: bool, url: "https://…", label, corner: "tl"\|"tr"\|"bl"\|"br"}` | Sada Studio |
+| `banner` | `{visible: bool, title, subtitle}` | Sada Studio |
+| `logo` | `{visible: bool}` | Sada Studio |
+| `verse` | `{visible: bool, translation?: bool}` | Sada Studio, which also reports the numeric position `{surah, ayah, word}` on `POST /studio/live/recitation` for the mosque's screens |
 
 The Studio never sends the verse's text: only its position, which the back office validates (surah, ayah and word ranges).
 Older studios that do not know `verse` ignore it safely. Unknown `kind` values are rejected with `422`.
@@ -181,6 +183,23 @@ The server accepts at most four updates per second per device; a five-second kee
 The latest position expires after 15 seconds without an update and is cleared when the screen routes
 observe the programme stop. The cache is process-local: a back-office restart clears it, and multiple
 back-office replicas do not share positions.
+
+### The imam at the minbar
+
+The orchestrator starts a khutba or a dars when the imam is at the minbar and begins to speak (the voice is read from the stream). A stream composed by the Studio
+shows the waiting screen at that moment, not the camera: only the Studio can see it. While it publishes the live, it
+looks at its own camera and sends every 2 s, and at once on a change:
+
+`POST /api/v1/studio/live/face` with the device bearer and `{"absence_s": 12.5, "settled_s": 0}`
+
+* `absence_s`: seconds since a frontal face was last seen; `null` when none has been seen yet;
+* `settled_s`: seconds the same face has been standing at the same place (0: nobody).
+
+Two durations (0 to 86400), never a picture nor who it is: this is detection, not recognition. `204`; `422 bad_face`;
+`409 not_publishing` for a device that is not publishing the live (a rehearsal included); at most four per second.
+Forgotten after 8 s without news: a Studio that disappears neither starts nor ends a session. `GET
+/internal/studio-live` hands them to the orchestrator as `face`, which asks every second (instead of 5) while the
+waiting screen is up. An older server answers `404`: the Studio then stops sending.
 
 ### Live captions of the khutba
 

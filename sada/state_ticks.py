@@ -37,6 +37,8 @@ class MachineTicks:
         return self._on_since < fajr and sig.now >= fajr + dt.timedelta(minutes=self.p.fajr_margin_min)
 
     def tick(self, sig: Signals) -> None:
+        if sig.face_settled is not None:
+            self._minbar_seen_t = sig.t
         if self._fajr_due(sig):
             # the natural guard of every live, a manual one in override or a pause included: the same clean end as a
             # stop that nobody has to ask for (the plan, if any is left, goes on)
@@ -103,7 +105,7 @@ class MachineTicks:
     def _wait_armed(self, sig: Signals, s: dt.datetime) -> None:
         if self._window_closed(sig):
             return
-        if self._voice_ok(sig) and sig.now >= s:
+        if self._voice_starts(sig) and sig.now >= s:
             self._go(State.BEFORE, sig, "démarrage anticipé : voix détectée")
             self._go(self._entry_state(), sig, f"voix {sig.voice_run:.0f}s (horaire)")
         elif self._voice_ok(sig):
@@ -114,14 +116,26 @@ class MachineTicks:
     def _wait_before(self, sig: Signals, s: dt.datetime) -> None:
         if self._window_closed(sig):
             return
-        if self._voice_ok(sig) and sig.now >= s:
+        if self._voice_starts(sig) and sig.now >= s:
             self._go(self._entry_state(), sig, f"voix {sig.voice_run:.0f}s (horaire)")
+        elif self._face_ok(sig):
+            self._start_on_face(sig)
+
+    def _start_on_face(self, sig: Signals) -> None:
+        """The imam is at the minbar and speaks: the camera is shown now, a sustained voice confirms it later."""
+        back = self.state
+        self._go(
+            self._entry_state(), sig, f"imam au minbar : visage {sig.face_settled:.0f}s et voix {sig.voice_run:.0f}s"
+        )
+        self._unconfirmed_from = back
 
     def _wait_intermission(self, sig: Signals, s: dt.datetime) -> None:
         if self._window_closed(sig):
             return
-        if sig.now >= s and self._voice_ok(sig):
+        if sig.now >= s and self._voice_starts(sig):
             self._go(self._entry_state(), sig, "voix (2e session)")
+        elif self._face_ok(sig):
+            self._start_on_face(sig)
 
     def _tick_khutba(self, sig: Signals) -> None:
         self._tick_session(sig, end=State.PRAYER, face_ends=True)
@@ -141,6 +155,9 @@ class MachineTicks:
             return
         if sig.t < self.extend_until_t:
             self.grace_until = None
+            return
+        if self._unconfirmed_from is not None:
+            self._tick_unconfirmed(sig, silence_s)
             return
         # silence alone concludes nothing (a full room is never silent):
         # we need silence AND a minbar empty of any frontal face
@@ -173,6 +190,23 @@ class MachineTicks:
                 self.log(_("voice or face back during the grace period: carrying on"))
             elif sig.t >= self.grace_until:
                 self._go(end, sig, self.grace_reason or "silence prolongé")
+
+    def _tick_unconfirmed(self, sig: Signals, silence_s: float) -> None:
+        """A session started on a face and a few words. Ending it would show the prayer screen and use the session
+        up: if it was somebody testing the microphone, it is undone and the wait resumes."""
+        gone_s = self.p.face_absence_s or silence_s
+        # a voice while the minbar is empty is not the imam's: the adhan after a microphone test
+        nobody = sig.face_run is not None and sig.face_run > self.p.face_return_s
+        if self._voice_ok(sig) and (not nobody or self._voice_starts(sig)):
+            self._unconfirmed_from = None
+            return
+        waited = sig.t - self.entered_t
+        if sig.face_run is None:  # the camera says nothing any more: only the silence is left to judge
+            gone = min(waited, sig.silence_run) >= silence_s
+        else:
+            gone = min(waited, sig.face_run) >= gone_s
+        if gone or min(waited, sig.silence_run) >= self.p.unconfirmed_silence_s:
+            self._undo_start(sig)
 
     def _tick_prayer(self, sig: Signals) -> None:
         if self.paused_from is not None:

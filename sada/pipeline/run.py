@@ -310,7 +310,11 @@ def _main(argv=None):
         ),
     )
     ap.add_argument(
-        "--crop", help=_("9:16 crop: x=0.52,top=0,bottom=0.15 (fractions; bottom = burnt-in banner to exclude)")
+        "--crop",
+        help=_(
+            "9:16 crop: x=0.52,top=0,bottom=0.15 (fractions; bottom = burnt-in banner to exclude; "
+            "the crop leaves from x and follows the speaker, follow=0 keeps it fixed)"
+        ),
     )
     ap.add_argument("--title", default=clipmod.DEFAULT_TITLE)
     ap.add_argument("--kind", choices=("khutba", "dars", "conference", "tarawih"), default="khutba")

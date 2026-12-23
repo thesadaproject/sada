@@ -67,6 +67,8 @@ class Signals:
     silence_run: float = 0.0
     presence: bool | None = None  # motion at the minbar; None = detection disabled
     face_run: float | None = None  # seconds without a frontal face at the minbar; None = detection unavailable
+    face_settled: float | None = None  # seconds the same face has been standing at the minbar (0: nobody);
+    # None = detection unavailable
 
 
 @dataclass
@@ -106,6 +108,16 @@ class MachineParams:
     # durations in REAL seconds: the signal is in real time
     voice_start_s: float = 20.0  # sustained voice => start of khutba
     min_session_s: float = 120.0  # no stop before this duration, whatever the session
+    # the imam at the minbar (the same face, at the same place, for `face_start_s`) AND a voice for `face_voice_s`
+    # => start of the khutba or dars. Neither is enough alone, but together they need far less voice than
+    # `voice_start_s`. face_start_s = 0: the face never helps a start.
+    face_start_s: float = 4.0
+    face_voice_s: float = 3.0
+    # The camera works and shows nobody at the minbar, yet a voice goes on: the adhan, or an announcement. Only a voice
+    # longer than any adhan starts the session then (an imam the camera cannot see).
+    voice_alone_s: float = 180.0
+    face_blind_s: float = 60.0  # nothing sees the minbar for this long: only then does the voice alone count as before
+    unconfirmed_silence_s: float = 300.0  # started on a few words, then silence this long: undone, whoever is in view
     # face at the minbar: the imam turns his back during the prayer (0 = signal ignored)
     face_absence_s: float = 45.0  # no frontal face for this long ...
     face_silence_ratio: float = 0.5  # ... AND at least this share of FACE_SILENCE_REF_S

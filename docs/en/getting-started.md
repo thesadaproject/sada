@@ -133,6 +133,9 @@ start of the live.
 
 ## 5. Connecting OBS (push from a computer)
 
+> **With OBS, Sadā relays your picture and your sound as they are.** It adds no screen, no banner, and does not cut the
+> prayer: prepare those scenes in OBS and switch them yourself. Sada Studio does it all on its own.
+
 Choose **Pushed from a computer** if the picture is made in OBS. The screen shows an address to copy,
 with a **Copy** button; it looks like
 `rtmp://<adresse-du-serveur>:1935/live/<nom-de-la-mosquee>`. Do not change it by hand.
@@ -211,14 +214,17 @@ On the first live:
 
 1. The orchestrator starts and asks the back office for its settings: video input, destinations,
    screen texts, screen template, bucket.
-1a. If the mosque imported a template, the screens shown are **that file**, rendered by the browser
-   shipped with the application. One command installs it on the broadcast machine:
-   `python -m sada.backoffice fetch-engine` (about 280 MB, no administrator rights). Without it,
-   the engine draws its own screens: nothing stops, the result is simply less faithful to the file.
+1a. If the mosque imported a template, the screens shown are **that file**, rendered by Sada Studio.
 2. If the back office is closed, it carries on with its own configuration and notifications stay
    blank. A closed back office never breaks a live.
 3. The full screens appear before the khutba, then the picture goes to all active destinations at the
    same time.
+3a. The camera goes on air when the imam is at the minbar **and** begins to speak, from 2 minutes before
+   the time: the same face, seen from the front, at the same place for 4 seconds, and a few seconds of
+   speech (about 7). Neither a silent face nor a few words without a face is enough. While the
+   camera shows nobody at the minbar, a voice alone (the adhan, an announcement) starts nothing before
+   3 minutes of sustained speech. Without a usable camera, 20 seconds of speech are enough, as before. If it was a microphone
+   test and the person leaves, the waiting screen comes back and the khutba is still to come.
 4. The live is recorded on the machine.
 5. On stopping, the recordings go in the background to the bucket, if you enabled it. The
    post-live processing then produces the transcript and the clips; the back office imports them
@@ -232,6 +238,20 @@ action: publication is done from the clip's page, after approval.
 **I left the setup halfway, what happens?**
 The screens already left are saved. The visit comes back at the next sign-in as long as it has not
 been finished or skipped. You can also take everything up again in Settings → Live.
+
+**The imam's arrival is not seen, or somebody else starts the khutba.**
+The face must be seen from the front and be large enough: at least 6 % of the width of the picture
+(`SADA_FACE_MIN_SIZE`), so that the faces of the room do not count. To
+look at the minbar only, give its zone to the orchestrator, as fractions of the picture (left, top, right,
+bottom): `SADA_FACE_ROI=0.3,0.1,0.7,0.8`. The zone is enlarged before it is analysed, so a smaller face is
+seen there. `SADA_FACE_VOICE_S` (3 by default) sets the speech asked for on top of the face.
+`SADA_FACE_START_S=0` turns this start off: only the voice counts.
+If the imam sits facing the camera during the adhan, Sada cannot tell that the voice is not theirs: after about
+twenty seconds, the camera goes on air during the adhan. Choose a zone where the imam is seen only when standing.
+
+**Does Sada recognise the imam?**
+No. It sees that a face is there, never whose: no picture is kept, no face print is computed, nothing leaves
+the machine. Everything runs on the processor, without a graphics card.
 
 **Can I change camera after the first live?**
 Yes. Save the new address in Settings → Live; it will be read at the next start of the live. You do

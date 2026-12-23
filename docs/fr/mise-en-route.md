@@ -133,6 +133,9 @@ prochain démarrage du direct.
 
 ## 5. Brancher OBS (poussée depuis un ordinateur)
 
+> **Avec OBS, Sadā relaie votre image et votre son tels quels.** Il n'ajoute ni écran ni bandeau et ne coupe pas la
+> prière : préparez ces scènes dans OBS et changez-les vous-même. Sada Studio, lui, s'occupe de tout.
+
 Choisissez **Poussée depuis un ordinateur** si l'image est fabriquée dans OBS. L'écran affiche une
 adresse à recopier, avec un bouton **Copier** ; elle ressemble à
 `rtmp://<adresse-du-serveur>:1935/live/<nom-de-la-mosquee>`. Ne la modifiez pas à la main.
@@ -210,15 +213,18 @@ Au premier direct :
 
 1. L'orchestrateur démarre et demande ses réglages au back-office : entrée vidéo, destinations,
    textes des écrans, gabarit d'écrans, compartiment.
-1 bis. Si la mosquée a importé un gabarit, les écrans affichés sont **ce fichier**, rendu par le
-   navigateur fourni avec l'application. Une commande l'installe sur la machine du direct :
-   `python -m sada.backoffice fetch-engine` (environ 280 Mo, aucun droit administrateur). Sans
-   lui, le moteur dessine ses propres écrans : rien ne s'arrête, le rendu est simplement moins
-   fidèle au fichier.
+1 bis. Si la mosquée a importé un gabarit, les écrans affichés sont **ce fichier**, rendu par Sada
+   Studio.
 2. Si le back-office est fermé, il continue avec sa propre configuration et les notifications restent
    à blanc. Un back-office fermé ne casse jamais un direct.
 3. Les écrans pleins s'affichent avant la khutba, puis l'image part vers toutes les destinations
    actives en même temps.
+3 bis. La caméra passe à l'antenne quand l'imam est au minbar **et** commence à parler, à partir de
+   2 minutes avant l'heure : le même visage, de face, au même endroit pendant 4 secondes, et quelques
+   secondes de parole (environ 7). Ni un visage silencieux ni quelques mots sans visage ne suffisent. Tant
+   que la caméra ne montre personne au minbar, une voix seule (l'adhan, une annonce) ne lance rien avant
+   3 minutes de parole continue. Sans caméra utilisable, 20 secondes de parole suffisent, comme avant. Si c'était un essai de micro et que la personne repart, l'écran d'attente revient et la khutba
+   reste à venir.
 4. Le direct est enregistré sur la machine.
 5. À l'arrêt, les enregistrements partent en tâche de fond vers le compartiment, si vous l'avez activé.
    Le traitement d'après-direct produit ensuite la transcription et les clips ; le back-office les
@@ -232,6 +238,20 @@ humain : la publication se fait depuis la fiche du clip, après validation.
 **J'ai quitté la mise en route au milieu, que se passe-t-il ?**
 Les écrans déjà quittés sont enregistrés. La visite revient à la prochaine connexion tant qu'elle
 n'a pas été terminée ou passée. Vous pouvez aussi tout reprendre dans Réglages → Direct.
+
+**L'arrivée de l'imam n'est pas vue, ou quelqu'un d'autre lance la khutba.**
+Le visage doit être de face et assez grand : au moins 6 % de la largeur de l'image (`SADA_FACE_MIN_SIZE`),
+pour ne pas compter les visages de la salle. Pour ne regarder que
+le minbar, donnez sa zone à l'orchestrateur, en fractions de l'image (gauche, haut, droite, bas) :
+`SADA_FACE_ROI=0.3,0.1,0.7,0.8`. La zone est agrandie avant l'analyse, donc un visage plus petit y est vu.
+`SADA_FACE_VOICE_S` (3 par défaut) règle la parole demandée en plus du visage. `SADA_FACE_START_S=0`
+désactive ce départ : seule la voix compte.
+Si l'imam est assis face à la caméra pendant l'adhan, Sada ne sait pas que la voix n'est pas la sienne : après
+une vingtaine de secondes, la caméra passe à l'antenne pendant l'adhan. Choisissez une zone où l'imam n'est vu que debout.
+
+**Sada reconnaît-il l'imam ?**
+Non. Il voit qu'un visage est là, jamais à qui il est : aucune image n'est gardée, aucune empreinte de
+visage n'est calculée, rien ne quitte la machine. Tout tourne sur le processeur, sans carte graphique.
 
 **Puis-je changer de caméra après le premier direct ?**
 Oui. Enregistrez la nouvelle adresse dans Réglages → Direct ; elle sera lue au prochain démarrage du

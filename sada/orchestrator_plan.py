@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import destinations, gabarit_antenne, mawaqit, prayers, runs, screens, source, stream_quality, upload
+from . import destinations, mawaqit, prayers, runs, screens, source, stream_quality, upload
 from . import events as events_mod
 from .clock import parse_hhmm
 from .i18n import _
@@ -124,7 +124,7 @@ class DayPlan:
                     monitor.url = cfg.camera_url  # picked up when the monitor's ffmpeg is launched again
         if live.get("quality"):
             if hasattr(self, "encoder"):
-                # the renderer and the encoder were built at the previous size: applied at the next start
+                # the encoder was built at the previous size: applied at the next start
                 log.warning(_("Broadcast quality reached after the start: applied at the next restart"))
             else:
                 for k, v in live["quality"].items():
@@ -150,11 +150,6 @@ class DayPlan:
             self._live_ready = False
             self._live_stale = False
             self._apply_live_config(self._live_fetched)
-            self.gabarit = self.gabarit or gabarit_antenne.depuis_backoffice(
-                self.cfg, self.cfg.backoffice_url, self.cfg.api_port, log_fn=log.info
-            )
-            if self._template_active():
-                self.encoder.reload_background = True  # read by the next ffmpeg launch
             log.info(
                 _(
                     "Back office reached: {count} destination(s), video input {input}",

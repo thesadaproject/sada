@@ -32,6 +32,12 @@ The statuses are **To review**, **Approved**, **Rejected** and **Published**. A 
 in the history; it can be put back in the review queue. Publication on the networks is a separate
 action, described in the document **Connectors: Facebook, YouTube, Instagram**.
 
+**The frame follows the imam.** The vertical crop keeps the speaker in the centre when he moves or turns,
+with a slow movement. Only the largest steady face counts, not those of the room. With no face in view, the
+frame keeps its last position. This is detection, never identification, and nothing about faces is kept.
+On the command line, `--crop x=0.53,bottom=0.145` gives the starting position, and `follow=0` keeps the
+frame fixed.
+
 ## 2. The published local folder
 
 The **Local folder** connector is active by default. It depends on no network: it copies the approved

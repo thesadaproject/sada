@@ -25,6 +25,9 @@ export type StreamOptions = {
 
 const RETRY_MS = 5000;
 const ICE_WAIT_MS = 1500;
+const DECODE_CHECK_MS = 4000;
+/** Checks in a row where pictures arrive and none is decoded before WebRTC is given up for HLS. */
+const DECODE_STUCK_CHECKS = 2;
 
 /** Plays a live stream over WebRTC (WHEP) first, falling back to HLS, retrying every 5 s on failure.
  *  Returns a stop function that closes the peer connection, DELETEs the WHEP session, and destroys hls.js. */
@@ -35,6 +38,8 @@ export function playStream(video: HTMLVideoElement, opts: StreamOptions): () => 
   let session: string | null = null;
   let timer = 0;
   let iceTimer = 0;
+  let decodeTimer = 0;
+  let cannotDecode = false; // WebRTC showed nothing here: a retry goes back to HLS
 
   const triggerPlay = () => {
     if (opts.onPlay) opts.onPlay(video);
@@ -56,6 +61,7 @@ export function playStream(video: HTMLVideoElement, opts: StreamOptions): () => 
   const cleanup = () => {
     window.clearTimeout(timer);
     window.clearTimeout(iceTimer);
+    window.clearInterval(decodeTimer);
     if (pc) {
       pc.ontrack = null;
       pc.onconnectionstatechange = null;
@@ -132,10 +138,36 @@ export function playStream(video: HTMLVideoElement, opts: StreamOptions): () => 
     }
   };
 
+  /** A TV box can lose its hardware decoder (or never get one): the connection stays "connected" on a black
+   *  picture, with no event. Pictures received but none decoded says so; HLS uses another decoder path. */
+  const watchDecoder = (conn: RTCPeerConnection) => {
+    window.clearInterval(decodeTimer);
+    let received = 0;
+    let decoded = 0;
+    let stuck = 0;
+    decodeTimer = window.setInterval(async () => {
+      const stats = await conn.getStats().catch(() => null);
+      if (!stats || stopped || pc !== conn) return;
+      stats.forEach((s) => {
+        if (s.type !== "inbound-rtp" || s.kind !== "video") return;
+        const arriving = (s.framesReceived ?? 0) > received;
+        const showing = (s.framesDecoded ?? 0) > decoded;
+        received = s.framesReceived ?? 0;
+        decoded = s.framesDecoded ?? 0;
+        // A hidden page may stop decoding on purpose.
+        stuck = arriving && !showing && !document.hidden ? stuck + 1 : 0;
+      });
+      if (stuck >= DECODE_STUCK_CHECKS) {
+        cannotDecode = true;
+        void startHls();
+      }
+    }, DECODE_CHECK_MS);
+  };
+
   async function start() {
     if (stopped) return;
     opts.onState("connecting");
-    if (opts.preferHls || typeof RTCPeerConnection === "undefined") return void startHls();
+    if (opts.preferHls || cannotDecode || typeof RTCPeerConnection === "undefined") return void startHls();
     const conn = new RTCPeerConnection();
     pc = conn;
     conn.addTransceiver("video", { direction: "recvonly" });
@@ -148,7 +180,10 @@ export function playStream(video: HTMLVideoElement, opts: StreamOptions): () => 
     };
     conn.onconnectionstatechange = () => {
       if (pc !== conn) return;
-      if (conn.connectionState === "connected") opts.onState("webrtc");
+      if (conn.connectionState === "connected") {
+        opts.onState("webrtc");
+        watchDecoder(conn);
+      }
       // media blocked (UDP filtered, no public address announced): try HLS
       if (conn.connectionState === "failed") void startHls();
       if (conn.connectionState === "disconnected") later();
