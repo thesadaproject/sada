@@ -41,6 +41,8 @@ export type CaptionSegment = {
 export type CaptionsResponse = {
   enabled: boolean;
   live: boolean;
+  /** False while another scene than the khutba is on air; absent on an older server. */
+  khutba?: boolean;
   lang: string;
   seq: number;
   segments: CaptionSegment[];

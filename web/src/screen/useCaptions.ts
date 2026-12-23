@@ -9,7 +9,9 @@ export const CAPTIONS_MAX_BACKOFF_MS = 30_000;
 export const CAPTIONS_KEPT = 8;
 
 export type ShownCaption = CaptionSegment & { until: number };
-type Stored = { key: string; segments: ShownCaption[] } | null;
+/** `off`: another scene than the khutba is on air (prayer, end screen), nothing may stay over it. */
+export type Captions = { captions: ShownCaption[]; off: boolean };
+type Stored = { key: string; segments: ShownCaption[]; off: boolean } | null;
 const NONE: ShownCaption[] = [];
 
 /** The last French sentences of the khutba, oldest first, while the screen is live and the mosque enabled them. */
@@ -17,7 +19,7 @@ export function useCaptions(
   credential: string | null,
   live: boolean,
   enabled: boolean,
-): ShownCaption[] {
+): Captions {
   const [stored, setStored] = useState<Stored>(null);
   const key = credential && live && enabled ? credential : "";
 
@@ -29,6 +31,7 @@ export function useCaptions(
     let failures = 0;
     let after = 0;
     let kept: ShownCaption[] = [];
+    let off = false;
 
     /** Drops what is too old; true when something left. */
     const prune = () => {
@@ -38,7 +41,7 @@ export function useCaptions(
       kept = fresh;
       return changed;
     };
-    const store = () => setStored({ key, segments: kept });
+    const store = () => setStored({ key, segments: kept, off });
 
     const poll = async () => {
       controller = new AbortController();
@@ -47,6 +50,7 @@ export function useCaptions(
       if (result.kind === "unauthorized") return; // the screen's own state poll sends it back to pairing
       let wait = CAPTIONS_IDLE_POLL_MS;
       const before = kept;
+      const wasOff = off;
       if (result.kind === "ok") {
         failures = 0;
         const { data } = result;
@@ -57,8 +61,9 @@ export function useCaptions(
           wait = 0;
         } else {
           after = data.seq;
-          if (following) {
-            wait = CAPTIONS_POLL_MS;
+          off = data.khutba === false;
+          if (following) wait = CAPTIONS_POLL_MS;
+          if (following && !off) {
             const now = Date.now();
             const known = new Set(kept.map((s) => s.seq));
             kept = [
@@ -76,7 +81,7 @@ export function useCaptions(
         wait = Math.min(CAPTIONS_MAX_BACKOFF_MS, CAPTIONS_POLL_MS * 2 ** Math.min(failures, 5));
       }
       prune();
-      if (kept.length !== before.length || kept.some((s, i) => s.seq !== before[i].seq)) store();
+      if (off !== wasOff || kept.length !== before.length || kept.some((s, i) => s.seq !== before[i].seq)) store();
       timer = window.setTimeout(poll, wait);
     };
     const expire = () => {
@@ -95,5 +100,6 @@ export function useCaptions(
     };
   }, [key]);
 
-  return key && stored?.key === key ? stored.segments : NONE;
+  const current = key && stored?.key === key ? stored : null;
+  return { captions: current?.segments ?? NONE, off: current?.off ?? false };
 }

@@ -373,6 +373,25 @@ describe("Screen receiver page (/ecran)", () => {
     expect(playStreamMock).toHaveBeenCalledTimes(1);
   });
 
+  it("takes the subtitles off as soon as the prayer is on air, and starts clean afterwards", async () => {
+    let captions = captionsOf([said(1, "Une phrase"), said(2, "x".repeat(140)), said(3, "En attente")]);
+    let khutba = true;
+    captionedScreen((after) => ({ ...captions(after), khutba }));
+    await tick(100);
+    expect(shown().length).toBeGreaterThan(0);
+    khutba = false;
+    captions = captionsOf([], 3);
+    await tick(1100);
+    expect(screen.queryByTestId("captions-panel")).toBeNull();
+    khutba = true;
+    await tick(1100);
+    expect(shown()).toHaveLength(0);
+    captions = captionsOf([said(4, "De retour")]);
+    await tick(1100);
+    expect(shown().map((l) => l.textContent)).toEqual(["De retour"]);
+    expect(playStreamMock).toHaveBeenCalledTimes(1);
+  });
+
   it("starts again from zero when the server's numbers went back", async () => {
     let answer = captionsOf([said(8, "Avant")]);
     captionedScreen((after) => answer(after));

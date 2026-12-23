@@ -194,6 +194,8 @@ def captions(s: ScreenDep, after: Annotated[int, Query(ge=0)] = 0):
         {
             "enabled": enabled,
             "live": on,
+            # false as soon as another scene than the khutba is on air: the screen takes its subtitles off
+            "khutba": on and not captions_live.elsewhere(s.mosque["id"]),
             "lang": "fr",
             "seq": seq,
             "segments": segments if enabled and on else [],

@@ -645,7 +645,7 @@ export default function Screen() {
   const reciting = useHeld(position !== null, followRecitation);
   // French captions of the khutba are subtitles over the full picture: people watch the imam. Only the text-only
   // page gives them the whole screen. A recitation being followed always wins.
-  const captions = useCaptions(state.credential, isLive, captioned);
+  const { captions, off: captionsOff } = useCaptions(state.credential, isLive, captioned);
   const split = reciting;
   const recitationLabel = position
     ? `${position.surah}:${position.ayah}:${position.word}`
@@ -716,7 +716,8 @@ export default function Screen() {
         </div>
       )}
 
-      {captioned && !reciting && (
+      {/* Unmounted off the khutba: the sentences still waiting to be read go too. */}
+      {captioned && !reciting && (textOnly || !captionsOff) && (
         <div data-testid="captions-panel" className="pointer-events-none absolute inset-0">
           {textOnly ? <CaptionsPanel captions={captions} /> : <CaptionsSubtitles captions={captions} />}
         </div>

@@ -9,7 +9,12 @@ function size(length: number): string {
   return "text-[3.3vmin]";
 }
 
-/** The khutba's captions as film subtitles, at the bottom of the full picture: people watch the imam.
+/** The khutba's banner takes the bottom 170 px of 720 of the picture (`_banner` in sada/scenes.py), and the picture is
+ *  centred on a screen that is not 16:9: the subtitles stand just above it. */
+const PICTURE = "min(100vh, 56.25vw)";
+const ABOVE_BANNER = `calc((100vh - ${PICTURE}) / 2 + ${PICTURE} * 0.255)`;
+
+/** The khutba's captions as film subtitles, low on the full picture and clear of its banner: people watch the imam.
  *  A plain translucent box, no blur and no animation: weak TV boxes draw it over a video. */
 export default function CaptionsSubtitles({ captions }: { captions: ShownCaption[] }) {
   const { t } = useTranslation();
@@ -34,7 +39,8 @@ export default function CaptionsSubtitles({ captions }: { captions: ShownCaption
     <section
       lang="fr"
       aria-label={t("screen.captionsPanel")}
-      className="absolute inset-x-0 bottom-[4vh] flex justify-center px-[5vw]"
+      style={{ bottom: ABOVE_BANNER }}
+      className="absolute inset-x-0 flex justify-center px-[5vw]"
     >
       <div className="max-w-[86vw] rounded-lg bg-black/80 px-[2.4vw] py-[1.4vh] text-center text-white">
         <div aria-live="polite">

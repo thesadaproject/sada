@@ -38,6 +38,8 @@ def publish(mosque_id: int, run: str, n: int, segments: list[dict], state: str, 
             return False
         _last[mosque_id] = (run, n)
         kept = _segments.setdefault(mosque_id, collections.deque(maxlen=MAX_SEGMENTS))
+        if _elsewhere(mosque_id, now):
+            return True  # a sentence finished after the khutba left the air: never over the prayer
         for segment in segments:
             _seq[mosque_id] = _seq.get(mosque_id, 0) + 1
             kept.append({**segment, "seq": _seq[mosque_id], "at": now})
@@ -74,13 +76,26 @@ def status(mosque_id: int, now: float | None = None) -> str:
 
 
 def air(mosque_id: int, on_air: bool, muted: bool, now: float | None = None) -> None:
-    """What the mosque's orchestrator says: a khutba is on air, or not."""
+    """What the mosque's orchestrator says: a khutba is on air, or not. When it is not, its text goes at once."""
     now = time.time() if now is None else now
     with _lock:
         _air[mosque_id] = (now, on_air, muted)
         if not on_air:
             _produced.pop(mosque_id, None)
+            _segments.pop(mosque_id, None)
     running(mosque_id, now)
+
+
+def _elsewhere(mosque_id: int, now: float) -> bool:
+    said, on_air, _muted = _air.get(mosque_id, (float("-inf"), True, False))
+    return not on_air and now - said < AIR_TTL_S
+
+
+def elsewhere(mosque_id: int, now: float | None = None) -> bool:
+    """The orchestrator just said that something else than a khutba is on air (prayer, end screen, class). False when
+    it says nothing: the text then only expires."""
+    with _lock:
+        return _elsewhere(mosque_id, time.time() if now is None else now)
 
 
 def running(mosque_id: int, now: float | None = None) -> bool:

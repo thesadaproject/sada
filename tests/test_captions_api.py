@@ -38,7 +38,7 @@ def said(text="Craignez Allah.", kind="speech", ref=None):
 def test_the_screen_contract(env, relay):  # noqa: F811
     cred, _sid = pair(env)
     c = bearer(env, cred)
-    empty = {"enabled": False, "live": False, "lang": "fr", "seq": 0, "segments": []}
+    empty = {"enabled": False, "live": False, "khutba": False, "lang": "fr", "seq": 0, "segments": []}
     r = c.get("/api/v1/screen/captions")
     assert r.status_code == 200 and r.json() == empty and r.headers["cache-control"] == "no-store"
 
@@ -99,6 +99,30 @@ def test_the_screen_knows_whether_captions_are_being_produced(env, relay):  # no
     assert live() is True
     enable(env, False)
     assert live() is False
+
+
+def test_nothing_stays_over_the_prayer(env, relay):  # noqa: F811
+    cred, _sid = pair(env)
+    c = bearer(env, cred)
+    relay.online = True
+    screen_devices._health_cache.clear()
+    enable(env, automatic=True)
+
+    def shown():
+        body = c.get("/api/v1/screen/captions").json()
+        return body["khutba"], [s["text"] for s in body["segments"]]
+
+    engine(env, True)
+    send(env, 1, [said("Une")])
+    assert shown() == (True, ["Une"])
+    engine(env, False)  # the control room goes to the prayer
+    assert shown() == (False, [])
+    send(env, 2, [said("En retard")])  # recognised after the change
+    assert shown() == (False, [])
+    engine(env, True)  # back to the imam: neither comes back
+    assert shown() == (True, [])
+    send(env, 3, [said("Deux")])
+    assert shown() == (True, ["Deux"])
 
 
 def test_the_screens_do_not_change_when_the_work_moves():
