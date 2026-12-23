@@ -73,7 +73,7 @@ class Announcement:
     publisher: str | None = None
     publisher_known: bool = False  # False: the back office (or its relay) did not say; keep what was believed
     # the verse being recited right now, as the publishing Studio reports it: {surah, ayah, word} or None.
-    # The engine draws the verse from it (see `verset.py`): the Studio no longer composes the picture.
+    # Leftover: the Studio draws the verse, as the rest of the picture (docs/decisions/0001-the-studio-composes.md).
     recitation: dict | None = None
 
     @property
