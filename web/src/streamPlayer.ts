@@ -30,6 +30,8 @@ const ICE_WAIT_MS = 1500;
 const DIRECT_RETRY_MS = 30_000;
 /** No new frame for this long: the direct picture is lost. Also what the first frame may take after the answer. */
 const DIRECT_STALL_MS = 4000;
+/** Frames arrive but none is decoded yet: a slow box may take this long to start its decoder. */
+const DIRECT_DECODE_MS = 10_000;
 const DIRECT_CHECK_MS = 500;
 /** Gathering and signalling together (the server itself waits 6 s for the Studio): then the relay starts. */
 const DIRECT_ANSWER_MS = 9000;
@@ -50,20 +52,21 @@ async function fullOffer(conn: RTCPeerConnection): Promise<string> {
   return conn.localDescription?.sdp ?? "";
 }
 
-/** Video frames of a connection so far; null when the browser does not say. Frames not decoded yet count until the
- *  picture is shown (`decoded` false): some browsers only decode once a <video> plays them. */
-async function videoFrames(conn: RTCPeerConnection, decoded: boolean): Promise<number | null> {
-  let frames: number | null = null;
+/** Video frames of a connection so far; null when the browser does not say. */
+async function videoFrames(conn: RTCPeerConnection): Promise<{ received: number; decoded: number } | null> {
+  let frames: { received: number; decoded: number } | null = null;
   (await conn.getStats()).forEach((s: RTCInboundRtpStreamStats) => {
     if (s.type !== "inbound-rtp" || s.kind !== "video") return;
-    frames = (decoded ? s.framesDecoded : Math.max(s.framesReceived ?? 0, s.framesDecoded ?? 0)) ?? null;
+    if (s.framesReceived === undefined && s.framesDecoded === undefined) return;
+    const decoded = s.framesDecoded ?? 0;
+    frames = { received: Math.max(s.framesReceived ?? 0, decoded), decoded };
   });
   return frames;
 }
 
 /** Plays a live stream over WebRTC (WHEP) first, falling back to HLS, retrying every 5 s on failure.
  *  With `directUrl`, the picture of the mosque's Studio is tried before, then again every 30 s while the relay plays:
- *  the relay is only left once direct frames arrive, and is back as soon as they stop.
+ *  the relay is only left once direct frames are decoded, and is back as soon as they stop.
  *  Returns a stop function that closes the peer connection, DELETEs the WHEP session, and destroys hls.js. */
 export function playStream(video: HTMLVideoElement, opts: StreamOptions): () => void {
   let stopped = false;
@@ -239,12 +242,15 @@ export function playStream(video: HTMLVideoElement, opts: StreamOptions): () => 
     }
   }
 
-  /** Direct picture. While the relay plays (`first` false) nothing is touched until direct frames arrive. */
+  /** Direct picture. While the relay plays (`first` false) nothing is touched until direct frames are decoded, by a
+   *  <video> nobody sees: browsers only decode for a <video> that plays, and starting takes seconds on a TV box. */
   async function startDirect(first: boolean) {
     if (stopped || !opts.directUrl) return;
     const conn = new RTCPeerConnection();
     direct = conn;
+    const hidden = first ? null : document.createElement("video");
     const lost = () => {
+      if (hidden) hidden.srcObject = null;
       if (direct !== conn) return;
       const relayStopped = first || directShown;
       cleanupDirect();
@@ -257,35 +263,47 @@ export function playStream(video: HTMLVideoElement, opts: StreamOptions): () => 
       cleanup(); // the relay, if it was playing
       directShown = true;
       video.srcObject = stream;
+      if (hidden) hidden.srcObject = null;
       opts.onState("direct");
       triggerPlay();
     };
-    let frames = 0;
+    let received = 0;
+    let decoded = 0;
     let progressAt = 0;
+    let answeredAt = 0;
     const check = async () => {
-      let n: number | null = null;
+      let n: { received: number; decoded: number } | null = null;
       try {
-        n = await videoFrames(conn, directShown);
+        n = await videoFrames(conn);
       } catch {
         // no statistics: the connection state alone decides
       }
-      if (stopped || direct !== conn) return;
-      const connected = conn.connectionState === "connected";
-      if (n === null ? connected : n > frames) progressAt = Date.now();
-      if (n !== null) frames = n;
-      if (Date.now() - progressAt >= DIRECT_STALL_MS) return lost();
-      if (!directShown && connected && (n === null || n > 0)) {
-        show();
-        frames = 0; // decoded frames are counted from here
-        progressAt = Date.now();
+      if (stopped || direct !== conn) {
+        if (hidden) hidden.srcObject = null;
+        return;
       }
+      const connected = conn.connectionState === "connected";
+      const now = Date.now();
+      // Once a frame was decoded, only decoded frames count; before, arriving ones do, for a while.
+      const starting = decoded === 0 && now - answeredAt < DIRECT_DECODE_MS;
+      if (n === null ? connected : n.decoded > decoded || (starting && n.received > received)) progressAt = now;
+      if (n) ({ received, decoded } = n);
+      if (now - progressAt >= DIRECT_STALL_MS) return lost();
+      if (!directShown && connected && (n === null || (first ? received : decoded) > 0)) show();
       directTimer = window.setTimeout(() => void check(), DIRECT_CHECK_MS);
     };
     directTimer = window.setTimeout(lost, DIRECT_ANSWER_MS);
     try {
       conn.addTransceiver("video", { direction: "recvonly" });
       conn.addTransceiver("audio", { direction: "recvonly" });
-      conn.ontrack = (e) => stream.addTrack(e.track);
+      conn.ontrack = (e) => {
+        stream.addTrack(e.track);
+        if (!hidden || directShown) return;
+        hidden.muted = true;
+        hidden.playsInline = true;
+        if (hidden.srcObject !== stream) hidden.srcObject = stream;
+        hidden.play().catch(() => {});
+      };
       conn.onconnectionstatechange = () => {
         if (["failed", "disconnected", "closed"].includes(conn.connectionState)) lost();
       };
@@ -309,7 +327,7 @@ export function playStream(video: HTMLVideoElement, opts: StreamOptions): () => 
       await conn.setRemoteDescription({ type: "answer", sdp: answer.sdp });
       if (stopped || direct !== conn) return;
       window.clearTimeout(directTimer);
-      progressAt = Date.now();
+      progressAt = answeredAt = Date.now();
       directTimer = window.setTimeout(() => void check(), DIRECT_CHECK_MS);
     } catch {
       lost();

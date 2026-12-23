@@ -138,6 +138,7 @@ describe("direct picture", () => {
     ontrack: ((e: { track: unknown }) => void) | null = null;
     onconnectionstatechange: (() => void) | null = null;
     frames = 0;
+    decodes = true;
     closed = false;
     addTransceiver = vi.fn();
     createOffer = vi.fn().mockResolvedValue({ type: "offer", sdp: "v=0-offer" });
@@ -145,7 +146,7 @@ describe("direct picture", () => {
     setRemoteDescription = vi.fn().mockResolvedValue(undefined);
     constructor() { peers.push(this); }
     getStats = async () => new Map([["v", {
-      type: "inbound-rtp", kind: "video", framesReceived: this.frames, framesDecoded: this.frames,
+      type: "inbound-rtp", kind: "video", framesReceived: this.frames, framesDecoded: this.decodes ? this.frames : 0,
     }]]);
     close() { this.closed = true; }
     go(state: string) {
@@ -247,6 +248,41 @@ describe("direct picture", () => {
     expect(states.at(-1)).toBe("direct");
     expect(peers[1].closed).toBe(true);
     expect(calls("DELETE", "/whep/relay-1")).toBe(1);
+    stop();
+  });
+
+  it("keeps the relay's picture while the direct one is not decoded yet", async () => {
+    directAnswer = () => json({}, 409);
+    const { video, states, stop } = play();
+    await wait(0);
+    peers[1].go("connected");
+    peers[1].ontrack?.({ track: {} });
+    const relay = video.srcObject;
+    directAnswer = () => json({ session: "abc", sdp: "v=0-answer" });
+    await wait(30_000);
+    peers[2].decodes = false;
+    peers[2].go("connected");
+    await playing(peers[2], 6000);
+    expect(video.srcObject).toBe(relay);
+    expect(peers[1].closed).toBe(false);
+    peers[2].decodes = true;
+    await playing(peers[2], 1000);
+    expect(states.at(-1)).toBe("direct");
+    expect(video.srcObject).not.toBe(relay);
+    expect(peers[1].closed).toBe(true);
+    stop();
+  });
+
+  it("leaves a slow box the time to decode its first direct frame, not for ever", async () => {
+    const { states, stop } = play();
+    await wait(0);
+    peers[0].decodes = false;
+    peers[0].go("connected");
+    await playing(peers[0], 9000);
+    expect(states.at(-1)).toBe("direct");
+    expect(calls("POST", "/whep")).toBe(0);
+    await playing(peers[0], 6000);
+    expect(calls("POST", "/whep")).toBe(1);
     stop();
   });
 
