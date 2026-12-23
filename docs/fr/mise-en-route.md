@@ -219,6 +219,12 @@ Au premier direct :
    à blanc. Un back-office fermé ne casse jamais un direct.
 3. Les écrans pleins s'affichent avant la khutba, puis l'image part vers toutes les destinations
    actives en même temps.
+3 bis. La caméra passe à l'antenne quand l'imam est au minbar **et** commence à parler, à partir de
+   2 minutes avant l'heure : le même visage, de face, au même endroit pendant 4 secondes, et quelques
+   secondes de parole (environ 7). Ni un visage silencieux ni quelques mots sans visage ne suffisent. Tant
+   que la caméra ne montre personne au minbar, une voix seule (l'adhan, une annonce) ne lance rien avant
+   3 minutes de parole continue. Sans caméra utilisable, 20 secondes de parole suffisent, comme avant. Si c'était un essai de micro et que la personne repart, l'écran d'attente revient et la khutba
+   reste à venir.
 4. Le direct est enregistré sur la machine.
 5. À l'arrêt, les enregistrements partent en tâche de fond vers le compartiment, si vous l'avez activé.
    Le traitement d'après-direct produit ensuite la transcription et les clips ; le back-office les
@@ -232,6 +238,20 @@ humain : la publication se fait depuis la fiche du clip, après validation.
 **J'ai quitté la mise en route au milieu, que se passe-t-il ?**
 Les écrans déjà quittés sont enregistrés. La visite revient à la prochaine connexion tant qu'elle
 n'a pas été terminée ou passée. Vous pouvez aussi tout reprendre dans Réglages → Direct.
+
+**L'arrivée de l'imam n'est pas vue, ou quelqu'un d'autre lance la khutba.**
+Le visage doit être de face et assez grand : au moins 6 % de la largeur de l'image (`SADA_FACE_MIN_SIZE`),
+pour ne pas compter les visages de la salle. Pour ne regarder que
+le minbar, donnez sa zone à l'orchestrateur, en fractions de l'image (gauche, haut, droite, bas) :
+`SADA_FACE_ROI=0.3,0.1,0.7,0.8`. La zone est agrandie avant l'analyse, donc un visage plus petit y est vu.
+`SADA_FACE_VOICE_S` (3 par défaut) règle la parole demandée en plus du visage. `SADA_FACE_START_S=0`
+désactive ce départ : seule la voix compte.
+Si l'imam est assis face à la caméra pendant l'adhan, Sada ne sait pas que la voix n'est pas la sienne : après
+une vingtaine de secondes, la caméra passe à l'antenne pendant l'adhan. Choisissez une zone où l'imam n'est vu que debout.
+
+**Sada reconnaît-il l'imam ?**
+Non. Il voit qu'un visage est là, jamais à qui il est : aucune image n'est gardée, aucune empreinte de
+visage n'est calculée, rien ne quitte la machine. Tout tourne sur le processeur, sans carte graphique.
 
 **Puis-je changer de caméra après le premier direct ?**
 Oui. Enregistrez la nouvelle adresse dans Réglages → Direct ; elle sera lue au prochain démarrage du

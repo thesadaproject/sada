@@ -156,6 +156,7 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
                 roi=tuple(cfg.face_roi),
                 threshold=cfg.face_threshold,
                 hold_s=cfg.face_hold_s,
+                min_size=cfg.face_min_size,
             )
             self.faces = FaceMonitor(
                 cfg.camera_url, gate, width=cfg.face_width, height=cfg.face_height, fps=cfg.face_fps, log=log.info
@@ -329,10 +330,43 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
     def signals(self) -> Signals:
         v, s = self.vad.runs()
         pres = self.presence.present() if self.presence else None
-        face_run = self.faces.absence_run() if self.faces else None
+        face_run, face_settled = self._face_signal()
         return Signals(
-            now=self.clock.now(), t=time.monotonic(), voice_run=v, silence_run=s, presence=pres, face_run=face_run
+            now=self.clock.now(),
+            t=time.monotonic(),
+            voice_run=v,
+            silence_run=s,
+            presence=pres,
+            face_run=face_run,
+            face_settled=face_settled,
         )
+
+    def _face_signal(self) -> tuple[float | None, float | None]:
+        """(seconds without a face, seconds the same face has been there), None when nothing can tell. When a Sada Studio composes the picture, its
+        stream shows the waiting screen, not the camera: only the Studio sees the minbar, and it says what it sees."""
+        if self.cfg.face == "off":
+            return None, None
+        studio = self.live_stage.compositing == "studio"
+        if studio and (seen := self._studio_face()) is not None:
+            return seen
+        if self.faces is None:
+            return None, None
+        # a Studio that says nothing (older version): the camera is in its stream once the session is on air, so the
+        # end still works; a face on its waiting screen is a printed one, and starts nothing
+        return self.faces.absence_run(), None if studio else self.faces.settled_run()
+
+    def _studio_face(self) -> tuple[float | None, float] | None:
+        ann = self.studio_poll.take()
+        return ann.face if ann is not None else None
+
+    def _watch_faces(self) -> None:
+        """Reads the camera for faces only while the machine needs it; asks the Studio more often while it waits."""
+        needed = self.machine.face_needed()
+        studio = self.live_stage.compositing == "studio"
+        if self.faces is not None:
+            self.faces.watch(needed and not (studio and self._studio_face() is not None))
+        waiting = self.machine.state in (State.BEFORE, State.INTERMISSION)
+        self.studio_poll.every = studio_link.WAIT_POLL_S if waiting and studio else studio_link.POLL_S
 
     def telemetry_snapshot(self) -> telemetry.OrchestratorSnapshot:
         """Numbers only (no title, name or address), read without the lock: a stale value is harmless."""
@@ -489,8 +523,13 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
             st["preview_scene"] = self.offair_scene
             v, s = self.vad.runs()
             _tok, pos = self.encoder.position()
-            face_abs = self.faces.absence_run() if self.faces else None
-            face_score = self.faces.last_score() if self.faces else None
+            face_abs, face_settled = self._face_signal()
+            studio_eye = self.live_stage.compositing == "studio" and self._studio_face() is not None
+            if studio_eye:
+                face_here = None if face_abs is None else face_abs <= self.cfg.face_hold_s
+            else:
+                face_here = self.faces.present() if self.faces else None
+            face_score = self.faces.last_score() if self.faces and not studio_eye else None
             st.update(
                 {
                     "run_id": self.run_id,
@@ -519,13 +558,14 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
                     ),
                     "face": (
                         {
-                            "mode": self.cfg.face,
-                            "present": self.faces.present(),
+                            "mode": "studio" if studio_eye else self.cfg.face,
+                            "present": face_here,
                             "absence_s": round(face_abs, 1) if face_abs is not None else None,
                             "score": round(face_score, 2) if face_score is not None else None,
+                            "settled_s": round(face_settled or 0.0, 1),
                         }
-                        if self.faces
-                        else {"mode": "off", "present": None, "absence_s": None, "score": None}
+                        if self.faces or studio_eye
+                        else {"mode": "off", "present": None, "absence_s": None, "score": None, "settled_s": 0.0}
                     ),
                 }
             )
@@ -570,6 +610,7 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
                 if note := self.studio.step(self.machine, sig, ann):
                     log.info(note)
                 self._follow_editor(ann)
+                self._watch_faces()
                 self._sync()
                 self._sync_setup()
             if time.monotonic() - last_status > 30:
