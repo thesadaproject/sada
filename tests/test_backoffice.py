@@ -434,10 +434,10 @@ def test_nombre_d_extraits_reglable_depuis_le_backoffice(env, tmp_path, monkeypa
     assert reglages.clip_count(7) == 7  # la ligne de commande reste prioritaire
     assert c.get("/api/v1/settings").json()["processing"]["clips"] == 5
 
-    assert c.ecrire("/settings/processing", {"clips": "0"}, methode="PUT").json()["clips"] == reglages.MIN_CLIPS
-    assert c.ecrire("/settings/processing", {"clips": "99"}, methode="PUT").json()["clips"] == reglages.MAX_CLIPS
+    assert c.ecrire("/settings/processing", {"clips": "0"}, methode="PUT").status_code == 422
+    assert c.ecrire("/settings/processing", {"clips": "99"}, methode="PUT").status_code == 422
     assert c.ecrire("/settings/processing", {"clips": "beaucoup"}, methode="PUT").status_code == 422
-    assert json.loads(cfg.read_text())["clips"] == reglages.MAX_CLIPS  # refusé : le fichier n'a pas bougé
+    assert json.loads(cfg.read_text())["clips"] == 5  # refusé : le fichier n'a pas bougé
 
     # décoché : plus aucun extrait, mais le nombre saisi reste pour la réactivation
     r = c.ecrire("/settings/processing", {"clips": "4", "enabled": "0"}, methode="PUT")

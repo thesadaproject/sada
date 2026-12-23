@@ -179,9 +179,12 @@ async def processing_save(ctx: CtxDep):
     ctx.require("admin")
     actif = str(f.get("enabled", "1")).strip().lower() not in ("0", "off", "false", "non", "")
     try:
+        clips = int(f.get("clips", ""))
+        if not (pipeline_settings.MIN_CLIPS <= clips <= pipeline_settings.MAX_CLIPS):
+            raise ValueError("out of range")
         _seed(ctx.mosque, "pipeline")
         garde = pipeline_settings.save_config(
-            f.get("clips"), enabled=actif, path=tenant_config.write_path(ctx.mosque, "pipeline")
+            clips, enabled=actif, path=tenant_config.write_path(ctx.mosque, "pipeline")
         )
     except (TypeError, ValueError) as e:
         raise Invalid(
