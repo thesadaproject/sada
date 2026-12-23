@@ -2,7 +2,8 @@
 
 A **Sada Screen** is a TV, a mini-PC or a smart-TV browser in the women's room, the overflow hall or the
 entrance. It shows the live of its mosque, read through the back office from the relay (WebRTC/WHEP, about one
-second of delay; HLS as a fallback). Outside a live it shows the mosque's public prayer-time screen. It is paired
+second of delay; HLS as a fallback), or straight from the mosque's Sada Studio when it can (see
+[The direct picture](#the-direct-picture)). Outside a live it shows the mosque's public prayer-time screen. It is paired
 once with a short code, like a Sada Studio, then runs unattended.
 
 The receiver page is served by the back office at `/ecran` (the front's router, no sign-in). The Sada Studio
@@ -72,6 +73,8 @@ Every refusal is `{"error": "<message, in the reader's language>", "code": "<mac
 | `PATCH /api/v1/screen/whep/<session>` (`application/trickle-ice-sdpfrag`) | Bearer | `204` · `404` (not a session this screen opened) · `415` |
 | `DELETE /api/v1/screen/whep/<session>` | Bearer | `204` (also for a session already gone) |
 | `GET /api/v1/screen/hls/<file>` (`index.m3u8`, segments…) | Bearer (hls.js `xhrSetup` adds the header) | the relay's HLS files of the programme; `404 offline` |
+| `POST /api/v1/screen/direct` `{sdp}` | Bearer, 20/min per screen | `200 {session, sdp}` · `409 unavailable` · `504 timeout` (6 s) · `400 bad_offer` |
+| `DELETE /api/v1/screen/direct/<session>` | Bearer | `204` (also for a session already gone) |
 | `POST /api/v1/screen/unpair` | Bearer | `200 {unpaired: true}`: same effect as a removal from the console, journaled `ecran.desappaire` |
 
 The screen's WHEP sessions are remembered on its row (`whep_sessions`, at most 8): `PATCH` and `DELETE` only
@@ -123,6 +126,30 @@ the mosque's network.
   (`frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`); every other page stays unframeable. When the mosque
   has not published its public page, it answers an error and the receiver shows a black screen with the clock and
   the mosque's name instead.
+
+## The direct picture
+
+The Studio composes the picture and is on the same network as the TVs, so the picture goes Studio → TV by WebRTC,
+without the relay or the orchestrator. Only the SDP texts go through the back office: `/ecran` is often served over
+https and may not call `http://<lan address>`. No trickle ICE: each side gathers for 1.5 s at most, then sends all.
+
+| Studio route (device bearer) | Answer |
+|---|---|
+| `GET /api/v1/studio/live/events?rev=&direct=0\|1&wait=20` | Long poll, 25 s at most: `200 {rev, changed, offers:[{session, sdp}], closed:[session]}`, at once when there is something. `changed`: the live state is newer than `rev`. `direct=1`: this Studio can serve screens now. `409 not_publishing` unless this device feeds the live. A new poll replaces the one before. |
+| `POST /api/v1/studio/live/direct/<session>` `{sdp}` or `{refused:"full"}` | `204` · `404 not_found` (too late, or not this device's) · `400 bad_answer` |
+
+* **Never a loss.** The page tries direct first, then WHEP, then HLS. A failure, 4 s without a decoded frame, or the
+  Studio closing: back to the relay at once. Direct is tried again after 30 s behind the relay's picture, which is
+  only replaced once direct frames arrive. The same `<video>` is kept. `?debug=1` shows the transport `direct`.
+* **Sound.** Direct WebRTC carries Opus, so a screen with the sound on uses it too; on the relay it needs HLS.
+* **When it is offered**: the programme is live (never a rehearsal), `compositing` is `studio`, and the publishing
+  Studio polled with `direct=1` within 30 s.
+* **When it ends**: the screen leaves, is removed, sees the live end, or stops polling its state for 60 s; the Studio
+  no longer publishes, or the live is taken over. The Studio learns it in `closed`.
+* **Waiting costs nothing**: no thread and no database connection is held. A command of the control room wakes the
+  poll at once; the orchestrator's own changes are read every 0.7 s, once per mosque, only while a Studio waits.
+* State in memory, one process (`studio_direct.py`): a restart forgets the signalling, pictures already open go on.
+  Several replicas would not share it. SDP is limited to 64 KB and never logged.
 
 ## The recitation panel
 

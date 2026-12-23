@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from sqlalchemy import delete, update
 
 from ..i18n import _
-from . import captions_studio, db, live_input, live_watch, orm, recitation_live
+from . import captions_studio, db, live_input, live_watch, orm, recitation_live, studio_direct
 from .models import Device, StudioClaim, StudioRun
 from .studio_devices import HOLD_S
 
@@ -74,6 +74,15 @@ def editor(conn, mosque: dict) -> tuple[bool, str | None]:
         return False, None
     holder = _holder(conn, mosque, info)
     return True, holder["source"] if holder else None
+
+
+def device_publishing(conn, mosque: dict, device_id: int) -> bool | None:
+    """Whether this studio device feeds the mosque's live. None: the relay's API did not answer, nobody knows."""
+    info = live_watch.publisher_info(path_of(mosque))
+    if info is None:
+        return None
+    holder = _holder(conn, mosque, info)
+    return bool(holder and holder["source"] == "device" and holder["device_id"] == device_id)
 
 
 def _holder(conn, mosque: dict, info: dict | None) -> dict | None:
@@ -136,6 +145,7 @@ def record(conn, mosque: dict, who: Who, now: float | None = None) -> None:
 def release(conn, mosque_id: int) -> None:
     conn.execute(delete(StudioClaim).where(StudioClaim.mosque_id == mosque_id))
     orm.done(conn)
+    studio_direct.end(mosque_id)
 
 
 def takeover(conn, mosque: dict, user: dict, ip: str | None, now: float | None = None) -> dict | None:

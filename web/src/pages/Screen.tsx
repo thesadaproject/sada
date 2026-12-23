@@ -582,6 +582,7 @@ export default function Screen() {
     const bearer = () => ({ Authorization: `Bearer ${cred}` });
     return playStream(video, {
       whepUrl: "/api/v1/screen/whep",
+      directUrl: "/api/v1/screen/direct",
       hlsUrl: "/api/v1/screen/hls/index.m3u8",
       headers: bearer,
       hlsHeaders: bearer,
@@ -590,7 +591,8 @@ export default function Screen() {
       onState: (transport) => dispatch({ type: "TRANSPORT_CHANGED", transport }),
       onUnauthorized: handleUnauthorized,
       onPlay: (v) => applyAudioAndPlay(v, audioDesiredRef.current),
-      // WebRTC carries no AAC (the programme's audio): a screen that must be heard plays HLS.
+      // The relay's WebRTC carries no AAC (the programme's audio): a screen that must be heard plays HLS there. The
+      // direct picture carries Opus: it is heard, and comes first.
       preferHls: desiredAudio,
     });
   }, [playing, state.credential, handleUnauthorized, applyAudioAndPlay, desiredAudio]);
@@ -653,7 +655,7 @@ export default function Screen() {
       ? "—"
       : "off";
 
-  const videoVisible = isLive && (state.transport === "webrtc" || state.transport === "hls");
+  const videoVisible = isLive && ["direct", "webrtc", "hls"].includes(state.transport);
   const hostLabel = hostOpts.isOverlay ? "android+overlay" : hostOpts.isAndroid ? "android" : "web";
 
   return (

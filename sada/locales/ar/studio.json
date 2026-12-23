@@ -54,5 +54,7 @@
   "live ended: {reason}": "انتهى البث: {reason}",
   "Studio live closed at the back office (signal lost)": "أُغلق بث الاستوديو في لوحة الإدارة (فُقدت الإشارة)",
   "device is not publishing": "هذا الجهاز لا يبث",
-  "invalid recitation position": "موضع التلاوة غير صالح"
+  "invalid recitation position": "موضع التلاوة غير صالح",
+  "No Sada Studio can send its picture directly.": "لا يوجد Sada Studio يمكنه إرسال صورته مباشرة.",
+  "Sada Studio did not answer.": "لم يستجب Sada Studio."
 }

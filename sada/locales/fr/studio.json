@@ -54,5 +54,7 @@
   "live ended: {reason}": "direct terminé : {reason}",
   "Studio live closed at the back office (signal lost)": "Direct Studio clos côté back office (signal perdu)",
   "device is not publishing": "cet appareil ne diffuse pas",
-  "invalid recitation position": "position de récitation invalide"
+  "invalid recitation position": "position de récitation invalide",
+  "No Sada Studio can send its picture directly.": "Aucun Sada Studio ne peut envoyer son image directement.",
+  "Sada Studio did not answer.": "Sada Studio n'a pas répondu."
 }

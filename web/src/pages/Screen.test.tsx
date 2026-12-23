@@ -110,7 +110,7 @@ describe("Screen receiver page (/ecran)", () => {
     expect(playStreamMock).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("debug-overlay").textContent).toContain("live");
 
-    expect(playStreamMock.mock.calls[0][1]).toMatchObject({ preferHls: false });
+    expect(playStreamMock.mock.calls[0][1]).toMatchObject({ preferHls: false, directUrl: "/api/v1/screen/direct" });
 
     // Next poll turns audio on: WebRTC carries no AAC, so the player is rebuilt once, on HLS.
     await act(async () => {
@@ -121,7 +121,7 @@ describe("Screen receiver page (/ecran)", () => {
 
     expect(pollCount).toBe(2);
     expect(playStreamMock).toHaveBeenCalledTimes(2);
-    expect(playStreamMock.mock.calls[1][1]).toMatchObject({ preferHls: true });
+    expect(playStreamMock.mock.calls[1][1]).toMatchObject({ preferHls: true, directUrl: "/api/v1/screen/direct" });
   });
 
   it("forgets credential, notifies SadaHost, and returns to pairing on 401", async () => {
