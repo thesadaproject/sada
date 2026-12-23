@@ -13,7 +13,7 @@ plein — une image avec un texte, à la place de la vidéo — évite de diffus
 gens qui ne veulent pas être filmés.
 
 Dans Sadā, on appelle cela un **écran**. Il y en a six, chacun pour un moment précis du
-direct. Le moteur les affiche automatiquement, vous n'avez rien à déclencher.
+direct. Sada Studio les affiche automatiquement, vous n'avez rien à déclencher.
 
 Vous pouvez changer **les textes** de ces écrans. Vous ne changez pas leur mise en page : nous nous en
 occupons pour que ce soit lisible sur une télévision et sur un téléphone.
@@ -122,10 +122,7 @@ Deux points à connaître :
 
 - Le fichier est une **image figée** tant que l'écran ne change pas. Un décor animé, une vidéo ou un
   script ne s'animeront pas ; les scripts ne sont d'ailleurs pas exécutés.
-- Le rendu se fait avec un navigateur fourni avec l'application. La commande
-  `python -m sada.backoffice fetch-engine` l'installe sur la machine du direct (environ 280 Mo).
-  Sans lui, les écrans sont dessinés par le moteur de Sadā : le direct continue, mais votre
-  gabarit n'est pas suivi à l'image près.
+- Pendant le direct, le rendu est fait par Sada Studio : il n'y a rien d'autre à installer.
 
 ---
 

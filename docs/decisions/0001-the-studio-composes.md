@@ -46,7 +46,7 @@ knowingly by the maintainer.
 
 - A new visual element goes in `sada-studio` (`src/core/program/`, `src/core/sources/compositor.ts`). The server only
   carries its state.
-- Do not add a layer, an overlay, a filter or a mute to `sada/encoder.py`, and do not add a case where
-  `compositing` is `"server"`.
-- Server composition code still present is **leftover to remove**, not a feature to extend or to repair.
+- Do not add a layer, an overlay, a filter or a mute to `sada/encoder.py`, and do not give
+  `compositing` another value than `"studio"` (the Studio application reads it).
+- `tests/test_relay_only.py` fails when composition comes back. Do not change that test to make a change pass.
 - If a task seems to need composition on the server, stop and ask the maintainer.

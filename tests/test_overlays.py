@@ -6,13 +6,11 @@ import json
 import urllib.error
 import urllib.request
 from datetime import datetime
-from pathlib import Path
 
 import pytest
 
 from sada.api import make_server
 from sada.config import Config
-from sada.encoder import Encoder
 from sada.scenes import SceneRenderer as Renderer
 from sada.state import Machine, Signals, default_overlays, normalize_overlay
 
@@ -101,25 +99,6 @@ def test_renderer_overlays_all_combinations():
     img3 = r.render_overlays(ov3)
     assert img3.size == (r.W, r.H)
     assert img3.getbbox() is None
-
-
-def test_encoder_overlay_layer(tmp_path: Path):
-    cfg = Config(mosque_name="Test")
-    enc = Encoder(cfg, tmp_path)
-    r = Renderer(cfg)
-    enc.prepare(r.background())
-    ov_path = Path(enc.layer_png["ov"])
-    assert ov_path.is_file()
-
-    cmd = enc.ffmpeg_cmd(*enc.new_recording())
-    joined = " ".join(cmd)
-    assert str(ov_path) in cmd
-    assert "overlay@ov" in joined
-
-    ov = default_overlays()
-    ov["logo"]["visible"] = True
-    enc.set_overlay(r.render_overlays(ov))
-    assert ov_path.stat().st_size > 0
 
 
 def _post(port: int, path: str, payload: dict, token: str = "tok") -> tuple[int, dict]:

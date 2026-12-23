@@ -118,13 +118,14 @@ def test_relay_ready_ignores_other_inputs():
 
 def test_end_screen_never_forces_a_restart(tmp_path):
     enc = Encoder(Config(), tmp_path, log=lambda _m: None)
-    enc.proc, enc.wanted = FakeProc(), True
-    enc._spawned_at = time.monotonic() - STUCK_GRACE_S - 1
+    enc.proc, enc.wanted, enc._opened = FakeProc(), True, True  # its output has not moved for a long time
+    enc._advanced_at = time.monotonic() - STUCK_GRACE_S - 1
     enc.hold = True
-    assert enc.restart_if_stuck("transition") is False
+    enc._tick()
     assert not enc.proc.killed
     enc.hold = False
-    assert enc.restart_if_stuck("transition") is True
+    enc._tick()
+    assert enc.proc.killed
 
 
 def test_end_screen_does_not_relaunch_a_dropped_destination(tmp_path):

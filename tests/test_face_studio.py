@@ -83,9 +83,9 @@ def test_the_announcement_carries_it_and_ignores_nonsense():
     assert parse({}).face is None and parse({"face": {"settled_s": "x"}}).face is None
 
 
-def engine(compositing, face, own=(3.0, 9.0)):
+def engine(studio_feeds, face, own=(3.0, 9.0)):
     o = object.__new__(orch.Orchestrator)
-    o.live_stage = SimpleNamespace(compositing=compositing)
+    o.studio_feeds = studio_feeds
     o.cfg = SimpleNamespace(face="yunet")
     watched = []
     o.faces = SimpleNamespace(absence_run=lambda: own[0], settled_run=lambda: own[1], watch=watched.append)
@@ -95,19 +95,19 @@ def engine(compositing, face, own=(3.0, 9.0)):
 
 
 def test_whose_eyes_the_engine_uses():
-    o, _watched = engine("studio", (0.0, 5.0))
+    o, _watched = engine(True, (0.0, 5.0))
     o.cfg.face = "off"
     assert o._face_signal() == (None, None)  # switched off is switched off, the Studio's eyes too
     # IP camera, OBS: its own
-    o, watched = engine("server", (0.0, 5.0))
+    o, watched = engine(False, (0.0, 5.0))
     o._watch_faces()
     assert o._face_signal() == (3.0, 9.0) and watched == [True] and o.studio_poll.every == studio_link.POLL_S
     # a Studio that reports: the Studio's, and the stream is not decoded for nothing
-    o, watched = engine("studio", (0.0, 5.0))
+    o, watched = engine(True, (0.0, 5.0))
     o._watch_faces()
     assert o._face_signal() == (0.0, 5.0) and watched == [False] and o.studio_poll.every == studio_link.WAIT_POLL_S
     # an older Studio: the end still works from the stream, a face printed on its waiting screen starts nothing
-    o, watched = engine("studio", None)
+    o, watched = engine(True, None)
     o._watch_faces()
     assert o._face_signal() == (3.0, None) and watched == [True]
 

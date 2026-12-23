@@ -152,7 +152,6 @@ INTERNAL = [
     "/api/v1/internal/live-targets",
     "/api/v1/internal/storage",
     "/api/v1/internal/screens",
-    "/api/v1/internal/gabarit",
     "/api/v1/internal/live-input",
     "/api/v1/internal/events",
 ]

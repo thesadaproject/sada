@@ -155,12 +155,14 @@ holds the stream. The WHIP start/end are journaled (`studio.whip.debut|fin`, wit
 Live overlays are independent of the active scene and live in the server's state (`overlays` in the status
 payload, `rev` incremented on every mutation). Supported `kind` values:
 
+The server draws none of them on air ([decision 0001](decisions/0001-the-studio-composes.md)).
+
 | `kind` | Fields | Rendered by |
 |---|---|---|
-| `qr` | `{visible: bool, url: "https://…", label, corner: "tl"\|"tr"\|"bl"\|"br"}` | Server |
-| `banner` | `{visible: bool, title, subtitle}` | Sada Studio or server |
-| `logo` | `{visible: bool}` | Sada Studio or server |
-| `verse` | `{visible: bool, translation?: bool}` | Server (see `sada/verset.py`): the Studio reports the numeric position `{surah, ayah, word}` on `POST /studio/live/recitation`, the engine draws the verse |
+| `qr` | `{visible: bool, url: "https://…", label, corner: "tl"\|"tr"\|"bl"\|"br"}` | Sada Studio |
+| `banner` | `{visible: bool, title, subtitle}` | Sada Studio |
+| `logo` | `{visible: bool}` | Sada Studio |
+| `verse` | `{visible: bool, translation?: bool}` | Sada Studio, which also reports the numeric position `{surah, ayah, word}` on `POST /studio/live/recitation` for the mosque's screens |
 
 The Studio never sends the verse's text: only its position, which the back office validates (surah, ayah and word ranges).
 Older studios that do not know `verse` ignore it safely. Unknown `kind` values are rejected with `422`.

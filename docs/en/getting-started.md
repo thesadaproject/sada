@@ -133,6 +133,9 @@ start of the live.
 
 ## 5. Connecting OBS (push from a computer)
 
+> **With OBS, Sadā relays your picture and your sound as they are.** It adds no screen, no banner, and does not cut the
+> prayer: prepare those scenes in OBS and switch them yourself. Sada Studio does it all on its own.
+
 Choose **Pushed from a computer** if the picture is made in OBS. The screen shows an address to copy,
 with a **Copy** button; it looks like
 `rtmp://<adresse-du-serveur>:1935/live/<nom-de-la-mosquee>`. Do not change it by hand.
@@ -211,10 +214,7 @@ On the first live:
 
 1. The orchestrator starts and asks the back office for its settings: video input, destinations,
    screen texts, screen template, bucket.
-1a. If the mosque imported a template, the screens shown are **that file**, rendered by the browser
-   shipped with the application. One command installs it on the broadcast machine:
-   `python -m sada.backoffice fetch-engine` (about 280 MB, no administrator rights). Without it,
-   the engine draws its own screens: nothing stops, the result is simply less faithful to the file.
+1a. If the mosque imported a template, the screens shown are **that file**, rendered by Sada Studio.
 2. If the back office is closed, it carries on with its own configuration and notifications stay
    blank. A closed back office never breaks a live.
 3. The full screens appear before the khutba, then the picture goes to all active destinations at the
