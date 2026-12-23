@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.0-alpha.54](https://github.com/thesadaproject/sada/compare/sada-v1.0.0-alpha.53...sada-v1.0.0-alpha.54) (2026-12-23)
+
+
+### Bug Fixes
+
+* **prayer:** return user-friendly errors when Mawaqit lookup fails ([#254](https://github.com/thesadaproject/sada/issues/254)) ([d6a9ad9](https://github.com/thesadaproject/sada/commit/d6a9ad9596451cd78425358c7b8cf56b9c911f11))
+* **screen:** show waiting state in captions panel before first sentence ([#256](https://github.com/thesadaproject/sada/issues/256)) ([768ad9f](https://github.com/thesadaproject/sada/commit/768ad9ff54fb429d3fe7be98405ba81c6e595d54))
+* **settings:** reject out-of-range clip count with 422 instead of clamping ([#255](https://github.com/thesadaproject/sada/issues/255)) ([f0dbfc8](https://github.com/thesadaproject/sada/commit/f0dbfc87dc8f3dad8cc2754fb25027a6c1560f1b))
+
 ## [1.0.0-alpha.53](https://github.com/thesadaproject/sada/compare/sada-v0.1.0-alpha.53...sada-v1.0.0-alpha.53) (2026-12-23)
 
 
