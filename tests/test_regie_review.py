@@ -23,7 +23,6 @@ from test_setup_mode import cfg, make, open_setup  # noqa: F401
 from test_studio_setup import _fresh_limits, orch  # noqa: F401  (fixtures)
 
 from sada import api, i18n, transitions
-from sada import encoder as enc_mod
 from sada.backoffice import custom_scenes, live, models, setup_session
 from sada.backoffice.api import regie
 from sada.state import Machine, Signals, State
@@ -129,26 +128,6 @@ def test_reopening_the_setup_stops_the_previous_encoder_outside_the_lock_then_bu
 
 
 # ------------------------------------------------------------------ 11: ports and memory
-def test_setup_encoder_ports_never_overlap_the_live_block_and_can_be_configured():
-    span = 1 + enc_mod.ZMQ_VIDEO
-    live_cfg = SimpleNamespace(zmq_port=5556, zmq_port_setup=0)
-    base = enc_mod.setup_zmq_port(live_cfg)
-    assert base >= 5556 + span or base + span <= 5556
-    assert enc_mod.setup_zmq_port(SimpleNamespace(zmq_port=5556, zmq_port_setup=6000)) == 6000
-    overlapping = SimpleNamespace(zmq_port=5556, zmq_port_setup=5558)
-    assert enc_mod.setup_zmq_port(overlapping) == base  # a block overlapping the live's is ignored
-
-
-def test_custom_scene_images_are_bounded_and_the_scenes_on_air_survive(monkeypatch, tmp_path):
-    from sada import orchestrator_picture
-
-    o = make(monkeypatch)
-    monkeypatch.setattr(orchestrator_picture, "MAX_CUSTOM_IMAGES", 3)
-    png = _png()
-    for i in range(6):
-        o.set_custom_scene(f"custom:s{i}", png)
-    assert len(o._custom_scenes) == 3
-    assert "custom:s5" in o._custom_scenes  # the one on air is kept
 
 
 # ------------------------------------------------------------------ 14: translated messages

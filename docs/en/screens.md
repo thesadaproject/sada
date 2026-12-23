@@ -13,7 +13,7 @@ text, in place of the video — avoids broadcasting an empty hall or people who 
 filmed.
 
 In Sadā, this is called a **screen**. There are six, each for a precise moment of the live.
-The engine shows them automatically; you have nothing to trigger.
+Sada Studio shows them automatically; you have nothing to trigger.
 
 You can change **the texts** of these screens. You do not change their layout: we take care of that
 so it stays readable on a television and on a phone.
@@ -122,10 +122,7 @@ Two things to know:
 
 - The file is a **still image** as long as the screen does not change. An animated background, a
   video or a script will not animate; scripts are not executed at all.
-- Rendering uses a browser shipped with the application. The command
-  `python -m sada.backoffice fetch-engine` installs it on the broadcast machine (about 280 MB).
-  Without it, the screens are drawn by the Sadā engine: the live goes on, but your template is
-  not followed pixel for pixel.
+- During the live, Sada Studio does the rendering: there is nothing else to install.
 
 ---
 

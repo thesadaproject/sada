@@ -147,7 +147,7 @@ function Ecran({ titre, sous, which, disponible, antenne = false, actions, ardoi
 
 /** Left: what the Sada Studio gives. On air, the stream it publishes; off air, its picture on demand (it only
  *  streams it while somebody watches, and nothing of it reaches the public). Without a studio, the raw input of
- *  a source the server composes itself (OBS, IP camera). */
+ *  a source the server relays as it is (OBS, IP camera). */
 function MoniteurStudio({ monitors, studio }: { monitors: Record<string, { available: boolean; health: Health }>; studio: Studio | null }) {
   const { t } = useTranslation();
   const [retour, setRetour] = useState(false);
@@ -342,6 +342,7 @@ function StudioBar({ studios, publisher }: { studios: Studio[]; publisher: { sou
       {autre && (
         <span className="ml-auto flex flex-wrap items-center gap-3 text-[0.88rem] text-gold">
           {t("devices.liveRunning", { source: autre.text })}
+          <span className="text-night-ink">{t("regie.relayedAsIs")}</span>
           {admin && (
             <BusyBtn variante="danger" className="min-h-8 px-2.5 py-1 text-[0.85rem]" busy={Boolean(pending.takeover)}
                      onClick={async () => {

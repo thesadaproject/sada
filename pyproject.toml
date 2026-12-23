@@ -15,7 +15,6 @@ dependencies = [
   "pillow",
   "rapidfuzz",
   "faster-whisper",
-  "pyzmq",
   "arabic-reshaper",
   "python-bidi",
   "tzdata; platform_system == 'Windows'",

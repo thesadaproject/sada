@@ -12,14 +12,10 @@ import signal
 import sys
 import threading
 import time
-from collections import OrderedDict
 from pathlib import Path
-
-from PIL import Image
 
 from . import (
     diskwatch,
-    gabarit_antenne,
     mode,
     notify,
     runs,
@@ -36,11 +32,10 @@ from .encoder import Encoder
 from .faces import FaceGate, FaceMonitor, yunet_detector
 from .i18n import _
 from .orchestrator_cli import parser
-from .orchestrator_picture import Picture
 from .orchestrator_plan import RETRY_DELAY_S, DayPlan, backoffice_up, wait_for_backoffice
 from .orchestrator_setup import Rehearsal
 from .presence import MotionGate, PresenceMonitor
-from .scenes import SceneRenderer
+from .scenes import SCENES
 from .state import CUSTOM_SCENE_PREFIX, STATE_OF_SCENE, Machine, Signals, State
 from .vad import VadMonitor
 
@@ -54,9 +49,13 @@ def disk_alert_channel(notifier):
     return (lambda _text: None) if mode.hosted() else notifier.send
 
 
-class Orchestrator(DayPlan, Picture, Rehearsal):
-    #: Who composes the rehearsal stage: said by whoever takes the setup lease (see set_setup).
-    _setup_compositing = "server"
+class Orchestrator(DayPlan, Rehearsal):
+    """Runs the schedule, holds the state, relays the stream and records it. It never composes the picture: Sada Studio
+    does (docs/decisions/0001-the-studio-composes.md)."""
+
+    #: The stream on the relay is a Sada Studio's: it sees the minbar and says so (see `_face_signal`).
+    studio_feeds = False
+    _signal_lost = False  # the encoder is on the reconnection screen (see `_follow_signal`)
     #: Probe of the recording folder's free space (see diskwatch.py); None where the orchestrator is not fully built.
     diskwatch: diskwatch.DiskWatch | None = None
     #: Scene picked off air from the control room: only the picture shown (Studio, preview), never a live.
@@ -103,14 +102,8 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
         self._apply_live_config(
             None if cfg.backoffice_url and not cfg.sim_start and not reached else self._read_live_config()
         )
-        # Le gabarit importé par la mosquée est ce qui s'affiche : le dessin du moteur ne sert plus
-        # que de repli quand aucun fichier n'a été importé, ou quand le navigateur de rendu manque.
-        self.gabarit = gabarit_antenne.depuis_backoffice(cfg, cfg.backoffice_url, cfg.api_port, log_fn=log.info)
-        self.renderer = SceneRenderer(cfg)
         self.encoder = Encoder(cfg, self.run_dir, log=log.info)
         self.encoder.source_ready = lambda: source.relay_ready(self.cfg.camera_url)
-        self.encoder.reload_background = self._template_active()
-        self.encoder.prepare(self.renderer.background())
         self.machine = Machine(sessions, cfg, log=log.info, pos_fn=self.encoder.position, extras=extras)
         # The live stage is the machine and the encoder above; the setup (rehearsal) stage exists only while an
         # operator holds the setup lease (see setup_mode.py).
@@ -156,6 +149,7 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
                 roi=tuple(cfg.face_roi),
                 threshold=cfg.face_threshold,
                 hold_s=cfg.face_hold_s,
+                min_size=cfg.face_min_size,
             )
             self.faces = FaceMonitor(
                 cfg.camera_url, gate, width=cfg.face_width, height=cfg.face_height, fps=cfg.face_fps, log=log.info
@@ -172,8 +166,8 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
         self._stream_since: float | None = None  # monotonic time the stream started, None while it is off
         self.telemetry = telemetry.start("sada-orchestrator", cfg.mosque_slug)
         self.telemetry.watch_orchestrator(self.telemetry_snapshot)
-        # Images of the custom scenes the engine holds, least recently used first; bounded (see _remember_custom).
-        self._custom_scenes: OrderedDict[str, Image.Image] = OrderedDict()
+        # The mosque's own scenes the back office told us about: the machine accepts them, the Studio draws them.
+        self._custom_scenes: set[str] = set()
         self.machine.custom_known = self._custom_scenes.__contains__
         self._saved = None
         self._stop = threading.Event()
@@ -232,7 +226,6 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
         enc.hold = m.state == State.ENDED  # end screen: the stream is about to stop, never relaunch it
         # a live being ended on purpose (end screen) never gets the reconnection screen, and one that is up is cut
         enc.no_fallback = m.state in (State.ENDED, State.DARS_END)
-        self._show(self.live_stage)
         self._follow_signal(m, enc)
         self._watch_night_end(m)
         if m.state != self._notified_state:
@@ -329,10 +322,50 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
     def signals(self) -> Signals:
         v, s = self.vad.runs()
         pres = self.presence.present() if self.presence else None
-        face_run = self.faces.absence_run() if self.faces else None
+        face_run, face_settled = self._face_signal()
         return Signals(
-            now=self.clock.now(), t=time.monotonic(), voice_run=v, silence_run=s, presence=pres, face_run=face_run
+            now=self.clock.now(),
+            t=time.monotonic(),
+            voice_run=v,
+            silence_run=s,
+            presence=pres,
+            face_run=face_run,
+            face_settled=face_settled,
         )
+
+    def _face_signal(self) -> tuple[float | None, float | None]:
+        """(seconds without a face, seconds the same face has been there), None when nothing can tell. When a Sada Studio composes the picture, its
+        stream shows the waiting screen, not the camera: only the Studio sees the minbar, and it says what it sees."""
+        if self.cfg.face == "off":
+            return None, None
+        studio = self.studio_feeds
+        if studio and (seen := self._studio_face()) is not None:
+            return seen
+        if self.faces is None:
+            return None, None
+        # a Studio that says nothing (older version): the camera is in its stream once the session is on air, so the
+        # end still works; a face on its waiting screen is a printed one, and starts nothing
+        return self.faces.absence_run(), None if studio else self.faces.settled_run()
+
+    def _follow_publisher(self, ann) -> None:
+        """Remembers whether a Sada Studio feeds the relay. A silence, or a publisher the back office cannot name (a
+        reconnection), changes nothing: only another one that is clearly there does."""
+        publisher = getattr(ann, "publisher", None)
+        if publisher in ("device", "obs", "regie"):
+            self.studio_feeds = publisher == "device"
+
+    def _studio_face(self) -> tuple[float | None, float] | None:
+        ann = self.studio_poll.take()
+        return ann.face if ann is not None else None
+
+    def _watch_faces(self) -> None:
+        """Reads the camera for faces only while the machine needs it; asks the Studio more often while it waits."""
+        needed = self.machine.face_needed()
+        studio = self.studio_feeds
+        if self.faces is not None:
+            self.faces.watch(needed and not (studio and self._studio_face() is not None))
+        waiting = self.machine.state in (State.BEFORE, State.INTERMISSION)
+        self.studio_poll.every = studio_link.WAIT_POLL_S if waiting and studio else studio_link.POLL_S
 
     def telemetry_snapshot(self) -> telemetry.OrchestratorSnapshot:
         """Numbers only (no title, name or address), read without the lock: a stale value is harmless."""
@@ -398,7 +431,7 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
         """What a command answers besides its own fields: the stage's revision and the whole status after it, so
         the caller shows the consequence without asking again (and can order it against its polls by `rev`)."""
         status = self.status()
-        return {"rev": st.machine.observe(), "compositing": st.compositing, "status": status}
+        return {"rev": st.machine.observe(), "compositing": "studio", "status": status}
 
     def set_transition(self, mode: str, setup: bool = False) -> dict:
         with self.lock:
@@ -422,7 +455,7 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
                 try:
                     im = Image.open(io.BytesIO(image_bytes))
                     im.load()
-                    self._remember_custom(scene_id, im.convert("RGBA"))
+                    self._custom_scenes.add(scene_id)
                 except Exception:
                     raise ValueError(_("unreadable image file")) from None
             elif scene_id not in self._custom_scenes:
@@ -462,10 +495,16 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
             self._sync_stage(st)
             return {
                 "mic_muted": st.machine.mic_muted,
-                "mic": st.encoder.mic_on,
+                "mic": self._mic(st.machine),
                 "state": st.machine.state.value,
                 **self._fresh(st),
             }
+
+    @staticmethod
+    def _mic(m) -> bool:
+        """The microphone is open in the state (the scene keeps it, nobody muted it). The Studio applies it."""
+        spec = SCENES.get(m.scene or "")
+        return bool(spec and spec.mic) and not m.mic_muted
 
     def _signal_status(self) -> dict:
         """Where the grace stands while the reconnection screen is on air: when the signal was lost (epoch s), when the
@@ -489,8 +528,13 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
             st["preview_scene"] = self.offair_scene
             v, s = self.vad.runs()
             _tok, pos = self.encoder.position()
-            face_abs = self.faces.absence_run() if self.faces else None
-            face_score = self.faces.last_score() if self.faces else None
+            face_abs, face_settled = self._face_signal()
+            studio_eye = self.studio_feeds and self._studio_face() is not None
+            if studio_eye:
+                face_here = None if face_abs is None else face_abs <= self.cfg.face_hold_s
+            else:
+                face_here = self.faces.present() if self.faces else None
+            face_score = self.faces.last_score() if self.faces and not studio_eye else None
             st.update(
                 {
                     "run_id": self.run_id,
@@ -508,8 +552,8 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
                     "disk": self.diskwatch.status() if self.diskwatch is not None else None,
                     **self._signal_status(),
                     "setup": self.setup_status(),
-                    "compositing": self.live_stage.compositing,
-                    "mic": self.encoder.mic_on,
+                    "compositing": "studio",
+                    "mic": self._mic(self.machine),
                     "mic_muted": self.machine.mic_muted,
                     "audio_level_db": getattr(self.vad, "last_db", lambda: None)(),
                     "presence": (
@@ -519,13 +563,14 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
                     ),
                     "face": (
                         {
-                            "mode": self.cfg.face,
-                            "present": self.faces.present(),
+                            "mode": "studio" if studio_eye else self.cfg.face,
+                            "present": face_here,
                             "absence_s": round(face_abs, 1) if face_abs is not None else None,
                             "score": round(face_score, 2) if face_score is not None else None,
+                            "settled_s": round(face_settled or 0.0, 1),
                         }
-                        if self.faces
-                        else {"mode": "off", "present": None, "absence_s": None, "score": None}
+                        if self.faces or studio_eye
+                        else {"mode": "off", "present": None, "absence_s": None, "score": None, "settled_s": 0.0}
                     ),
                 }
             )
@@ -569,7 +614,8 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
                 ann = self.studio_poll.take()
                 if note := self.studio.step(self.machine, sig, ann):
                     log.info(note)
-                self._follow_editor(ann)
+                self._follow_publisher(ann)
+                self._watch_faces()
                 self._sync()
                 self._sync_setup()
             if time.monotonic() - last_status > 30:
@@ -598,8 +644,6 @@ class Orchestrator(DayPlan, Picture, Rehearsal):
         self._stop_rehearsal(drop=True)
         if self.encoder.wanted:
             self.encoder.stop()
-        if self.gabarit:
-            self.gabarit.fermer()  # the rendering browser is a separate process: it would outlive the engine
         self._envoyer_rediffusions()
         if self.api:
             self.api.shutdown()

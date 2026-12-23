@@ -15,11 +15,10 @@ from sqlalchemy import func, select
 
 from ...i18n import _
 from .. import (
-    branding,
     db,
     destinations,
     events_store,
-    gabarit,
+    face_live,
     internal,
     live_input,
     live_watch,
@@ -225,32 +224,6 @@ async def publish_auth(request: Request, conn: ConnDep):
     return JSONResponse({}, status_code=200 if ok else 401)
 
 
-@router.get("/internal/gabarit")
-def gabarit_page(request: Request, conn: ConnDep, port: int = 0):
-    """Le fichier d'écrans importé par la mosquée, tel qu'il doit s'afficher à l'antenne.
-
-    La page est servie décorée (l'écran voulu est rendu visible) et les textes de la mosquée y sont
-    posés, exactement comme pour l'aperçu : c'est le même document, donc la même image.
-    ``variables`` porte ce que le moteur seul connaît (logo, nom, textes arabes saisis).
-    """
-    mid = _caller(request, conn, port)
-    if isinstance(mid, JSONResponse):
-        return mid
-    mosquee = orm.first(conn, Mosque, id=mid) or {}
-    fichier = gabarit.lire(mosquee)
-    if not fichier:
-        return {"mosque_id": mid, "nom": "", "present": False, "pages": {}, "variables": {}}
-    valeurs = variables_mod.variables(conn, mosquee)
-    # The engine renders the page from a local file: a server-relative logo address would not load.
-    # The logo is therefore embedded in the page itself.
-    if valeurs.get("logo"):
-        valeurs["logo"] = branding.data_url(mosquee)
-    # une page par écran (plein ou bandeau), chacune avec l'écran voulu visible : le moteur n'a pas
-    # à découper le HTML. Un écran absent du fichier donne une page vide, et le moteur dessine alors.
-    pages = {e: gabarit.pour_ecran(fichier, e) for e in gabarit.CONNUS}
-    return {"mosque_id": mid, "nom": mosquee.get("name") or "", "present": True, "pages": pages, "variables": valeurs}
-
-
 @router.get("/internal/setup-leases")
 def setup_leases(request: Request, conn: ConnDep):
     """The mosques whose orchestrator is wanted awake for a studio device in setup mode (platform scaler).
@@ -296,15 +269,13 @@ def studio_live(request: Request, conn: ConnDep, port: int = 0):
         return mid
     mosque = orm.first(conn, Mosque, id=mid)
     out = {"mosque_id": mid, **studio_service.current_announcement(conn, mosque)}
-    # who feeds the relay path: a Sada Studio device composes its own picture, the orchestrator then only relays
-    # it. Absent when the relay does not answer, so the orchestrator keeps what it had.
+    # who feeds the relay path (a Sada Studio also says what it sees at the minbar). Absent when the relay does not answer, so the orchestrator keeps what it had.
     known, source = studio_publisher.editor(conn, mosque)
     if known:
         out["publisher"] = source
-    # the verse the publishing Studio is reciting, so the engine can draw it: numbers only, never text
-    from ..recitation_live import current as recitation
-
-    live_position = recitation(mid)
-    if live_position and live_position.get("position"):
-        out["recitation"] = live_position["position"]
+    # what the publishing Studio sees at the minbar (durations only): the stream it sends hides the camera
+    # behind the waiting screen
+    seen = face_live.current(mid)
+    if seen is not None:
+        out["face"] = seen
     return out
