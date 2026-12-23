@@ -410,11 +410,17 @@ describe("Screen receiver page (/ecran)", () => {
   });
 
   it("lite: text only while captions are on, no player at all", async () => {
-    captionedScreen(captionsOf([], 0), { entry: "/ecran?lite=1" });
+    let current = captionsOf([], 0);
+    captionedScreen((after) => current(after), { entry: "/ecran?lite=1" });
     await tick(1000);
     expect(screen.getByText("Traduction automatique")).toBeTruthy();
+    expect(screen.getByText("En attente de la traduction…")).toBeTruthy();
     expect(document.querySelector("video")).toBeNull();
     expect(playStreamMock).not.toHaveBeenCalled();
+    current = captionsOf([said(1, "Première phrase")]);
+    await tick(1000);
+    expect(screen.queryByText("En attente de la traduction…")).toBeNull();
+    expect(screen.getByText("Première phrase")).toBeTruthy();
   });
 
   it("lite: the picture during a class, when nothing is being captioned", async () => {

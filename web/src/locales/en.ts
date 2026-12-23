@@ -948,6 +948,7 @@ export const en: typeof fr = {
     touchForSound: "Tap the screen for sound",
     touchForSoundAr: "المس الشاشة لتشغيل الصوت",
     captionsPanel: "Khutba translation",
+    captionsWaiting: "Waiting for translation…",
     captionsVerse: "Quran {{ref}}",
     quranPanel: "Recitation follow-along",
     quranSurahAr: "سورة {{name}}",
