@@ -179,3 +179,52 @@ def test_review_ai_garde_ou_rejette_les_candidats(monkeypatch):
     out = review_ai(ms)
     assert [m["confidence"] for m in out] == ["rejete", "ia"]
     assert [m["ref"] for m in shown(out)] == ["3:1"]
+
+
+# ------------------------------------------------------------------ pieces of verses said for themselves
+
+PIECES = [
+    {
+        "surah": 18,
+        "ayah": 17,
+        "text": "وترى الشمس إذا طلعت تزاور عن كهفهم ذات اليمين وإذا غربت تقرضهم ذات الشمال وهم في فجوة منه ذلك من آيات "
+        "الله من يهد الله فهو المهتد ومن يضلل فلن تجد له وليا مرشدا",
+    },
+    {"surah": 12, "ayah": 51, "text": "قالت امرأت العزيز الآن حصحص الحق أنا راودته عن نفسه وإنه لمن الصادقين"},
+    {"surah": 12, "ayah": 52, "text": "ذلك ليعلم أني لم أخنه بالغيب وأن الله لا يهدي كيد الخائنين"},
+    {"surah": 64, "ayah": 13, "text": "الله لا إله إلا هو وعلى الله فليتوكل المؤمنون"},
+    {"surah": 47, "ayah": 19, "text": "فاعلم أنه لا إله إلا الله واستغفر لذنبك وللمؤمنين والمؤمنات"},
+]
+
+
+def pieces():
+    return VerseIndex([{**v, "norm": normalize(v["text"]), "surah_name": "", "fr": ""} for v in PIECES])
+
+
+def refs(*said):
+    return [m.ref for m in detect([seg(6 * i, 6 * i + 5, text) for i, text in enumerate(said)], pieces())]
+
+
+def test_the_opening_of_a_khutba_names_no_verse():
+    assert refs("ومن يضلل فلن تجد له وليا مرشدا") == []
+    assert refs("من يهده الله فلا مضل له ومن يضلل فلن تجد له وليا مرشدا وأشهد أن لا إله إلا الله ولي المتقين") == []
+    assert refs("سبحانه لا يهدي كيد الخائنين") == []
+
+
+def test_a_piece_of_a_verse_counts_when_it_is_announced_or_recited_with_its_neighbour():
+    assert refs("قال الله تعالى وأن الله لا يهدي كيد الخائنين") == ["12:52"]
+    assert refs("يقول الله تعالى", "وأن الله لا يهدي كيد الخائنين") == ["12:52"]
+    assert refs(PIECES[1]["text"], "وأن الله لا يهدي كيد الخائنين") == ["12:51", "12:52"]
+
+
+def test_a_whole_verse_is_found_whatever_formula_it_holds():
+    for verse in PIECES:
+        assert refs(verse["text"]) == [f"{verse['surah']}:{verse['ayah']}"]
+
+
+def test_the_review_never_chooses_between_verses_that_say_the_same():
+    from sada.pipeline.verses import for_display, shown
+
+    m = {"ref": "2:1", "start": 0, "heard": "كلام مشترك بين آيات", "confidence": "ia", "candidates": ["2:1", "3:1"]}
+    assert shown([m]) == [] and shown([m], ambiguous=True)[0]["ambiguous"] and for_display([m])[0]["ambiguous"]
+    assert for_display([{**m, "confidence": "rejete"}]) == []

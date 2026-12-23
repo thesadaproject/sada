@@ -6,6 +6,7 @@ Method:
  3. For every window of N words of the transcript (sliding, per segment), best rapidfuzz score (ratio 0-100).
  4. Keep the windows >= threshold, group them by (surah, verse) and by temporal proximity.
  5. A « match » = surah:verse, max score, start/end timestamp, transcribed text, exact text.
+ 6. Drop the matches the words do not prove (see `proves`): khutbas reuse pieces of verses in ordinary sentences.
 Every match stays « to be checked by a human »: the tool suggests, it does not decide.
 
 This module also decides what is SHOWN as a verse (shown / for_display): ritual formulas
@@ -19,6 +20,7 @@ from dataclasses import asdict, dataclass, field
 
 from rapidfuzz import fuzz, process
 
+from ..captions import formulas
 from ..text import arabic_ratio
 from .arabic import normalize
 from .verses_fr import FrenchIndex, content_words
@@ -29,6 +31,23 @@ THRESH = 86.0
 # French-translation detection: lower threshold than for Arabic (Whisper rephrases), content words only,
 # and confidence capped at « trad » — a verse recognised from French alone is suggested, never taken for granted.
 THRESH_FR = 85.0  # 68 suggérait un verset pour presque n'importe quelle phrase : seuil relevé
+
+MIN_COVERED = 7  # words of a long verse that are enough to name it
+MIN_COVERAGE = 0.4
+MIN_TAIL = 0.5
+LONG_PIECE = 11  # words in a row that no set phrase borrows from a verse
+CERTAIN = 95.0  # score of a passage common to several verses that is shown without a reference
+MIN_OWN = 3  # words that no known formula explains
+ANNOUNCED_WORDS = WIN  # words that may stand between the announcement and the verse
+ANNOUNCED_S = 5.0
+
+#: Announces a quotation of the Quran.
+INTRO = re.compile(
+    r"(?:^| )[وف]?(?:قال|يقول) (?:الله|الحق|ربنا|ربكم|المولي)(?: (?:سبحانه|وتعالي|تعالي|تبارك|عز|وجل|جل|وعلا|في|كتابه|"
+    r"الكريم|العزيز|محكم|القران|محكم التنزيل))*|"
+    r"(?:^| )[وف]?(?:قوله|بقوله|لقوله) (?:تعالي|سبحانه|عز وجل|جل وعلا)|"
+    r"اعوذ بالله(?: السميع العليم)? من الشيطان الرجيم"
+)
 
 
 @dataclass
@@ -86,6 +105,45 @@ class VerseIndex:
         return out
 
 
+def formula_words(words: list[str]) -> list[bool]:
+    """For each word (normalised): it belongs to a known formula. Pieces of verses kept among them do not count."""
+    known = [False] * len(words)
+    for start, stop, french in formulas.find(words, every=True):
+        if french not in formulas.VERSES:
+            known[start:stop] = [True] * (stop - start)
+    for formula in FORM_NORM:
+        parts = formula.split()
+        for at in range(len(words) - len(parts) + 1):
+            if words[at : at + len(parts)] == parts:
+                known[at : at + len(parts)] = [True] * len(parts)
+    return known
+
+
+def announced_at(words: list[str], at: int) -> bool:
+    """« Allah said » stands just before the word `at`."""
+    joined = " ".join(words)
+    return any(-1 <= at - len(joined[: m.end()].split()) <= ANNOUNCED_WORDS for m in INTRO.finditer(joined))
+
+
+def enough(covered: int, length: int) -> bool:
+    """These many words of a verse of `length` words can name it."""
+    return covered >= MIN_COVERED or (covered / length >= MIN_COVERAGE and covered >= min(WIN, length))
+
+
+def loose_piece(first: int, stop: int, length: int) -> bool:
+    """The words `first` to `stop` of a verse are a short piece begun in its middle. Openings and invocations are full
+    of them: alone, it proves no recitation."""
+    return first > 0 and stop - first < min(LONG_PIECE, MIN_TAIL * length)
+
+
+def proves(first: int, stop: int, length: int, own: int) -> bool:
+    """The words `first` to `stop` of a verse are enough to name it, when nothing announced it. `own` is how many of
+    the words heard no formula explains."""
+    if stop - first >= length:
+        return True
+    return own >= MIN_OWN and enough(stop - first, length) and not loose_piece(first, stop, length)
+
+
 def detect(
     segments: list[dict], index: VerseIndex, thresh: float = THRESH, gap_s: float = 25.0, thresh_fr: float = THRESH_FR
 ) -> list[Match]:
@@ -112,29 +170,40 @@ def detect(
 def _detect_ar(segments: list[dict], index: VerseIndex, thresh: float = THRESH, gap_s: float = 25.0) -> list[Match]:
     """Arabic pass: windows of normalised words compared with the verse windows."""
     wins, meta = [], []
+    before: dict | None = None  # the Arabic segment before this one
     for seg in segments:
         if arabic_ratio(seg["text"]) < 0.3:
             continue
         words = normalize(seg["text"]).split()
+        known = formula_words(words)
+        near = before is not None and seg["start"] - before["end"] <= ANNOUNCED_S
+        context = normalize(before["text"]).split() if near else []
+        before = seg
         if len(words) < index.win:
             # short segment: a single window if enough words
             if len(words) >= MIN_VERSE_WORDS:
                 wins.append(" ".join(words))
-                meta.append((seg, " ".join(words)))
+                meta.append((seg, " ".join(words), context + words, len(context), known))
             continue
         for i in range(len(words) - index.win + 1):
             wins.append(" ".join(words[i : i + index.win]))
-            meta.append((seg, " ".join(words[i : i + index.win])))
+            meta.append(
+                (seg, " ".join(words[i : i + index.win]), context + words, len(context) + i, known[i : i + index.win])
+            )
     hits = index.search(wins, thresh)
     groups: dict = {}
-    for (seg, w), h in zip(meta, hits, strict=False):
+    by_verse: dict[int, list[tuple]] = {}  # every window a verse may explain, also those it shares with others
+    for (seg, w, said, at, known), h in zip(meta, hits, strict=True):
         if not h:
             continue
         sc, vi, key = h
         owners = index.key_owners.get(key, {vi})
         gk = ("amb", key) if len(owners) > 1 else ("v", vi)
-        groups.setdefault(gk, []).append((seg, w, sc, owners, vi))
-    matches: list[Match] = []
+        item = (seg, w, sc, owners, key, said, at, known)
+        groups.setdefault(gk, []).append(item)
+        for o in owners:
+            by_verse.setdefault(o, []).append(item)
+    found: list[tuple[int, bool, Match]] = []  # verse, proved, match
     for gk, items in groups.items():
         items.sort(key=lambda x: x[0]["start"])
         clusters, cur = [], [items[0]]
@@ -176,9 +245,45 @@ def _detect_ar(segments: list[dict], index: VerseIndex, thresh: float = THRESH, 
             m.confidence = conf
             if conf == "ambigu":
                 m.candidates = sorted(f"{index.verses[o]['surah']}:{index.verses[o]['ayah']}" for o in owners)[:8]
-            matches.append(m)
+            if gk[0] == "amb":  # names no verse, but a loose piece must at least be said word for word
+                proved = m.score >= CERTAIN or any(_proved(cl, index.verses[o]["norm"].split(), False) for o in owners)
+            else:
+                t0, t1 = cl[0][0]["start"] - gap_s, max(it[0]["end"] for it in cl) + gap_s
+                around = [it for it in by_verse[vi] if it[0]["end"] >= t0 and it[0]["start"] <= t1]
+                proved = _proved(around, v["norm"].split())
+            found.append((vi, proved, m))
+    # a piece of a verse also counts beside a proved neighbour: a recitation goes on
+    sure = [(vi, m) for vi, proved, m in found if proved and m.confidence != "ambigu"]
+    matches = [
+        m
+        for vi, proved, m in found
+        if proved
+        or any(
+            abs(vi - other) == 1 and m.surah == o.surah and m.start - o.end <= gap_s and o.start - m.end <= gap_s
+            for other, o in sure
+        )
+    ]
     matches.sort(key=lambda m: (m.start, -m.score))
     return matches
+
+
+def _proved(cluster: list[tuple], verse: list[str], single: bool = True) -> bool:
+    """The windows of `cluster` prove that this verse was recited. Not `single`: several verses say these words, so
+    only their place in the verse counts."""
+    text = f" {' '.join(verse)} "
+    first, stop = len(verse), 0
+    own: set[tuple[int, int]] = set()  # (segment, word)
+    announced = False
+    for seg, w, _score, _owners, key, said, at, known in cluster:
+        begin = len(text[: text.index(f" {key} ")].split())
+        first, stop = min(first, begin), max(stop, begin + len(key.split()))
+        own |= {(id(seg), at + k) for k in range(len(w.split())) if not known[k]}
+        announced = announced or announced_at(said, at)
+    if not single:
+        return announced or not loose_piece(first, stop, len(verse))
+    if announced:  # still « faible » when it is short: suggested, not shown
+        return len(own) >= MIN_OWN or stop - first >= len(verse)
+    return proves(first, stop, len(verse), len(own))
 
 
 def _detect_fr(segments: list[dict], index: VerseIndex, thresh: float = THRESH_FR, gap_s: float = 25.0) -> list[Match]:
@@ -296,12 +401,16 @@ def shown(matches: list[dict], ambiguous: bool = False) -> list[dict]:
     for m in matches:
         if m.get("via") != "recitation" and is_formula(m.get("heard", "")):
             continue
-        if m.get("confidence", "sûr") in FIRM:
+        common = m.get("confidence") == "ia" and len(m.get("candidates") or []) > 1
+        if common:  # the review tells it is Quran, not which of these verses it is
+            if ambiguous:
+                out.append({**m, "ambiguous": True})
+        elif m.get("confidence", "sûr") in FIRM:
             out.append(m)
         elif (
             ambiguous
             and m.get("confidence") == "ambigu"
-            and m.get("score", 0) >= 95
+            and m.get("score", 0) >= CERTAIN
             and len(m.get("heard", "").split()) >= 3
         ):
             out.append({**m, "ambiguous": True})
@@ -315,7 +424,10 @@ def for_display(matches: list[dict]) -> list[dict]:
     amb = [
         {**m, "ambiguous": True}
         for m in matches
-        if (m["ref"], m["start"]) not in keys and m.get("confidence") == "ambigu" and not is_formula(m.get("heard", ""))
+        if (m["ref"], m["start"]) not in keys
+        and (m.get("confidence") == "ambigu" or m.get("candidates"))
+        and m.get("confidence") != "rejete"
+        and not is_formula(m.get("heard", ""))
     ]
     return sorted(sure + amb, key=lambda m: m["start"])
 
