@@ -4,6 +4,10 @@ Sadā (صدى) diffuse et traite la khutba du vendredi (AGPL-3.0, `thesadaprojec
 
 Sada Studio vit dans `sada-studio` (seul son côté serveur est ici). L'infrastructure hébergée n'est pas documentée dans ce dépôt public.
 
+## Décision définitive : le Studio compose l'image, jamais l'orchestrateur
+
+Scènes, gabarit, transitions, logo, QR, bandeau, verset, coupure du micro : tout est composé **une seule fois, dans Sada Studio**. Le back-office tient l'état, l'orchestrateur suit le programme, relaie et enregistre. **Ne jamais remettre de composition dans l'orchestrateur** (calque, incrustation, filtre, coupure du son), même « pour une mosquée sans Studio » : ce choix a déjà été défait plusieurs fois. `tests/test_relay_only.py` le vérifie. Une source sans Studio (OBS) est relayée telle quelle, prière comprise. Si une tâche semble l'exiger, s'arrêter et demander au mainteneur. Raisons et historique : [`docs/decisions/0001-the-studio-composes.md`](docs/decisions/0001-the-studio-composes.md).
+
 ## Mise en route et vérifications
 
 ```bash

@@ -34,6 +34,12 @@ Les statuts sont **À valider**, **Validé**, **Rejeté** et **Publié**. Un cli
 l'historique ; il peut être remis dans la file de validation. La publication sur les réseaux est un
 geste séparé, décrit dans **Publier sur Facebook, YouTube et Instagram**.
 
+**Le cadre suit l'imam.** Le recadrage vertical garde l'orateur au centre quand il bouge ou se tourne,
+avec un mouvement lent. Seul le plus grand visage stable compte, pas ceux de la salle. Sans visage visible,
+le cadre garde sa dernière position. C'est une détection, jamais une identification, et rien n'est conservé
+sur les visages. En ligne de commande, `--crop x=0.53,bottom=0.145` donne la position de départ, et
+`follow=0` garde un cadre fixe.
+
 ## 2. Le dossier local publié
 
 Le connecteur **Dossier local** est actif par défaut. Il ne dépend d'aucun réseau : il copie le clip

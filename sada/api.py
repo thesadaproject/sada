@@ -3,8 +3,7 @@
 GET  /status
 POST /<command>?name=...|min=...    Machine.COMMANDS commands (e.g. /extend?min=5, /scene?name=priere,
                                     /janaza?name=...[&info=...]: name and note of the deceased, only with the family's consent)
-POST /setup {"on": bool, "ttl": seconds[, "compositing": "studio"|"server"]}   takes, renews or releases the setup
-                                    lease (see setup_mode.py); "studio": the lease holder composes the picture itself
+POST /setup {"on": bool, "ttl": seconds}   takes, renews or releases the setup lease (see setup_mode.py)
 
 Any command, overlay, mute or transition may carry `setup` (`?setup=1`, or `"setup": true` in the body): it then
 acts on the setup rehearsal stage instead of the live, and is refused once the setup lease lapsed.
@@ -131,8 +130,7 @@ def make_server(orch, host: str, port: int, token: str = "") -> ThreadingHTTPSer
                 body = self._read_json(4096)
                 if body is None or not isinstance(body.get("on"), bool):
                     return self._send(400, {"error": _("invalid body")})
-                extra = {"compositing": body["compositing"]} if isinstance(body.get("compositing"), str) else {}
-                return self._apply(lambda: orch.set_setup(body["on"], body.get("ttl"), **extra))
+                return self._apply(lambda: orch.set_setup(body["on"], body.get("ttl")))
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             arg = q.get("name") or q.get("min")
             if q.get("info"):  # janaza record: "name|note"

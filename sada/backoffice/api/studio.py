@@ -26,6 +26,7 @@ from .. import (
     captions_settings,
     captions_studio,
     db,
+    face_live,
     live,
     live_watch,
     orm,
@@ -58,11 +59,12 @@ _recitation_limit = SlidingWindow(4, 1.0)
 _captions_limit = SlidingWindow(5, 1.0)
 _events_limit = SlidingWindow(240, 60.0)  # a poll that answers at once must not become a storm
 _answers_limit = SlidingWindow(120, 60.0)
+_face_limit = SlidingWindow(4, 1.0)
 
 
 def reset() -> None:
     """For tests: forget the counters."""
-    global _start_limit, _poll_limit, _approve_limit, _recitation_limit, _captions_limit
+    global _start_limit, _poll_limit, _approve_limit, _recitation_limit, _captions_limit, _face_limit
     global _events_limit, _answers_limit
     _events_limit, _answers_limit = SlidingWindow(240, 60.0), SlidingWindow(120, 60.0)
     studio_direct.reset()
@@ -73,6 +75,8 @@ def reset() -> None:
     )
     _recitation_limit = SlidingWindow(4, 1.0)
     _captions_limit = SlidingWindow(5, 1.0)
+    _face_limit = SlidingWindow(4, 1.0)
+    face_live.reset()
     recitation_live.reset()
     captions_studio.reset()
 
@@ -472,6 +476,37 @@ async def live_direct_answer(session: str, request: Request, a: DeviceDep):
         return JSONResponse({"error": _("invalid body"), "code": "bad_answer"}, status_code=400)
     if not studio_direct.answer(a.mosque["id"], a.device["id"], session, None if body.get("refused") else sdp):
         return JSONResponse({"error": _("not found"), "code": "not_found"}, status_code=404)
+    return Response(status_code=204)
+
+
+def _face_durations(body: dict) -> tuple[float | None, float] | None:
+    """The two durations of the studio's report, strictly validated; None when the body is anything else."""
+    if set(body) != {"absence_s", "settled_s"}:
+        return None
+
+    def seconds(v) -> bool:
+        return not isinstance(v, bool) and isinstance(v, int | float) and 0 <= v <= face_live.MAX_S
+
+    absence, settled = body["absence_s"], body["settled_s"]
+    if not seconds(settled) or not (absence is None or seconds(absence)):
+        return None
+    return absence, settled
+
+
+@router.post("/studio/live/face")
+async def live_face(request: Request, a: DeviceDep):
+    """What the publishing Studio sees at the minbar: two durations, never a picture nor who it is."""
+    seen = _face_durations(await _json(request))
+    if seen is None:
+        return JSONResponse({"error": _("invalid body"), "code": "bad_face"}, status_code=422)
+    wait = _face_limit.hit(f"d{a.device['id']}")
+    if wait:
+        return _too_many(wait)
+    # the live only: a rehearsal never moves the real programme
+    holder = await run_in_threadpool(studio_publisher.current, a.conn, a.mosque)
+    if not (holder and holder.get("source") == "device" and holder.get("device_id") == a.device["id"]):
+        return JSONResponse({"error": _("device is not publishing"), "code": "not_publishing"}, status_code=409)
+    face_live.publish(a.mosque["id"], a.device["id"], *seen)
     return Response(status_code=204)
 
 

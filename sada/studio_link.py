@@ -29,6 +29,8 @@ from .state import SESSION_STATES
 log = logging.getLogger("sada")
 
 POLL_S = 5.0
+#: While the waiting screen is up: the Studio may say at any moment that the imam is at the minbar.
+WAIT_POLL_S = 1.0
 #: How long a live whose picture disappeared is kept open on the destinations (on the reconnection screen) before it
 #: ends as a normal stop. One constant for the whole product: the orchestrator's grace after a signal loss, and the
 #: back office's silence delay for a manual live whose device no longer answers (`studio_plan.MANUAL_SILENCE_S`).
@@ -46,17 +48,17 @@ TYPES = ("khutba", "dars", "conference")
 PUBLISHERS = ("device", "obs", "regie", "unknown")
 
 
-def _position(value) -> dict | None:
-    """A numeric recitation position, or None: never a text or anything the caller would have to trust."""
+def _face(value) -> tuple[float | None, float] | None:
+    """What the publishing Studio sees at the minbar, (seconds without a face, seconds the same face has been there);
+    None when it says nothing (older Studio, detection off, or news too old). Numbers only."""
     if not isinstance(value, dict):
         return None
     try:
-        surah, ayah, word = int(value["surah"]), int(value["ayah"]), int(value["word"])
-    except (KeyError, TypeError, ValueError):
+        absent = None if value.get("absence_s") is None else max(0.0, float(value["absence_s"]))
+        settled = max(0.0, float(value.get("settled_s") or 0.0))
+    except (TypeError, ValueError):
         return None
-    if not (1 <= surah <= 114 and 1 <= ayah and 1 <= word):
-        return None
-    return {"surah": surah, "ayah": ayah, "word": word}
+    return absent, settled
 
 
 @dataclass(frozen=True)
@@ -72,17 +74,7 @@ class Announcement:
     # "obs", "regie", "unknown", or None when nobody publishes (or the back office is too old to say)
     publisher: str | None = None
     publisher_known: bool = False  # False: the back office (or its relay) did not say; keep what was believed
-    # the verse being recited right now, as the publishing Studio reports it: {surah, ayah, word} or None.
-    # The engine draws the verse from it (see `verset.py`): the Studio no longer composes the picture.
-    recitation: dict | None = None
-
-    @property
-    def compositing(self) -> str | None:
-        """`studio` when the stream on the relay is a Sada Studio device's (it is composed already), `server`
-        otherwise, None when unknown (the caller keeps its current mode)."""
-        if not self.publisher_known:
-            return None
-        return "studio" if self.publisher == "device" else "server"
+    face: tuple[float | None, float] | None = None  # see `_face`
 
     @classmethod
     def parse(cls, data: dict) -> Announcement:
@@ -95,7 +87,7 @@ class Announcement:
             slot_id=data.get("slot_id"),
             publisher=data.get("publisher") if data.get("publisher") in PUBLISHERS else None,
             publisher_known="publisher" in data,
-            recitation=_position(data.get("recitation")),
+            face=_face(data.get("face")),
         )
 
 
@@ -156,7 +148,8 @@ class Follower:
         return note
 
     def _step(self, machine, sig, ann: Announcement | None) -> str | None:
-        ended = self._was_on_air and not self._on_air(machine)
+        # a start undone (a face that was not the imam's) ends nothing: the session is still to come
+        ended = self._was_on_air and not self._on_air(machine) and not machine.start_undone
         if ann is None:
             self._ended_here = self._ended_here or ended  # stale until a fresh answer says otherwise
             return None  # silence of the back office: nothing changes
@@ -198,7 +191,7 @@ class Follower:
         recorded as an off-programme session: the server's schedule is the truth, nothing is lost."""
         r = machine.live
         if r is None:
-            if not machine.can_start_adhoc() or machine.planned_near(sig.now):
+            if not machine.can_start_adhoc() or machine.planned_near(sig.now) or machine.waiting_planned(sig.now):
                 return None
             machine.start_adhoc(sig, ann.type or "khutba", ann.title)
             self.owned = True

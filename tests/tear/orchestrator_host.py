@@ -308,7 +308,7 @@ class _FakeEncoder:
 
 
 class OrchestratorModel:
-    """Drives Orchestrator (manual, _sync, _follow_signal, _follow_editor, status, rev, offair_scene)."""
+    """Drives Orchestrator (manual, _sync, _follow_signal, _follow_publisher, status, rev, offair_scene)."""
 
     def __init__(self) -> None:
         self.o: Any = None
@@ -350,7 +350,6 @@ class OrchestratorModel:
         o.presence = None
         o.faces = None
         o.diskwatch = None
-        o.gabarit = None
         o.program = []
         o.times_data = {}
         o.run_id = "20260306_120000"
@@ -371,10 +370,6 @@ class OrchestratorModel:
         o.offair_scene = None
         o._custom_scenes = OrderedDict({"custom:pause": Image.new("RGBA", (16, 16), (0, 0, 0, 255))})
         o.machine.custom_known = o._custom_scenes.__contains__
-        o.renderer = SimpleNamespace(
-            content=lambda sc, moment: Image.new("RGBA", (16, 16), (0, 0, 0, 0)),
-            render_overlays=lambda ov: Image.new("RGBA", (16, 16), (0, 0, 0, 0)),
-        )
         o.notifier = SimpleNamespace(notify_state=lambda st, m: None)
         o.telemetry = SimpleNamespace(state_changed=lambda a, b: None)
         o.studio_poll = SimpleNamespace(request_end=lambda ts, reason: None)
@@ -446,8 +441,7 @@ class OrchestratorModel:
             res["preview_scene"] = st["preview_scene"]
         elif op == "editor":
             self.t += 25.0
-            ann = SimpleNamespace(compositing=action["comp"], publisher=action["pub"])
-            o._follow_editor(ann, now=self.t)
+            o._follow_publisher(SimpleNamespace(publisher=action["pub"]))
             o._sync()
         if o.machine.stream_on:
             self.stream_was_on_since_offair = True
@@ -499,7 +493,7 @@ class OrchestratorModel:
             "stream_on": self.o.machine.stream_on,
             "offair_scene": self.o.offair_scene,
             "encoder_wanted": self.o.encoder.wanted,
-            "compositing": self.o.live_stage.compositing,
+            "compositing": self.o.status()["compositing"],
             "rev": self.o.machine.rev,
         }
 

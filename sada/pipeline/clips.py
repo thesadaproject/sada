@@ -24,6 +24,7 @@ from ..i18n import _
 from ..paths import FONTS
 from ..text import AR_RUN, is_arabic, is_translit_word, reshaped_view
 from . import binaries, honorifics
+from . import follow as followmod
 from . import glossary as glossmod
 from .translate import segment_fr, verse_fr
 from .verses import match_for, recited_arabic, shown
@@ -710,14 +711,40 @@ def logo_disc(src: str, dst: str, size: int = LOGO_SIZE, brand: dict | None = No
     return dst
 
 
-def crop_filter(crop: dict | None) -> str:
-    """9:16 crop. crop = {x: horizontal centre (0-1), top, bottom: fractions of the height removed}."""
+def crop_filter(crop: dict | None, path: list[tuple[float, float]] | None = None) -> str:
+    """9:16 crop, scaled to the clip. crop = {x: horizontal centre (0-1), top, bottom: fractions of the height removed}.
+
+    path: centre of the crop over time ([(seconds, x)], see `follow`); it replaces the fixed x.
+    """
     c = {"x": 0.5, "top": 0.0, "bottom": 0.0, **(crop or {})}
     hh = f"ih*{1 - c['top'] - c['bottom']:.4f}"
+    size = f"w='trunc({hh}*9/16/2)*2':h='trunc({hh}/2)*2'"
+    y = f"y='trunc(ih*{c['top']:.4f})'"
+    if not path:
+        return f"crop={size}:x='max(0,min(iw-ow,iw*{c['x']:.4f}-ow/2))':{y},scale={W}:{H}:flags=lanczos"
+    # Scale first, then move: steps of one pixel of the clip. Moving in the source would give visible jerks.
+    # Only the band the camera crosses is scaled.
+    lo, hi = min(x for _t, x in path), max(x for _t, x in path)
+    band = f"min(iw,trunc(({hh}*9/16+iw*{hi - lo:.5f})/2+1)*2)"
+    # Inside the band, 0 = camera at `lo`, iw - ow = camera at `hi`.
+    span = max(hi - lo, 1e-6)
+    move = followmod.expression([(t, (x - lo) / span) for t, x in path])
     return (
-        f"crop=w='trunc({hh}*9/16/2)*2':h='trunc({hh}/2)*2':"
-        f"x='max(0,min(iw-ow,iw*{c['x']:.4f}-ow/2))':y='trunc(ih*{c['top']:.4f})'"
+        f"crop=w='{band}':h='trunc({hh}/2)*2':x='max(0,min(iw-ow,iw*{(lo + hi) / 2:.5f}-ow/2))':{y},"
+        f"scale=w='max({W},trunc(iw*{H}/ih/2)*2)':h={H}:flags=lanczos,"
+        f"crop=w={W}:h={H}:x='(iw-ow)*({move})':y=0:exact=1"
     )
+
+
+def speaker_path(src: str, start: float, dur: float, crop: dict | None, log=print) -> list[tuple[float, float]] | None:
+    """Camera path that keeps the speaker in the clip; None = fixed crop (no face, `follow=0`, or a failure)."""
+    if not (crop or {}).get("follow", 1):
+        return None
+    try:
+        return followmod.follow(src, start, dur, crop)
+    except Exception as exc:  # noqa: BLE001 — the clip is still good with the fixed crop
+        log(_("clip: the crop stays fixed ({error})", error=exc))
+        return None
 
 
 def brand_of(green: str | None, gold: str | None) -> dict | None:
@@ -738,7 +765,7 @@ def render_clip(
     logo: str | None = None,
     brand: dict | None = None,
 ) -> None:
-    """9:16 crop (1080x1920), gradient veil, burned-in subtitles, normalised original audio (no music).
+    """9:16 crop (1080x1920) that follows the speaker, gradient veil, burned-in subtitles, normalised original audio (no music).
 
     Both picture and sound fade out at the end: an extract closes on an image that goes out, not on
     a hard cut (the last frame used to land on the mosque's end screen with its hiss at full level).
@@ -746,6 +773,7 @@ def render_clip(
     the fade eats the tail and not the sentence.
     """
     a, dur = rec_offset + w["start"], w["end"] - w["start"]
+    path = speaker_path(src, a, dur, crop, log)
     tail = fade_out if fade_out else min(1.0, max(0.4, dur / 20))
     fo_v = min(1.5, max(0.8, tail + 0.25))  # picture: a real fade, it never hides a word
     fo_a = min(1.5, max(0.45, tail))  # sound: closes over the silence left after the last word
@@ -767,7 +795,7 @@ def render_clip(
             pre = f"[cam][1:v]overlay=0:0:format=auto,subtitles={ass}:fontsdir={FONTS},format=yuv420p,"
             extra = []
         fc = (
-            f"[0:v]{crop_filter(crop)},scale={W}:{H}:flags=lanczos,setsar=1,format=yuv420p[cam];"
+            f"[0:v]{crop_filter(crop, path)},setsar=1,format=yuv420p[cam];"
             f"{pre}fade=t=out:st={max(0, dur - fo_v):.2f}:d={fo_v:.2f}[v];"
             f"[0:a]loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,aformat=channel_layouts=stereo,"
             f"afade=t=in:d=0.3,afade=t=out:st={max(0, dur - fo_a):.2f}:d={fo_a:.2f}[a]"

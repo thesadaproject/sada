@@ -137,22 +137,6 @@ class Recorder:
         return overlays
 
 
-def test_the_waiting_screen_is_drawn_for_the_tarawih(monkeypatch):
-    o = make(monkeypatch)
-    o.renderer = Recorder()
-    meta = {"kind": "tarawih", "title": "Tarawih", "mode": "audio", "offset_min": OFFSET}
-    o.machine = Machine([ISHA_END], MachineParams(), extras=[meta])
-    o.machine.custom_known = o._custom_scenes.__contains__
-    o.live_stage = setup_mode.Stage(o.machine, o.encoder)
-    o._signal_lost = False
-    o.clock = type("C", (), {"now": staticmethod(lambda: ISHA_END + dt.timedelta(minutes=5)), "speed": 1.0})()
-    o.machine.tick(Signals(ISHA_END, 1.0, 0.0, 0.0))
-    o._sync()
-    scene, moment = o.renderer.moments[-1]
-    assert scene == "entracte"
-    assert moment.next_event.kind == "tarawih" and moment.next_event.starts == ISHA_END + dt.timedelta(minutes=OFFSET)
-
-
 def test_the_real_screen_counts_down_to_the_tarawih():
     from sada.config import Config
     from sada.scenes import Moment, SceneRenderer

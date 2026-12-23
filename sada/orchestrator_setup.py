@@ -6,7 +6,7 @@ import logging
 from dataclasses import replace
 
 from . import setup_mode
-from .encoder import Encoder, setup_zmq_port
+from .encoder import Encoder
 from .i18n import _
 from .state import Machine
 
@@ -16,16 +16,13 @@ log = logging.getLogger("sada")
 class Rehearsal:
     """The setup half of `Orchestrator` (which holds the attributes used here)."""
 
-    def set_setup(self, on: bool, ttl=None, compositing: str | None = None) -> dict:
+    def set_setup(self, on: bool, ttl=None) -> dict:
         """Takes, renews or releases the setup lease. Opening wakes nothing by itself (the process is already
         running when this is called); it prepares the rehearsal stage, which starts once a scene is shown.
 
         Stopping an encoder waits for ffmpeg (seconds): that happens outside `self.lock`, so the engine's loop and
         the other commands are not held. `_setup_gate` serialises lease changes, so a new stage is never built (same
-        ports, same folder) while the previous encoder is still going down.
-
-        `compositing`: "studio" when the lease is a Sada Studio device's, which composes the picture itself (the
-        rehearsal then only relays); None keeps what the previous call said."""
+        folder) while the previous encoder is still going down."""
         with self._setup_gate:
             if not on:
                 with self.lock:
@@ -38,9 +35,6 @@ class Rehearsal:
             if not self.cfg.preview_url:
                 raise ValueError(_("setup mode needs the monitoring copy (SADA_PREVIEW_URL)"))
             with self.lock:
-                if compositing is not None:
-                    self._setup_compositing = setup_mode.compositing_of(compositing)
-                    self._set_compositing(self.rehearsal, self._setup_compositing)
                 fresh = self.setup.open(setup_mode.clamp_ttl(ttl))
                 rebuild = fresh or self.rehearsal is None
                 old = self._detach_rehearsal() if rebuild else None
@@ -55,19 +49,17 @@ class Rehearsal:
                 return self.setup_status()
 
     def _build_rehearsal(self) -> setup_mode.Stage:
-        """A fresh rehearsal stage: its own machine (the day's plan, for the texts), encoder and folders."""
-        cfg = replace(self.cfg, rtmp_urls=[], record_clean=False, zmq_port=setup_zmq_port(self.cfg))
+        """A fresh rehearsal stage: its own machine (the day's plan, for the texts), encoder and folder."""
+        cfg = replace(self.cfg, rtmp_urls=[], record_clean=False)
         run_dir = self.run_dir / "setup"
         run_dir.mkdir(parents=True, exist_ok=True)
         enc = Encoder(cfg, run_dir, log=log.info, rehearsal=True)
-        enc.reload_background = self._template_active()
-        enc.prepare(self.renderer.background())
         sessions, extras = self.day_plan(self.clock.now().date())
         machine = Machine(sessions, cfg, log=log.info, extras=extras)
         machine.custom_known = self._custom_scenes.__contains__
         machine.idx = min(self.machine.idx, len(machine.sessions))
         machine.transition = self.machine.transition
-        return setup_mode.Stage(machine, enc, rehearsal=True, compositing=self._setup_compositing)
+        return setup_mode.Stage(machine, enc, rehearsal=True)
 
     def _install_rehearsal(self, stage: setup_mode.Stage) -> None:
         """Makes the stage current (under `self.lock`) and aligns it; nothing slow happens here."""
@@ -93,7 +85,6 @@ class Rehearsal:
         if st is None:
             return
         self._stop_stage(st)
-        st.shown_key = None
         if drop:
             self.rehearsal = None
 
@@ -113,7 +104,6 @@ class Rehearsal:
             # The stage was opened while a live was still on air (its end screen): no scene was set then, and
             # nothing else would ever set one, so the monitoring copy would never be published.
             st.machine.command("scene", self.signals(), setup_mode.FIRST_SCENE)
-        self._show(st)
         if st.machine.stream_on and not st.encoder.wanted:
             st.encoder.start()
         elif not st.machine.stream_on and st.encoder.wanted:
@@ -145,7 +135,7 @@ class Rehearsal:
                     "playing_event": m.playing.event() if m.playing is not None else None,
                     "encoder_alive": st.encoder.alive(),
                     "rev": m.observe(),
-                    "compositing": st.compositing,
+                    "compositing": "studio",
                 }
             )
         return out

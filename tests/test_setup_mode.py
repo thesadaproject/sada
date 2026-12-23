@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import datetime as dt
 import threading
-from collections import OrderedDict
 from types import SimpleNamespace
 
 import pytest
-from PIL import Image
 
 from sada import encoder as enc_mod
 from sada import orchestrator as orch
@@ -112,10 +110,7 @@ class FakeEncoder:
     def __init__(self, cfg_, run_dir, log=print, rehearsal=False):
         self.cfg, self.rehearsal = cfg_, rehearsal
         self.wanted = False
-        self.mic_on = False
         self.recordings: list = []
-        self.shown: list = []
-        self.overlay = None
         self.started = self.stopped = 0
         self.restarts = 0
         self.hold = self.no_fallback = self.fallback = self.recording_failed = self.disk_critical = False
@@ -124,9 +119,6 @@ class FakeEncoder:
 
     def current_recording(self):
         return None
-
-    def prepare(self, bg):
-        pass
 
     def start(self):
         self.wanted, self.started = True, self.started + 1
@@ -137,34 +129,11 @@ class FakeEncoder:
     def alive(self):
         return self.wanted
 
-    def show(self, scene, full, content, transition=None):
-        self.shown.append(scene)
-
-    def show_image(self, *a):
-        self.shown.append(a[0])
-
-    def set_overlay(self, img):
-        self.overlay = img
-
-    def mic(self, on):
-        self.mic_on = on
-
     def position(self):
         return 0, 0.0
 
     def signal_lost_for(self):
         return self.lost_for
-
-
-class FakeRenderer:
-    def background(self):
-        return None
-
-    def content(self, scene, moment):
-        return scene
-
-    def render_overlays(self, overlays, verse=None):
-        return overlays
 
 
 def make(monkeypatch, preview="rtmp://receiver:1935/live/x-prog"):
@@ -174,10 +143,8 @@ def make(monkeypatch, preview="rtmp://receiver:1935/live/x-prog"):
     o.clock = SimpleNamespace(now=lambda: dt.datetime(2026, 11, 20, 12, 0, 0), speed=1.0)
     o.run_dir = None
     o.run_id = "test-run"  # commands answer with the whole status (see Orchestrator._fresh)
-    o.renderer = FakeRenderer()
-    o.gabarit = None
     o.lock = threading.RLock()
-    o._custom_scenes = OrderedDict()
+    o._custom_scenes = set()
     o._setup_gate = threading.Lock()
     o._notified_state = None
     o._stream_since = None
@@ -202,7 +169,7 @@ def make(monkeypatch, preview="rtmp://receiver:1935/live/x-prog"):
     o.rehearsal = None
     o.ended_at_back_office = []  # lost-signal ends the poller was asked to report
     o.studio_poll = SimpleNamespace(
-        request_end=lambda lost_at, reason="signal_perdu": o.ended_at_back_office.append(lost_at)
+        take=lambda: None, request_end=lambda lost_at, reason="signal_perdu": o.ended_at_back_office.append(lost_at)
     )
     return o
 
@@ -217,14 +184,13 @@ def open_setup(o, tmp_path, ttl=90):
     return o.set_setup(True, ttl)
 
 
-def test_opening_the_setup_composes_a_rehearsal_into_its_own_encoder(monkeypatch, tmp_path):
+def test_opening_the_setup_starts_a_rehearsal_with_its_own_encoder(monkeypatch, tmp_path):
     o = make(monkeypatch)
     st = open_setup(o, tmp_path)
     assert st["active"] and st["rehearsing"] and st["live"] is False and st["scene"] == setup_mode.FIRST_SCENE
     r = o.rehearsal
     assert r.encoder.rehearsal and r.encoder.wanted and r.encoder.cfg.rtmp_urls == []  # no destination
     assert o.encoder.wanted is False and o.encoder.started == 0  # the live encoder was not touched
-    assert r.encoder.cfg.zmq_port != o.cfg.zmq_port  # its own graph ports: both can exist at once
 
 
 def test_setup_needs_the_monitoring_copy(monkeypatch, tmp_path):
@@ -239,8 +205,8 @@ def test_a_setup_command_lands_on_the_rehearsal_and_never_starts_the_live(monkey
     o = make(monkeypatch)
     open_setup(o, tmp_path)
     o.manual("scene", "priere", setup=True)
-    assert o.rehearsal.machine.scene == "priere" and o.rehearsal.encoder.shown[-1] == "priere"
-    assert o.machine.stream_on is False and o.encoder.wanted is False and o.encoder.shown == []
+    assert o.rehearsal.machine.scene == "priere"
+    assert o.machine.stream_on is False and o.encoder.wanted is False
     o.set_overlay("banner", {"visible": True, "title": "Soirée"}, setup=True)
     assert o.rehearsal.machine.overlays["banner"]["visible"] and not o.machine.overlays["banner"]["visible"]
     o.set_mute(True, setup=True)
@@ -266,7 +232,7 @@ def test_an_off_air_scene_without_the_setup_mark_only_changes_the_picture(monkey
     state = o.machine.state
     out = o.manual("scene", "priere")
     assert o.machine.state == state and o.machine.scene is None and not o.machine.stream_on
-    assert o.encoder.wanted is False and o.encoder.started == 0 and o.encoder.shown == []  # no encoder, no recording
+    assert o.encoder.wanted is False and o.encoder.started == 0  # no encoder, no recording
     assert out["status"]["preview_scene"] == "priere" and out["status"]["stream_on"] is False
 
 
@@ -289,7 +255,7 @@ def test_an_unknown_off_air_scene_changes_nothing(monkeypatch):
 
 def test_an_off_air_custom_scene_only_changes_the_picture(monkeypatch):
     o = make(monkeypatch)
-    o._custom_scenes["custom:affiche"] = Image.new("RGBA", (4, 4))
+    o._custom_scenes.add("custom:affiche")
     out = o.set_custom_scene("custom:affiche", None)
     assert out["status"]["preview_scene"] == "custom:affiche"
     assert o.machine.stream_on is False and o.encoder.wanted is False and o.encoder.started == 0
@@ -445,56 +411,6 @@ def test_local_api_setup_route_and_marked_commands():
         ("mute", True, True),
         ("mute", True, False),
     ]
-
-
-def test_the_background_stays_in_memory_unless_a_template_needs_it_re_read(tmp_path):
-    """Default: one image repeated in memory (no PNG read per frame, for every live). With a template, which
-    replaces the background on each screen change (`show_image`), the file is re-read."""
-    args = cmd_of(enc_mod.Encoder(cfg(), tmp_path))
-    fond = args.index(str(tmp_path / "scene_fond.png"))
-    assert args[fond - 7 : fond] == ["-f", "image2", "-loop", "1", "-framerate", "1", "-i"]
-    graph = args[args.index("-filter_complex") + 1]
-    assert "[1:v]format=rgba,loop=loop=-1:size=1," in graph
-
-    reread = cmd_of(enc_mod.Encoder(cfg(), tmp_path, reload_background=True))
-    graph = reread[reread.index("-filter_complex") + 1]
-    assert "loop=loop" not in graph
-    assert "[1:v]format=rgba,colorchannelmixer@fond=aa=" in graph
-    assert f",fps={cfg().fps}[fond]" in graph
-
-
-def test_showing_a_template_image_switches_the_next_launch_to_a_re_read_background(tmp_path):
-    e = enc_mod.Encoder(cfg(), tmp_path)
-    assert e.reload_background is False
-    e.show_image("prayer", True, Image.new("RGBA", (1280, 720), (1, 2, 3, 255)), "k")
-    assert e.reload_background is True
-
-
-def test_a_template_screen_replacing_the_camera_is_revealed_in_a_running_graph(tmp_path, monkeypatch):
-    """`show_image` only wrote the new background: the running graph kept the camera's opacities and never showed it."""
-    e = enc_mod.Encoder(cfg(), tmp_path)
-    e.prepare(Image.new("RGBA", (1280, 720), (0, 0, 0, 255)))
-    img = Image.new("RGBA", (1280, 720), (10, 40, 30, 255))
-    started, played = [], []
-    monkeypatch.setattr(e, "alive", lambda: True)
-    monkeypatch.setattr(e, "_animate", lambda p: played.append(p) or 0)
-    monkeypatch.setattr(enc_mod.tr, "DELAI_CHARGEMENT", 0)
-    monkeypatch.setattr(threading.Thread, "start", lambda self: started.append(self.name) or self.run())
-    e.full = False  # the camera is on air (khutba): background opacity 0
-    e.show_image("priere", True, img, "k")
-    assert started == ["encoder-fond"]
-    (plan,) = played
-    assert (plan.fond_from, plan.fond_to, plan.mode) == (0.0, 1.0, "cut")  # the background goes to 1
-    assert e.full is True and e.shown == ("priere", plan.dst, "k")
-
-
-def test_a_template_screen_before_the_start_only_seeds_the_graph(tmp_path, monkeypatch):
-    e = enc_mod.Encoder(cfg(), tmp_path)
-    e.prepare(Image.new("RGBA", (1280, 720), (0, 0, 0, 255)))
-    img = Image.new("RGBA", (1280, 720), (10, 40, 30, 255))
-    monkeypatch.setattr(threading.Thread, "start", lambda self: pytest.fail("nothing to drive before ffmpeg runs"))
-    e.show_image("priere", True, img, "k")
-    assert e.levels["fond"] == 1.0
 
 
 def test_a_setup_opened_while_a_live_ends_publishes_the_rehearsal_once_the_live_is_over(monkeypatch, tmp_path):
