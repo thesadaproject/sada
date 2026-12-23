@@ -7,6 +7,7 @@ or *manual* (its own timetable, by month or as a CSV); the public page is then p
 
 from __future__ import annotations
 
+import httpx
 from fastapi import APIRouter, Response
 
 from ... import mawaqit
@@ -118,8 +119,14 @@ async def prayer_deduce(ctx: CtxDep):
         found = fit.deduce(pub["calendar"], pub["lat"], pub["lon"], ctx.mosque.get("timezone") or pub["timezone"], year)
     except (ValueError, calc.InvalidParams) as e:
         raise _invalid(e) from e
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code == 404:
+            raise Invalid(_("Mawaqit mosque not found. Check the identifier or URL.")) from e
+        raise Invalid(_("Mawaqit returned an error (HTTP {status}).", status=e.response.status_code)) from e
+    except httpx.HTTPError as e:
+        raise Invalid(_("Could not reach Mawaqit. Try again later.")) from e
     except Exception as e:  # noqa: BLE001 — network or a page that changed
-        raise Invalid(_("Mawaqit could not be read: {error}", error=e)) from e
+        raise Invalid(_("Mawaqit could not be read.")) from e
     cfg = {**found["params"], "lat": round(pub["lat"], 4), "lon": round(pub["lon"], 4)}
     return {"year": year, "calc": cfg, "errors": found["errors"], "worst": found["worst"]}
 

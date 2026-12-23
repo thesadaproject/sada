@@ -333,6 +333,37 @@ def test_deduce_reads_mawaqit_once_and_stores_nothing(env, monkeypatch):
     assert c.ecrire("/settings/prayer/deduce", {}).status_code == 422  # no address at all
 
 
+def test_deduce_mawaqit_http_errors_are_user_friendly(env, monkeypatch):
+    import httpx
+
+    c = _admin(env)
+    req = httpx.Request("GET", "https://mawaqit.net/fr/unknown-mosque")
+
+    def fail_404(url, timeout=15.0):
+        raise httpx.HTTPStatusError("404", request=req, response=httpx.Response(404, request=req))
+
+    monkeypatch.setattr(mawaqit, "fetch_calendar", fail_404)
+    r = c.ecrire("/settings/prayer/deduce", {"mawaqit_url": "unknown-mosque"})
+    assert r.status_code == 422
+    assert "mawaqit.net" not in r.text
+
+    def fail_503(url, timeout=15.0):
+        raise httpx.HTTPStatusError("503", request=req, response=httpx.Response(503, request=req))
+
+    monkeypatch.setattr(mawaqit, "fetch_calendar", fail_503)
+    r = c.ecrire("/settings/prayer/deduce", {"mawaqit_url": "unknown-mosque"})
+    assert r.status_code == 422
+    assert "503" in r.text and "mawaqit.net" not in r.text
+
+    def fail_net(url, timeout=15.0):
+        raise httpx.ConnectError("offline", request=req)
+
+    monkeypatch.setattr(mawaqit, "fetch_calendar", fail_net)
+    r = c.ecrire("/settings/prayer/deduce", {"mawaqit_url": "unknown-mosque"})
+    assert r.status_code == 422
+    assert "mawaqit.net" not in r.text
+
+
 def test_state_of_a_manual_timetable(env):
     c = _admin(env)
     _choose(c, "manual")
