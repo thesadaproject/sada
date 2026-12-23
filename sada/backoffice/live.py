@@ -253,17 +253,11 @@ def set_mute(mosque: dict, muted: bool, setup: bool = False) -> dict:
     return _call(mosque, "POST", "mute", json_body={"muted": bool(muted), **({"setup": True} if setup else {})})
 
 
-def set_setup(
-    mosque: dict, on: bool, ttl: float | None = None, timeout: float = 4.0, compositing: str | None = None
-) -> dict:
-    """Takes, renews or releases the setup lease on the mosque's orchestrator (a short wait: it may be asleep).
-
-    `compositing`: "studio" when the lease is a Sada Studio device's (it composes the rehearsal picture itself)."""
+def set_setup(mosque: dict, on: bool, ttl: float | None = None, timeout: float = 4.0) -> dict:
+    """Takes, renews or releases the setup lease on the mosque's orchestrator (a short wait: it may be asleep)."""
     body: dict[str, object] = {"on": bool(on)}
     if ttl is not None:
         body["ttl"] = ttl
-    if compositing is not None:
-        body["compositing"] = compositing
     return _call(mosque, "POST", "setup", json_body=body, timeout=timeout)
 
 
@@ -359,8 +353,8 @@ def summarize(st: dict) -> dict:
         "setup": st.get("setup") if isinstance(st.get("setup"), dict) else None,
         # revision of this state (grows at every change); None from an engine that predates it
         "rev": st.get("rev") if isinstance(st.get("rev"), int) else None,
-        # "studio": a Sada Studio device composes the picture itself, the engine only relays its stream
-        "compositing": "studio" if st.get("compositing") == "studio" else "server",
+        # always: only a Sada Studio composes (docs/decisions/0001-the-studio-composes.md). Its application reads it.
+        "compositing": "studio",
         "playing_event": st.get("playing_event") if isinstance(st.get("playing_event"), dict) else None,
         # signal lost: the reconnection screen is on air until `fallback_until` (epoch s), then the live ends by itself
         # free space of the orchestrator's recording folder: {level: ok|low|critical, free_gb, low_gb, critical_gb}

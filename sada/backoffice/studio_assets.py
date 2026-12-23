@@ -331,14 +331,14 @@ def _template_page(mosque: dict, ecran: str) -> tuple[str, str] | None:
 
 
 def _values(conn, mosque: dict, ecran: str, moment: scenes.Moment) -> dict[str, str]:
-    """The values the engine puts in this screen (gabarit_antenne.AntenneGabarit.valeurs, fed like the orchestrator
-    is by /internal/gabarit), every variable present (empty when the engine has none)."""
-    antenne = gabarit_antenne.AntenneGabarit(Config(mosque_name=mosque.get("name") or ""), rendu_factory=None)
+    """The values of this screen's variables, every variable present (empty when there is none)."""
     variables = variables_ecran.variables(conn, mosque)
     if variables.get("logo"):
         variables["logo"] = branding.data_url(mosque)  # the studio loads nothing from the network
-    antenne._variables = variables
-    return antenne.valeurs(ecran, moment)
+    cfg = Config(mosque_name=mosque.get("name") or "")
+    return gabarit_antenne.valeurs_ecran(
+        ecran, moment, titre=cfg.title or "", mosquee=variables.get("nom") or cfg.mosque_name, textes=variables
+    )
 
 
 def _iso(mosque: dict, t: dt.datetime) -> str:

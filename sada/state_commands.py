@@ -45,6 +45,7 @@ class MachineCommands:
             and self.session - dt.timedelta(minutes=self.p.arm_before_min) <= sig.now <= self._window_end()
         )
         self.override = True
+        self._unconfirmed_from = None  # chosen by hand: no longer undone
         if pending is not None and not due and not was_on:
             # a planned session is still far (or already past): this start is a live nobody planned, it must not use
             # that session up. It opens its own manual session, in the default (khutba) screen.
@@ -91,6 +92,17 @@ class MachineCommands:
             and self.rec is not None
             and self.rec.status == "pending"
             and abs((s - now).total_seconds()) <= minutes * 60
+        )
+
+    def waiting_planned(self, now: dt.datetime) -> bool:
+        """The plan is waiting on air for a session whose window is open: the imam is late, and will start it."""
+        s = self.session
+        return (
+            s is not None
+            and self.rec is not None
+            and self.rec.status == "pending"
+            and self.state in (State.BEFORE, State.INTERMISSION)
+            and s <= now <= self._window_end()
         )
 
     def start_adhoc(self, sig: Signals, kind: str, title: str) -> str:
@@ -231,6 +243,7 @@ class MachineCommands:
             return _("unknown scene: {scene} (valid: {valid})", scene=sc, valid=sorted(STATE_OF_SCENE))
         self.custom_scene = None
         self.override = True
+        self._unconfirmed_from = None  # chosen by hand: no longer undone
         self._go(STATE_OF_SCENE[sc], sig, f"commande scène {sc}")
         self.held = True  # an end screen picked by hand stays on air: only "stop" (or "auto") moves on from it
         return _("scene {scene} (auto suspended)", scene=sc)
@@ -311,16 +324,12 @@ class MachineCommands:
 
     def _note_verse(self) -> None:
         """Remember, in the open session, when the verse subtitle starts or stops being drawn on air."""
-        on = bool(self.overlays.get("verse", {}).get("visible"))  # the engine draws it in both modes
+        on = bool(self.overlays.get("verse", {}).get("visible"))
         if on == self._verse_on_air:
             return
         self._verse_on_air = on
         if self.live is not None:
             self.live.verse_marks.append({**self._mark_here(self.live), "on": on})
-
-    def set_studio_composes(self, on: bool) -> None:
-        self.studio_composes = bool(on)
-        self._note_verse()
 
     def _janaza(self, sig, arg):
         """arg = "name" or "name|note": the record entered in the dashboard (optional fields).

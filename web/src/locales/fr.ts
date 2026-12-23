@@ -215,6 +215,7 @@ export const fr = {
     manualLiveHintAuto: "Live lancé à la main : seul « Arrêter » le termine. Une session planifiée à venir s'enchaîne dans le même flux.",
     autoHint: "Le planning choisit la scène.", manualHint: "Scène choisie à la main : le planning ne la change plus jusqu'à « Reprendre l'auto ».",
     studio: "Sada Studio", studioLive: "à l'antenne", studioOnline: "en ligne, prêt", studioOffline: "hors ligne",
+    relayedAsIs: "Relayée telle quelle : les écrans, le bandeau et la coupure du son pendant la prière se règlent à la source, pas ici.",
     studioOfflineHint: "PC éteint ou Sada Studio fermé : il appliquera l'état de la régie à son retour.",
     signalLost: "Reconnexion…", signalLostCountdown: "fin automatique dans {{time}}",
     signalLostHint: "Le flux du Studio a disparu : un écran de reconnexion est diffusé et le direct reste ouvert. Il reprend si le Studio revient à temps.",

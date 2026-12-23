@@ -127,7 +127,7 @@ def test_loss_switches_to_the_reconnection_screen_after_a_few_seconds(rig):
     assert _is_fallback(enc.proc) and enc.proc is launched[-1]
     assert enc.recordings == recordings  # no file for the reconnection screen
     assert enc.current_recording() is None
-    assert enc.graph_up() is False and enc.alive() is True
+    assert enc.alive() is True
     png = Image.open(enc.run_dir / "signal_lost.png")
     assert png.size == (1280, 720)  # the programme's size
     assert any("input lost" in m for m in logs)
@@ -253,15 +253,6 @@ def test_a_stuck_check_never_kills_the_reconnection_ffmpeg(rig):
     relay.ready = False
     clock.tick(FALLBACK_AFTER_S + 4, enc)
     clock.tick(enc_mod.STUCK_GRACE_S + 1, enc)
-    assert enc.restart_if_stuck("audio") is False and enc.proc.poll() is None
-
-
-def test_a_transition_during_the_reconnection_screen_does_not_drive_a_missing_graph(rig):
-    enc, clock, relay, *_ = rig
-    relay.ready = False
-    clock.tick(FALLBACK_AFTER_S + 4, enc)
-    p = enc_mod.tr.plan("a", True, False, scale=1.0, mode="cut")
-    assert enc._animate(p) == 0  # no ZeroMQ round trip, no "no longer answers" restart
     assert enc.proc.poll() is None
 
 
@@ -406,22 +397,6 @@ def test_a_studio_stop_announced_by_the_back_office_forbids_it_too(monkeypatch):
     o2.studio.step(o2.machine, s, studio_link.Announcement(live=False))  # stopped from the studio: live is false
     o2._sync()
     assert o2.machine.state in (State.ENDED, State.DARS_END) and o2.encoder.no_fallback is True
-
-
-def test_the_server_does_not_take_the_picture_back_during_the_grace(monkeypatch):
-    o = _on_air(monkeypatch)
-    ann = studio_link.Announcement(live=True, publisher=None, publisher_known=True)
-    dev = studio_link.Announcement(live=True, publisher="device", publisher_known=True)
-    o._follow_editor(dev, now=0.0)
-    assert o.live_stage.compositing == "studio"
-    o._signal_lost = True
-    o._follow_editor(ann, now=100.0)
-    o._follow_editor(ann, now=100.0 + o.STUDIO_GONE_S * 3)
-    assert o.live_stage.compositing == "studio"  # no useless switch to a server composition without any picture
-    o._signal_lost = False
-    o._follow_editor(ann, now=500.0)
-    o._follow_editor(ann, now=500.0 + o.STUDIO_GONE_S)
-    assert o.live_stage.compositing == "server"  # unchanged behaviour once the encoder has its input again
 
 
 # ------------------------------------------------------------------ the back office
