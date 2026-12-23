@@ -31,6 +31,27 @@ export type RecitationPositionResult =
   | { kind: "unauthorized" }
   | { kind: "error" };
 
+export type CaptionSegment = {
+  seq: number;
+  text: string;
+  kind: "speech" | "verse";
+  ref: string | null;
+  age_ms: number;
+};
+export type CaptionsResponse = {
+  enabled: boolean;
+  live: boolean;
+  /** False while another scene than the khutba is on air; absent on an older server. */
+  khutba?: boolean;
+  lang: string;
+  seq: number;
+  segments: CaptionSegment[];
+};
+export type CaptionsResult =
+  | { kind: "ok"; data: CaptionsResponse }
+  | { kind: "unauthorized" }
+  | { kind: "error" };
+
 const FETCH_TIMEOUT_MS = 10_000;
 
 async function fetchWithTimeout(input: string, init: RequestInit, parentSignal?: AbortSignal): Promise<Response> {
@@ -158,6 +179,26 @@ export async function fetchRecitationPosition(
     if (!r.ok) return { kind: "error" };
     const data = (await r.json()) as RecitationPositionResponse;
     return { kind: "ok", data };
+  } catch {
+    return { kind: "error" };
+  }
+}
+
+export async function fetchCaptions(credential: string, after: number, signal?: AbortSignal): Promise<CaptionsResult> {
+  try {
+    const r = await fetchWithTimeout(
+      `/api/v1/screen/captions?after=${after}`,
+      {
+        method: "GET",
+        credentials: "omit",
+        cache: "no-store",
+        headers: { Authorization: `Bearer ${credential}`, Accept: "application/json" },
+      },
+      signal,
+    );
+    if (r.status === 401) return { kind: "unauthorized" };
+    if (!r.ok) return { kind: "error" };
+    return { kind: "ok", data: (await r.json()) as CaptionsResponse };
   } catch {
     return { kind: "error" };
   }

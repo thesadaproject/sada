@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from sqlalchemy import delete, update
 
 from ..i18n import _
-from . import db, face_live, live_input, live_watch, orm, recitation_live
+from . import captions_studio, db, face_live, live_input, live_watch, orm, recitation_live
 from .models import Device, StudioClaim, StudioRun
 from .studio_devices import HOLD_S
 
@@ -148,6 +148,7 @@ def takeover(conn, mosque: dict, user: dict, ip: str | None, now: float | None =
     release(conn, mosque["id"])
     recitation_live.clear(mosque["id"])
     face_live.clear(mosque["id"])
+    captions_studio.clear(mosque["id"])
     if holder["device_id"]:
         # displaced device: told to stay quiet, its manual live (if any) is over
         conn.execute(update(Device).where(Device.id == holder["device_id"]).values(held_until=now + HOLD_S))

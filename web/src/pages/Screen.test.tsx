@@ -309,6 +309,129 @@ describe("Screen receiver page (/ecran)", () => {
     expect(playStreamMock).toHaveBeenCalledTimes(1);
   });
 
+  /** A paired screen during a khutba captioned in French; `captions` answers /screen/captions. */
+  function captionedScreen(
+    captions: (after: number) => unknown,
+    { entry = "/ecran", enabled = (): boolean => true, recitation = () => following(null) as unknown, running = true } = {},
+  ) {
+    localStorage.setItem(CREDENTIAL_KEY, "sscr_5.valid");
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/v1/screen/state") {
+        return Promise.resolve(jsonResponse({
+          name: "Salle", mosque: { name: "Mosquée Exemple", slug: "exemple" }, live: true, since: null, audio: false,
+          idle: "black", poll_s: 5, rev: 1, recitation_screens: true, captions_screens: enabled(),
+          captions_live: running,
+        }));
+      }
+      if (url === "/api/v1/screen/recitation") return Promise.resolve(jsonResponse(recitation()));
+      const after = /^\/api\/v1\/screen\/captions\?after=(\d+)$/.exec(url);
+      if (after) return Promise.resolve(jsonResponse(captions(Number(after[1]))));
+      if (url.startsWith("/quran/1.json?v=")) return Promise.resolve(jsonResponse(fatiha));
+      return Promise.resolve(new Response("", { status: 404 }));
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    render(
+      <MemoryRouter initialEntries={[entry]}>
+        <Screen />
+      </MemoryRouter>,
+    );
+  }
+  const said = (seq: number, text: string, ref: string | null = null) => ({
+    seq, text, kind: ref ? "verse" : "speech", ref, age_ms: 0,
+  });
+  const captionsOf = (segments: { seq: number }[], seq = segments.at(-1)?.seq ?? 0) => (after: number) => ({
+    enabled: true, live: true, lang: "fr", seq, segments: segments.filter((s) => s.seq > after),
+  });
+  const shown = () => [...screen.getByTestId("captions-panel").querySelectorAll("p[class*=leading]")];
+
+  it("subtitles the full picture with what was just said, without remounting the player", async () => {
+    let segments = [said(1, "Une"), said(2, "Deux"), said(3, "Trois")];
+    captionedScreen((after) => captionsOf(segments)(after));
+    await tick(0);
+    const video = document.querySelector("video");
+    await tick(100);
+    expect(videoBox()).toContain("w-full");
+    expect(shown().map((l) => l.textContent)).toEqual(["Une", "Deux"]);
+    expect(screen.getByText("Traduction automatique")).toBeTruthy();
+    await tick(2000);
+    expect(shown().map((l) => l.textContent)).toEqual(["Trois"]);
+
+    // A verse stands alone, with its reference, and stays although speech follows at once.
+    segments = [...segments, said(4, "Craignez Allah", "33:70"), said(5, "Courte")];
+    await tick(2000);
+    expect(shown().map((l) => l.textContent)).toEqual(["Craignez Allah"]);
+    expect(screen.getByTestId("captions-panel").textContent).toContain("33:70");
+    await tick(2000);
+    expect(shown().map((l) => l.textContent)).toEqual(["Courte"]);
+
+    // Nothing said any more: nothing is left over the picture.
+    await tick(21_000);
+    expect(shown()).toHaveLength(0);
+    expect(screen.queryByText("Traduction automatique")).toBeNull();
+    expect(videoBox()).toContain("w-full");
+    expect(document.querySelector("video")).toBe(video);
+    expect(playStreamMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes the subtitles off as soon as the prayer is on air, and starts clean afterwards", async () => {
+    let captions = captionsOf([said(1, "Une phrase"), said(2, "x".repeat(140)), said(3, "En attente")]);
+    let khutba = true;
+    captionedScreen((after) => ({ ...captions(after), khutba }));
+    await tick(100);
+    expect(shown().length).toBeGreaterThan(0);
+    khutba = false;
+    captions = captionsOf([], 3);
+    await tick(1100);
+    expect(screen.queryByTestId("captions-panel")).toBeNull();
+    khutba = true;
+    await tick(1100);
+    expect(shown()).toHaveLength(0);
+    captions = captionsOf([said(4, "De retour")]);
+    await tick(1100);
+    expect(shown().map((l) => l.textContent)).toEqual(["De retour"]);
+    expect(playStreamMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts again from zero when the server's numbers went back", async () => {
+    let answer = captionsOf([said(8, "Avant")]);
+    captionedScreen((after) => answer(after));
+    await tick(100);
+    expect(shown()).toHaveLength(1);
+    answer = captionsOf([said(1, "Après")]);
+    await tick(1100);
+    expect(shown().at(-1)?.textContent).toBe("Après");
+  });
+
+  it("gives way to a recitation being followed", async () => {
+    captionedScreen(captionsOf([said(1, "Une")]), { recitation: () => following({ surah: 1, ayah: 2, word: 1 }) });
+    await tick(1000);
+    expect(screen.queryByTestId("captions-panel")).toBeNull();
+    expect(screen.getByTestId("quran-follow").dataset.visible).toBe("true");
+  });
+
+  it("lite: text only while captions are on, no player at all", async () => {
+    captionedScreen(captionsOf([], 0), { entry: "/ecran?lite=1" });
+    await tick(1000);
+    expect(screen.getByText("Traduction automatique")).toBeTruthy();
+    expect(document.querySelector("video")).toBeNull();
+    expect(playStreamMock).not.toHaveBeenCalled();
+  });
+
+  it("lite: the picture during a class, when nothing is being captioned", async () => {
+    captionedScreen(captionsOf([], 0), { entry: "/ecran?lite=1", running: false });
+    await tick(1000);
+    expect(document.querySelector("video")).toBeTruthy();
+    expect(screen.queryByText("Traduction automatique")).toBeNull();
+  });
+
+  it("lite: the normal page when captions are off", async () => {
+    captionedScreen(captionsOf([], 0), { entry: "/ecran?lite=1", enabled: () => false });
+    await tick(1000);
+    expect(document.querySelector("video")).toBeTruthy();
+    expect(playStreamMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.some(([u]) => String(u).startsWith("/api/v1/screen/captions"))).toBe(false);
+  });
+
   it("shows no panel and asks for no position while the mosque has not enabled it", async () => {
     liveScreen(() => following({ surah: 1, ayah: 1, word: 1 }), () => false);
     await tick(3000);

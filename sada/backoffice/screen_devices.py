@@ -22,7 +22,7 @@ import time
 from sqlalchemy import select, update
 
 from ..i18n import _
-from . import db, live, live_watch, orm, recitation_live, setup_session, studio_devices
+from . import captions_live, db, live, live_watch, orm, recitation_live, setup_session, studio_devices
 from .context import DeviceRefused
 from .models import Mosque, ScreenDevice
 
@@ -95,6 +95,7 @@ _health_cache: dict[str, tuple[float, dict | None]] = {}
 _live_since: dict[int, float] = {}
 _RECITATION_SETTING_TTL = 5.0
 _recitation_settings: dict[int, tuple[float, bool]] = {}
+_captions_settings: dict[int, tuple[float, bool]] = {}
 _lock = threading.Lock()
 
 
@@ -130,20 +131,35 @@ def programme(conn, mosque: dict) -> tuple[bool, float | None]:
             since = None
     if not on:
         recitation_live.clear(mosque["id"])
+        captions_live.clear(mosque["id"])
     return on, since
+
+
+def _setting(conn, column, cache: dict[int, tuple[float, bool]], mosque_id: int, now: float | None) -> bool:
+    now = time.monotonic() if now is None else now
+    with _lock:
+        cached = cache.get(mosque_id)
+        if cached and now - cached[0] < _RECITATION_SETTING_TTL:
+            return cached[1]
+    enabled = bool(conn.execute(select(column).where(Mosque.id == mosque_id)).scalar())
+    with _lock:
+        cache[mosque_id] = (now, enabled)
+    return enabled
 
 
 def recitation_enabled(conn, mosque_id: int, now: float | None = None) -> bool:
     """The mosque setting, cached briefly for the one-second receiver poll."""
-    now = time.monotonic() if now is None else now
+    return _setting(conn, Mosque.recitation_screens, _recitation_settings, mosque_id, now)
+
+
+def captions_enabled(conn, mosque_id: int, now: float | None = None) -> bool:
+    """Same, for the French captions of the khutba."""
+    return _setting(conn, Mosque.captions_screens, _captions_settings, mosque_id, now)
+
+
+def invalidate_captions_setting(mosque_id: int) -> None:
     with _lock:
-        cached = _recitation_settings.get(mosque_id)
-        if cached and now - cached[0] < _RECITATION_SETTING_TTL:
-            return cached[1]
-    enabled = bool(conn.execute(select(Mosque.recitation_screens).where(Mosque.id == mosque_id)).scalar())
-    with _lock:
-        _recitation_settings[mosque_id] = (now, enabled)
-    return enabled
+        _captions_settings.pop(mosque_id, None)
 
 
 def invalidate_recitation_setting(mosque_id: int) -> None:
@@ -157,7 +173,9 @@ def reset() -> None:
         _health_cache.clear()
         _live_since.clear()
         _recitation_settings.clear()
+        _captions_settings.clear()
     recitation_live.reset()
+    captions_live.reset()
 
 
 # ------------------------------------------------------------------ views
@@ -175,6 +193,13 @@ def state(scr: dict, mosque: dict, on: bool, since: float | None) -> dict:
         "poll_s": POLL_S,
         "rev": scr["rev"],
         "recitation_screens": bool(mosque.get("recitation_screens", 0)),
+        "captions_screens": bool(mosque.get("captions_screens", 0)),
+        # captions of the khutba on air follow the speech now: a text-only screen shows them, else the picture. Sure
+        # texts alone come now and then, and would leave it empty.
+        "captions_live": on
+        and bool(mosque.get("captions_screens", 0))
+        and bool(mosque.get("captions_automatic", 0))
+        and captions_live.running(mosque["id"]),
     }
 
 

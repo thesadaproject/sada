@@ -20,7 +20,7 @@ from ..session_media import session_media
 from ..session_media import verse_on_air as on_air_spans
 from ..text import duration as fmt_t
 from . import clips as clipmod
-from . import llm, recitation
+from . import live_draft, llm, recitation
 from . import notes as notemod
 from . import select as selmod
 from . import settings as reglages
@@ -90,6 +90,7 @@ def process(
     brand: dict | None = None,
     kind: str = "khutba",
     verse_on_air: list[tuple[float, float | None]] | None = None,
+    draft: list[dict] | None = None,
 ):
     """src = recording for the audio/transcription; clip_video = clean video (without overlay) for the clips.
 
@@ -97,6 +98,7 @@ def process(
     khutba (align=True): the offset is then recovered by audio cross-correlation.
     verse_on_air: spans (session time) where Sada Studio drew the verse subtitle on air; the verses recited there
     are marked `on_air` and get no card in the clips, which already carry the subtitle.
+    draft: what the live captions heard (see live_draft.py), so that only the rest is transcribed.
     """
     o = SessionOutput(outdir)
     o.dir.mkdir(parents=True, exist_ok=True)
@@ -111,7 +113,14 @@ def process(
         res = None
     if not res:
         step("transcribe")
-        res = tr.transcribe(wav, str(o.transcript), model, log, arabic_retry=arabic_retry, source=key)
+
+        def transcribe(sound: str, out_json: str) -> dict:
+            return tr.transcribe(sound, out_json, model, log, arabic_retry=arabic_retry, source=key)
+
+        # the words kept during the live, when there are enough of them; asked to transcribe again: everything is
+        res = live_draft.transcribe(draft, wav, o.dir, transcribe, log) if draft and not retranscribe else None
+        if res is None:
+            res = transcribe(wav, str(o.transcript))
         # Le transcripteur note lui-même ce dont il est parti (même clé des deux côtés, local et
         # distant) ; on la réaffirme pour un cache relu écrit par une version qui l'ignorait.
         res["source"] = key
@@ -396,6 +405,7 @@ def _main(argv=None):
             outdir,
             clip_video=forced or _clip_video(clean),
             verse_on_air=on_air_spans(s, media),
+            draft=live_draft.load(Path(sj).parent, data, s, media),
             **sopts,
         )
         log(

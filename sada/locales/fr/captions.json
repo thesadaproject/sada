@@ -1,0 +1,18 @@
+{
+  "Choose whether the khutba is captioned on screens.": "Choisissez si la khutba est sous-titrée sur les écrans.",
+  "Unknown captions engine.": "Moteur de sous-titres inconnu.",
+  "No Gladia key is saved on this instance: ask its administrator.": "Aucune clé Gladia n'est enregistrée sur cette plateforme : demandez à son administrateur.",
+  "Live captions saved.": "Sous-titres du direct enregistrés.",
+  "invalid captions": "sous-titres invalides",
+  "live captions are off": "les sous-titres du direct sont désactivés",
+  "Live captions: {error}": "Sous-titres du direct : {error}",
+  "Live captions: started": "Sous-titres du direct : démarrés",
+  "Live captions: stopped": "Sous-titres du direct : arrêtés",
+  "Live captions: stopped (code {code}), new attempt in {seconds:.0f} s": "Sous-titres du direct : arrêt (code {code}), nouvel essai dans {seconds:.0f} s",
+  "remote transcription unavailable": "transcription distante indisponible",
+  "live draft: covers too little of the session, everything is transcribed": "brouillon du direct : couvre trop peu la séance, tout est transcrit",
+  "live draft: nothing to gain from it, everything is transcribed": "brouillon du direct : rien à y gagner, tout est transcrit",
+  "live draft: {share:.0%} of the speech kept, {seconds:.0f} s to transcribe again in {count} pieces": "brouillon du direct : {share:.0%} de la parole gardée, {seconds:.0f} s à retranscrire en {count} morceaux",
+  "live draft: {count} passages still without text, heard once more": "brouillon du direct : {count} passages encore sans texte, réécoutés une fois",
+  "Live captions: models not downloaded, new attempt in {seconds:.0f} s": "Sous-titres du direct : modèles non téléchargés, nouvel essai dans {seconds:.0f} s"
+}

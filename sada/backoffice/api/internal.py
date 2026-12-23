@@ -15,6 +15,10 @@ from sqlalchemy import func, select
 
 from ...i18n import _
 from .. import (
+    captions_live,
+    captions_remote,
+    captions_settings,
+    captions_studio,
     db,
     destinations,
     events_store,
@@ -241,6 +245,72 @@ def live_input_url(request: Request, conn: ConnDep, port: int = 0):
     if isinstance(mid, JSONResponse):
         return mid
     return {"mosque_id": mid, "url": live_input.effective(conn, mid)}
+
+
+@router.get("/internal/captions")
+def captions_wanted(
+    request: Request, conn: ConnDep, port: int = 0, air: int = 0, muted: int = 0, warm: int = 0, after: int = 0
+):
+    """Whether this mosque wants its khutba captioned, and by whom: asked now and then by its orchestrator, which
+    says at the same time whether a khutba is on air, and which sentences of the Studio it already has."""
+    mid = _caller(request, conn, port)
+    if isinstance(mid, JSONResponse):
+        return mid
+    mosque = orm.first(conn, Mosque, id=mid) or {}
+    wanted = captions_settings.wanted(mosque)
+    captions_live.air(mid, bool(air), bool(muted))
+    if not wanted["enabled"] or wanted["engine"] != "local":
+        captions_studio.clear(mid)
+        return {"mosque_id": mid, **wanted}
+    studio = captions_studio.for_engine(mid, bool(air), bool(muted), bool(warm), after)
+    return {"mosque_id": mid, **wanted, "studio": studio}
+
+
+@router.post("/internal/captions")
+async def captions_publish(request: Request, conn: ConnDep, port: int = 0):
+    """Captions just produced for the live, and what the engine is doing. Kept in memory only."""
+    mid = _caller(request, conn, port)
+    if isinstance(mid, JSONResponse):
+        return mid
+    batch = captions_settings.batch(await request.body())
+    if batch is None:
+        return JSONResponse({"error": _("invalid captions")}, status_code=422)
+    run, n, state, segments = batch
+    mosque = orm.first(conn, Mosque, id=mid) or {}
+    if not mosque.get("captions_screens") or setup_session.current(conn, mid) is not None:
+        captions_live.clear(mid)
+        return JSONResponse({"error": _("live captions are off")}, status_code=409)
+    if captions_studio.yields(mid):
+        captions_live.publish(mid, run, n, segments, state)
+    return {"ok": True}
+
+
+@router.post("/internal/captions/session")
+def captions_session(request: Request, conn: ConnDep, port: int = 0):
+    """Opens a session at the remote provider for the khutba on air: a one-time address, never the key.
+
+    Everything is checked again here: the mosque chose the remote provider, and this is no rehearsal."""
+    mid = _caller(request, conn, port)
+    if isinstance(mid, JSONResponse):
+        return mid
+    mosque = orm.first(conn, Mosque, id=mid) or {}
+    wanted = captions_settings.wanted(mosque)
+    if not wanted["enabled"] or wanted["engine"] != "gladia" or setup_session.current(conn, mid) is not None:
+        return JSONResponse({"error": _("live captions are off"), "code": "off"}, status_code=409)
+    try:
+        return captions_remote.open_session(conn, mid, wanted["translate"])
+    except captions_remote.Refused as e:
+        return JSONResponse({"error": _("remote transcription unavailable"), "code": e.code}, status_code=503)
+
+
+@router.post("/internal/captions/session/end")
+def captions_session_end(request: Request, conn: ConnDep, port: int = 0):
+    """The remote sessions of the calling mosque are over; the provider is asked to delete them."""
+    mid = _caller(request, conn, port)
+    if isinstance(mid, JSONResponse):
+        return mid
+    captions_remote.close_all(conn, mid)
+    return {"ok": True}
 
 
 @router.post("/internal/studio-live/end")

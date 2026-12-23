@@ -7,6 +7,7 @@ JSON (API and media); screens are described once, in the front.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import threading
@@ -25,6 +26,7 @@ from . import (
     agenda_power,
     auth,
     branding,
+    captions_remote,
     content,
     db,
     docpage,
@@ -226,8 +228,6 @@ def create_app(
         def studio_watch():
             # Light and periodic (a few indexed queries per mosque that has a device): never while a
             # live needs the machine, and a failure is only logged.
-            import logging
-
             period = studio_watch_s
             while not stop.wait(period):
                 conn = db.connect(db_path)
@@ -240,6 +240,21 @@ def create_app(
 
         if studio_watch_s:
             threading.Thread(target=studio_watch, daemon=True, name="studio-watch").start()
+
+        def captions_sweep():
+            # Sound left at the remote captions provider by a deletion that failed or a stop in the middle of one.
+            while True:
+                conn = db.connect(db_path)
+                try:
+                    captions_remote.sweep(conn)
+                except Exception as e:  # noqa: BLE001 — tried again at the next round
+                    logging.getLogger("sada.backoffice").warning("captions sweep failed (%s)", type(e).__name__)
+                finally:
+                    conn.close()
+                if stop.wait(captions_remote.SWEEP_S):
+                    return
+
+        threading.Thread(target=captions_sweep, daemon=True, name="captions-sweep").start()
 
         # Orchestrators asleep outside the agenda (opt-in, see `SADA_AGENDA_POWER`): the same wake/sleep hook
         # as setup mode tells the platform, so nothing new is needed on the platform's side.

@@ -73,15 +73,23 @@ APRES_LA_BASE = {
     "screen_pairings",
     "processing",
     "translation_jobs",
+    "captions_sessions",
 }
 
 
 def _schema_de_l_ancien_systeme(conn) -> None:
     """Ce que l'ancien code créait : les tables des modèles telles qu'à la version 0001."""
     models.metadata.create_all(conn, tables=[t for t in models.metadata.sorted_tables if t.name not in APRES_LA_BASE])
-    # Migrations 0007 and 0008 add these settings to an existing baseline table.
+    # Migrations 0007, 0008 and 0010 add these settings to an existing baseline table.
     mosques = {column["name"] for column in sa.inspect(conn).get_columns("mosques")}
-    for column in ("recitation_screens", "recitation_translation"):
+    for column in (
+        "recitation_screens",
+        "recitation_translation",
+        "captions_screens",
+        "captions_engine",
+        "captions_automatic",
+        "captions_remote_translation",
+    ):
         if column in mosques:
             conn.exec_driver_sql(f"ALTER TABLE mosques DROP COLUMN {column}")
 

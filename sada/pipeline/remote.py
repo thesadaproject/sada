@@ -79,7 +79,7 @@ from .language import code_of
 from .language import measure as measure_language
 from .settings import arabic_retry_enabled
 
-CONFIG_KEYS = ("mode", "provider", "url", "model", "key")
+CONFIG_KEYS = ("mode", "provider", "url", "model", "key", "live_key")
 #: The remote provider is the default everywhere; `local` (Whisper in this process) is an explicit choice.
 DEFAULT_MODE = "distant"
 MODES = ("local", "distant")
@@ -263,6 +263,17 @@ def save_config(*, mode: str, provider: str, url: str = "", model: str = "", key
     return view()
 
 
+def live_key() -> str:
+    """Key of the provider that transcribes a live khutba (Gladia): environment first, then the same private file."""
+    return _text(os.environ.get("SADA_LIVE_TRANSCRIPTION_KEY")) or _text(config().get("live_key"))
+
+
+def save_live_key(key: str) -> None:
+    """Replaces the key of the live provider; "" removes it."""
+    data = {**config(), "live_key": key.strip()}
+    _FILE.write({k: data[k] for k in CONFIG_KEYS if k in data})
+
+
 def view() -> dict:
     """Ce que l'écran Réglages montre : jamais la clé, seulement « définie / non définie »."""
     s = provider_settings()  # the provider fields of the screen: the GPU executor has its own block
@@ -275,6 +286,7 @@ def view() -> dict:
         "url": s.url if (s.provider == CUSTOM or s.url != (preset.url if preset else "")) else "",
         "model": s.model,
         "has_key": bool(s.key),
+        "has_live_key": bool(live_key()),
         "label": settings().label(),
         "price_per_hour": preset.price_per_hour if preset and settings().executor == "remote" else None,
         "providers": [

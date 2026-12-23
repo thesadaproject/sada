@@ -92,7 +92,7 @@ sleep disabled); only an explicit `false` is a problem.
   "slots":   [ /* the next 5 slots, same shape as `next` */ ],
   "config":  {"name": "Prayer hall PC", "mosque": {"name", "slug", "timezone"}, "heartbeat_interval_s": 30,
               "start_margin_s": 120, "recitation_screens": false,
-              "recitation_translation": "ar_fr",
+              "recitation_translation": "ar_fr", "captions_local": false, "captions_translate": false,
               "token_path": "/api/v1/live/studio/token", "whip_path": "/api/v1/live/studio/whip"},
   "credentials": {"device_id": "sdev_12", "device_secret": "sdev_12.…"},  // only when a rotation was requested: store it, use it from now on
   "preview": {"on": true, "expires_in": 41, "whip_path": "/api/v1/live/studio/preview/whip"}  // or null: see below
@@ -200,6 +200,49 @@ Two durations (0 to 86400), never a picture nor who it is: this is detection, no
 Forgotten after 8 s without news: a Studio that disappears neither starts nor ends a session. `GET
 /internal/studio-live` hands them to the orchestrator as `face`, which asks every second (instead of 5) while the
 waiting screen is up. An older server answers `404`: the Studio then stops sending.
+
+### Live captions of the khutba
+
+`config.captions_local: true` in the heartbeat: the mosque captions its khutba on its screens with models that may run on
+the Studio's computer (missing means an older server, `false` that captions are off or done by a remote provider). A
+Studio able to do the work downloads its models then, and during the live reports to
+`POST /api/v1/studio/live/captions` (device bearer): at least every 5 s, every 2 s when idle, at once when it has something.
+
+```json
+{"run": "c0ffee00c0ffee00", "n": 1, "state": "local",
+ "heard": [{"id": 1, "text": "…", "lang": "ar", "sure": true, "age_ms": 400, "duration_ms": 6200,
+            "levels": [41, 44], "words": [["…", 0.1, 0.6]], "model": "…", "confidence": null}],
+ "translated": [{"id": 12, "text": "…"}]}
+```
+
+- `run`: 8 to 32 hexadecimal characters, new at each start of the application. `n`: from 1, one more at each report. A
+  report sent again with the same `n` (lost answer) counts once and gets the sentences still to translate.
+- `state`: `starting`, `downloading`, `local` (working), `paused` (working, microphone muted), `slow` (it cannot keep
+  up) or `off`.
+- `heard`, 4 at most: `lang` is `ar` or `fr`; `sure` is false when the sound hardly resembles speech in that language
+  (only a recognised verse or formula is then shown); `age_ms` is the age of the **end** of the sentence. Optional:
+  `levels` (loudness in dB, one integer per 50 ms from the start of the sentence, `20·log10(rms + 1)` of the 16-bit
+  samples), `words` (word, start, end in seconds from the start of the sentence), `model`, `confidence` (mean log
+  probability). `levels` and `words` place the sentence in the recording, for the draft of the transcript.
+- `translated`, 12 at most: the French of sentences given by an earlier answer, by their `id`.
+
+`200 {"wanted": bool, "warm": bool, "translate": [{"id": 12, "text": "…", "prompt": "…"}]}`:
+
+- `translate`: what is neither a verse nor a known formula. Always empty when `config.captions_translate` is false: the
+  mosque only shows sure texts, and the Studio needs neither to download nor to load the translation model. `prompt` is the whole prompt for the translation model. The
+  ids are the server's; each sentence is given once.
+- `wanted`: a khutba is on air or about to be, and this Studio may caption it. `warm`: have the models loaded, but it is
+  not on air yet, or this Studio gave up less than a minute ago.
+
+Verses and formulas are shown at once and translations when they come back, in the order things were said; a sentence
+waits 8 s at most for the one before, and nothing is shown that was said more than 15 s before. `409 not_publishing` (not the publishing
+device), `409 off` (captions off, remote provider, or a rehearsal), `422 bad_captions`, `429` with `Retry-After` (5
+reports per second).
+
+One computer works at a time. The mosque's server starts nothing while the Studio reports `local` or `paused`, nor for
+90 s while it is `starting` or `downloading`; it takes over after 10 s of silence, or on `slow` or `off`. A Studio that
+left during a khutba is not given the work again for a minute. At a change of hands the sentence being said may be lost,
+never shown twice.
 
 ### The control room drives the studio
 

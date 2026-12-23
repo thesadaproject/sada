@@ -26,6 +26,8 @@ from . import (
 )
 from . import events as events_mod
 from .api import make_server
+from .captions import draft as captions_draft
+from .captions.supervisor import Supervisor as CaptionsSupervisor
 from .clock import SimClock, parse_hhmm
 from .config import Config
 from .encoder import Encoder
@@ -114,6 +116,13 @@ class Orchestrator(DayPlan, Rehearsal):
         # A live ordered from the Sada Studio application (manual or scheduled): read from the back office.
         self.studio = studio_link.Follower()
         self.studio_poll = studio_link.Poller(cfg.backoffice_url if not cfg.sim_start else "", cfg.api_port)
+        # French captions of the khutba: a separate process, driven from a thread of its own (docs/live-captions.md).
+        self.captions = CaptionsSupervisor(
+            cfg.backoffice_url if not cfg.sim_start else "",
+            cfg.api_port,
+            lambda: self.cfg.camera_url,
+            draft=lambda: str(self.run_dir / captions_draft.FILE),
+        )
         self.notifier = notify.from_config(cfg, log=log.info)
         self._notified_state = None
         # The disk of a hosted platform is the operator's, not the mosque's: no alert goes to the mosque there (the log
@@ -247,7 +256,16 @@ class Orchestrator(DayPlan, Rehearsal):
             log.info(_("Stream stopped. Recordings: {files}", files=[r for r, _x in enc.recordings]))
             self._envoyer_rediffusions()
         self._save_sessions()
+        self._follow_captions(m)
 
+    def _follow_captions(self, m) -> None:
+        """Only the khutba is captioned: never a prayer, a class, nor the setup (its own stage)."""
+        if self.captions is not None:
+            on_air = m.stream_on and m.state == State.KHUTBA
+            position = self.encoder.position() if on_air and self.encoder.current_recording() else None
+            self.captions.follow(on_air, m.mic_muted, warm=m.state == State.BEFORE, position=position, live=m.stream_on)
+
+    captions: CaptionsSupervisor | None = None
     _tarawih_open = False  # a tarawih / qiyam session is on air (see _watch_night_end)
 
     def _watch_night_end(self, m) -> None:
@@ -584,6 +602,7 @@ class Orchestrator(DayPlan, Rehearsal):
         cfg = self.cfg
         self.vad.start()
         self.studio_poll.start()
+        self.captions.start()
         if self.presence:
             self.presence.start()
         if self.faces:
@@ -635,6 +654,7 @@ class Orchestrator(DayPlan, Rehearsal):
         self.shutdown()
 
     def shutdown(self):
+        self.captions.stop()
         self.studio_poll.stop()
         self.vad.stop()
         if self.presence:

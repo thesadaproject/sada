@@ -15,6 +15,8 @@ dependencies = [
   "pillow",
   "rapidfuzz",
   "faster-whisper",
+  "websockets",  # BSD: the live captions send the sound to Gladia over it, when a mosque chose it
+  "sherpa-onnx",  # Apache-2.0: runs the Arabic recognition model of the live captions on the CPU
   "arabic-reshaper",
   "python-bidi",
   "tzdata; platform_system == 'Windows'",
@@ -36,7 +38,7 @@ dependencies = [
 dev = ["pytest", "pypdf"]
 
 [tool.setuptools]
-packages = ["sada", "sada.pipeline", "sada.backoffice"]
+packages = ["sada", "sada.captions", "sada.pipeline", "sada.backoffice"]
 [tool.setuptools.package-data]
 "sada.backoffice" = ["templates/*.html", "static/*", "static/fonts/*", "schema/*.py", "schema/*.mako", "schema/versions/*.py"]
 "sada" = ["models/*.onnx", "locales/*/*.json"]

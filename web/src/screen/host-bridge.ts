@@ -19,6 +19,8 @@ export type HostOptions = {
   /** True only when `?host=android&overlay=1`: idle hands control back to the app underneath. */
   isOverlay: boolean;
   debug: boolean;
+  /** `?lite=1`: while captions are on, text only (no video element, no stream). For TVs short of memory. */
+  lite: boolean;
   /** Optional `?hint=<slug>` passed by native shells after mDNS discovery of Sada Studio. */
   mosqueHint: string | null;
 };
@@ -33,6 +35,7 @@ export function parseHostOptions(search: string): HostOptions {
     isAndroid,
     isOverlay,
     debug,
+    lite: params.get("lite") === "1",
     mosqueHint: hint || null,
   };
 }

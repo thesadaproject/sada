@@ -56,6 +56,24 @@ mosques = sa.Table(
     sa.Column("recitation_screens", sa.Integer, nullable=False, server_default=_d("0")),
     # French translation alongside Arabic recitation subtitles in Sada Studio (migration 8).
     sa.Column("recitation_translation", sa.Text, nullable=False, server_default=_d("'ar_fr'")),
+    # French captions of the khutba on paired screens, who recognises the speech ("local" | "gladia"), and whether the
+    # remote provider also translates; `captions_automatic`: sentences are translated by the machine, not only sure texts
+    # shown (migration 10).
+    sa.Column("captions_screens", sa.Integer, nullable=False, server_default=_d("0")),
+    sa.Column("captions_engine", sa.Text, nullable=False, server_default=_d("'local'")),
+    sa.Column("captions_automatic", sa.Integer, nullable=False, server_default=_d("0")),
+    sa.Column("captions_remote_translation", sa.Integer, nullable=False, server_default=_d("0")),
+)
+
+# Sessions of the remote captions still to be deleted at the provider (it keeps their sound until then). No address nor
+# text: only the number the provider gave. The row goes once the provider has deleted it (migration 10).
+captions_sessions = sa.Table(
+    "captions_sessions",
+    metadata,
+    sa.Column("id", sa.Text, primary_key=True),
+    sa.Column("mosque_id", sa.Integer, sa.ForeignKey("mosques.id"), nullable=False),
+    sa.Column("opened_at", sa.Float, nullable=False),
+    sa.Column("ended_at", sa.Float),
 )
 
 users = sa.Table(
@@ -1016,6 +1034,10 @@ class DevicePairing(Base):
 
 class ScreenDevice(Base):
     __table__ = screen_devices
+
+
+class CaptionsSession(Base):
+    __table__ = captions_sessions
 
 
 class ScreenPairing(Base):
