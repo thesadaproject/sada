@@ -129,7 +129,7 @@ def test_ffmpeg_command_at_1080p(tmp_path):
     cfg = Config(width=1920, height=1080, fps=30, video_bitrate="4500k", rtmp_urls=["rtmp://127.0.0.1/x"])
     enc = encoder.Encoder(cfg, tmp_path, log=lambda m: None)
     cmd = enc.ffmpeg_cmd(None, None)
-    assert "scale=1920:1080:force_original_aspect_ratio=decrease" in " ".join(cmd)
+    assert "scale=w='if(gte(a,1920/1080),1920," in " ".join(cmd)
     assert cmd[cmd.index("-b:v") + 1] == "4500k"
     assert cmd[cmd.index("-bufsize") + 1] == "9000k"
     assert cmd[cmd.index("-g") + 1] == "60"
