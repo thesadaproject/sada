@@ -320,7 +320,7 @@ def regie(ctx: CtxDep):
         "live": live_st,
         # revision of the live state and who composes the picture (also inside `live`)
         "rev": live_st.get("rev"),
-        "compositing": live_st.get("compositing") or "server",
+        "compositing": "studio",
         "transition": tr_mode,
         "scenes": _all_scenes(ctx.conn, mosque),
         "overlays": live_st.get("overlays"),
