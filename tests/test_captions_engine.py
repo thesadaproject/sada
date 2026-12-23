@@ -301,6 +301,33 @@ def test_the_end_of_a_verse_follows_its_beginning(quran):
     assert caption.ref == "28:16"
 
 
+def test_speech_that_resembles_the_quran_does_not_announce_a_verse(quran):
+    """« whom He leads astray… » is said in the opening: what follows it is no recitation going on."""
+    m, _asked = reader(quran)
+    assert m.read(Heard("ومن يضلل فلن تجد له وليا مرشدا", "ar"), 0, 4) == []
+    assert not any(c.kind == "verse" for c in m.read(Heard("سبحانه فغفر له إنه هو الغفور الرحيم", "ar"), 4.5, 9))
+
+
+def test_an_old_announcement_does_not_name_a_later_piece(quran):
+    m, _asked = reader(quran)
+    said = "قال الله تعالى كلاما عظيما أيها الإخوة الكرام فاسمعوا وتدبروا فغفر له إنه هو الغفور الرحيم"
+    assert not any(c.kind == "verse" for c in m.read(Heard(said, "ar"), 0, 9))
+
+
+def test_the_words_of_a_formula_do_not_name_a_verse():
+    """The basmala said after the seeking of protection is close to 27:30, which quotes it."""
+    quoted = {
+        "surah": 27,
+        "ayah": 30,
+        "text": "إنه من سليمان وإنه بسم الله الرحمن الرحيم",
+        "fr": "Elle vient de Salomon",
+    }
+    m = Meaning(Quran([{**v, "norm": normalize(v["text"])} for v in [quoted, *NEAR_FORMULAS]], threads=1))
+    m.read(Heard("السميع العليم من الشيطان الرجيم", "ar"), 0, 4)
+    assert [c.ref for c in m.read(Heard("بسم الله الرحمن الرحيم", "ar"), 4.5, 7)] == ["1:1"]
+    assert [c.ref for c in m.read(Heard(quoted["text"], "ar"), 20, 25)] == ["27:30"]
+
+
 def test_a_lone_and_belongs_to_the_next_word(quran):
     m, asked = reader(quran)
     (caption,) = m.read(Heard("إن الحمد لله نحمده و نستعينه و نستغفره", "ar"), 0, 6)

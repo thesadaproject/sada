@@ -23,7 +23,7 @@ from ..pipeline import glossary, honorifics
 from ..pipeline.arabic import normalize
 from ..pipeline.language import translit_ratio
 from ..pipeline.repair import is_boilerplate
-from ..pipeline.verses import THRESH, WIN
+from ..pipeline.verses import INTRO, MIN_OWN, THRESH, WIN, announced_at, enough, formula_words, loose_piece
 from ..text import arabic_ratio, has_arabic
 from . import formulas
 from .asr import Heard
@@ -39,22 +39,12 @@ CONTEXT_S = 2.0
 SHIFT = 2  # words a mishearing may add or lose within one recitation
 RIVAL_MARGIN = 4.0  # another place of the Quran this close to the best one: which verse it is stays unknown
 RIVAL_KEYS = 24
-MIN_COVERED = 7  # words of a long verse that are enough to name it
-MIN_COVERAGE = 0.4
 FIRM_COVERED = 10  # fewer words, left in the middle of a verse for others: a hadith may open with the same ones
 REPEAT_S = 60.0
 EXCERPT_MARGIN = 0.08
 EXCERPT_FROM = 200  # letters: a shorter verse is always shown whole
-MIN_TAIL = 0.5
 MAX_CHARS = 420  # a long verse is cut at a clause: a screen is read in a few seconds
 
-#: Announces a quotation of the Quran: what follows is recited, never translated here.
-_INTRO = re.compile(
-    r"(?:^| )[وف]?(?:قال|يقول) (?:الله|الحق|ربنا|ربكم|المولي)(?: (?:سبحانه|وتعالي|تعالي|تبارك|عز|وجل|جل|وعلا|في|كتابه|"
-    r"الكريم|العزيز|محكم|القران|محكم التنزيل))*|"
-    r"(?:^| )[وف]?(?:قوله|بقوله|لقوله) (?:تعالي|سبحانه|عز وجل|جل وعلا)|"
-    r"اعوذ بالله(?: السميع العليم)? من الشيطان الرجيم"
-)
 _LATIN_WORD = re.compile(r"[^\W\d_]+")
 _CLAUSE = re.compile(r"[.;:,!?»)](?=\s)")
 _DIEU = re.compile(r"(?<![Uu]n )(?<!seul )(?<!cun )\b(?:([Dd]e|[Qq]ue|[Ll]orsque|[Pp]uisque|[Jj]usque) )?Dieu\b")
@@ -149,6 +139,7 @@ class Quran:
         verses: list[int] = []
         places: list[tuple[int, int]] = []
         shares: list[tuple[float, float]] = []
+        known = formula_words(heard)
         for i0, i1, positions in self._passages(hits, heard):
             if i1 <= fresh:
                 continue  # wholly in the previous utterance
@@ -156,12 +147,14 @@ class Quran:
             for v in sorted({self.owner[p] for p in positions}):
                 said = [p for p in positions if self.owner[p] == v]
                 covered, end = len(said), self.first[v] + self.length[v] - 1
-                share = covered / self.length[v]
                 if left and covered < FIRM_COVERED and max(said) == max(positions) < end - 1:
                     continue
-                if covered >= MIN_COVERED or (share >= MIN_COVERAGE and covered >= min(WIN, self.length[v])):
+                a, b = self._trim(heard, i0, i1, said)
+                if covered < self.length[v] and known[a:b].count(False) < MIN_OWN:
+                    continue  # a formula says the same words
+                if enough(covered, self.length[v]):
                     verses.append(v)
-                    places.append(self._trim(heard, i0, i1, said))
+                    places.append((a, b))
                     begun = min(said) - self.first[v]
                     shares.append((begun / self.length[v], (max(said) + 1 - self.first[v]) / self.length[v]))
             quran[i0:i1] = [True] * (i1 - i0)
@@ -323,7 +316,8 @@ class Meaning:
         """`machine`: sentences may be translated automatically; without it, only sure texts come out (published
         translation of the Quran, fixed formulas, what was said in French)."""
         self.quran, self.translate, self.machine = quran, translate, machine
-        self._recited = False  # the last utterance ended on a recitation
+        self._recited: int | None = None  # the verse the last utterance ended on
+        self._piece: tuple[int, float, float] | None = None  # the last piece of a verse heard, proved or not
         self._tail: list[str] = []
         self._tail_end = -1e9
         self._announced = False  # the last utterance ended on « Allah a dit »
@@ -333,7 +327,7 @@ class Meaning:
 
     def reset(self) -> None:
         self._tail, self._tail_end, self._announced, self._last = [], -1e9, False, ""
-        self._recited = False
+        self._recited = self._piece = None
 
     def read(self, heard: Heard, start: float, end: float, remote_french: str | None = None) -> list[Caption]:
         """Captions of one utterance (`start`, `end` in seconds of the live). `remote_french` is a translation the
@@ -396,7 +390,9 @@ class Meaning:
         follows = start - self._tail_end <= CONTEXT_S
         context = self._tail if follows else []
         announced = follows and self._announced
-        reciting = follows and self._recited
+        reciting = self._recited if follows else None
+        piece = self._piece if follows else None
+        self._recited = self._piece = None
         self._tail, self._tail_end, self._announced = words[-CONTEXT_WORDS:], end, False
         if len(words) < MIN_WORDS:
             return []
@@ -412,16 +408,22 @@ class Meaning:
         ]
         for start, stop, _french in sung:
             recited[start:stop] = [False] * (stop - start)
-        verses = [
-            (i0, caption)
+        if found.verses:
+            v, (begun, over) = found.verses[0], found.shares[0]
+            if piece and piece[0] == v and piece[1] < begun <= piece[2]:  # the same verse goes on: one longer piece
+                found.shares[0] = (piece[1], over)
+            self._piece = (found.verses[-1], *found.shares[-1])
+        certain = [
+            (v, i0, i1, part)
             for v, (i0, i1), part in zip(found.verses, places, found.shares, strict=True)
             if not any(_holds((start, stop), (i0, i1)) for start, stop, _french in sung)
             # « there is no god but Allah », give or take a word, does not tell the verse that quotes it
-            and self._certain(v, part, i0, words, announced or reciting)
+            and self._certain(v, part, i0, words, announced, reciting)
             and (i1 - i0 >= self.quran.length[v] or not any(_holds((a - 1, b + 1), (i0, i1)) for a, b in ritual))
-            and (caption := self._verse(v, end, part))
         ]
-        self._recited = bool(recited) and recited[-1]
+        verses = [(i0, caption) for v, i0, _i1, part in certain if (caption := self._verse(v, end, part))]
+        if certain and certain[-1][2] >= len(words) - SHIFT:
+            self._recited = certain[-1][0]
         self.doubt = any(recited) and not verses and not sung
         captions = [caption for _at, caption in verses]
         if not sure:  # hardly Arabic to the ear: only what is recognised word for word is worth showing
@@ -430,7 +432,7 @@ class Meaning:
         # what follows an announcement is recited, whether it was recognised or not
         blocked = len(words) if announced and not any(recited) else 0
         joined = " ".join(words)
-        for intro in _INTRO.finditer(joined):
+        for intro in INTRO.finditer(joined):
             first = len(joined[: intro.start()].split())
             after = len(joined[: intro.end()].split())
             recited[first:] = (
@@ -450,14 +452,20 @@ class Meaning:
             sung = []
         return self._speech(spoken, words, recited, remote_french, captions, sung)
 
-    def _certain(self, v: int, part: tuple[float, float], at: int, words: list[str], quoted: bool) -> bool:
+    def _certain(
+        self, v: int, part: tuple[float, float], at: int, words: list[str], announced: bool, reciting: int | None
+    ) -> bool:
         """The end of a verse is also said for itself, in an opening or an invocation: less than half of a verse, begun
-        in its middle, only names it when a recitation is going on or was announced."""
-        begun, over = part
-        if begun == 0 or over - begun >= MIN_TAIL or quoted:
+        in its middle, only names it when it was announced or goes on with the verse just recognised (`reciting`)."""
+        length = self.quran.length[v]
+        if (
+            not loose_piece(round(part[0] * length), round(part[1] * length), length)
+            or announced
+            or announced_at(words, at)
+        ):
             return True
-        joined = " ".join(words)
-        return any(len(joined[: intro.end()].split()) <= at + 1 for intro in _INTRO.finditer(joined))
+        # speech that only resembles the Quran is no recitation to go on with
+        return reciting is not None and v - reciting in (0, 1)
 
     def _verse(self, v: int, now: float, part: tuple[float, float]) -> Caption | None:
         seen, self._shown[v] = self._shown.get(v), now
