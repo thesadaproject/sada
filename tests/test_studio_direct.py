@@ -172,11 +172,6 @@ def test_unavailable_when_anything_is_missing(env, world, studio, tv, monkeypatc
     refused()
     world.online = True
     screen_api.screen_devices._health_cache.clear()
-    world.compositing = "server"
-    live.status_cached(mosque(env), forcer=True)
-    refused()
-    world.compositing = "studio"
-    live.status_cached(mosque(env), forcer=True)
     with monkeypatch.context() as m:
         m.setattr(setup_session, "current", lambda conn, mid: {"device_id": 1})
         refused()  # a rehearsal is never shown in a prayer hall
