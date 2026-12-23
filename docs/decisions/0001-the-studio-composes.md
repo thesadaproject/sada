@@ -38,6 +38,10 @@ The choice was made, then undone, several times:
 Each time a change looked reasonable on its own ("a mosque without a Studio could not show this"). It is not a reason:
 **a source that is not a Sada Studio never justifies composing on the server.** An IP camera is read by the Studio.
 
+A source that is not a Sada Studio (OBS, a camera read by the server, the web control room) is **relayed as it arrives**:
+no screen, no banner, no mute, **the prayer included**. The mosque manages its own scenes in OBS. This was chosen
+knowingly by the maintainer.
+
 ## Before you change anything here
 
 - A new visual element goes in `sada-studio` (`src/core/program/`, `src/core/sources/compositor.ts`). The server only
