@@ -4,6 +4,7 @@ client and a short-lived response cache. Both are per process (one back office),
 from __future__ import annotations
 
 import ipaddress
+import json
 import os
 import threading
 import time
@@ -79,6 +80,29 @@ def client_ip(request) -> str:
         return str(ip)
     real = _ip(request.headers.get("x-real-ip") or "")
     return str(real) if real is not None else peer
+
+
+async def capped_body(request, limit: int) -> bytes | None:
+    """The request's body, or None as soon as it is larger than `limit`: never kept whole in memory."""
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > limit:
+            return None
+    return bytes(body)
+
+
+def sdp_of(body: bytes | None, limit: int) -> tuple[dict, str | None]:
+    """(JSON object of the body, its `sdp`). The SDP is None when it is missing, too long, or not one."""
+    try:
+        data = json.loads(body or b"")
+    except ValueError:
+        return {}, None
+    if not isinstance(data, dict):
+        return {}, None
+    sdp = data.get("sdp")
+    good = isinstance(sdp, str) and sdp.startswith("v=0") and len(sdp) <= limit
+    return data, sdp if good else None
 
 
 class SlidingWindow:

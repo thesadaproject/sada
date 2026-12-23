@@ -4,7 +4,7 @@ Three kinds of caller, three kinds of door:
 
 * public, rate-limited, nothing to steal: `screen/pair/start`, `screen/pair/poll`;
 * the paired screen, with its `sscr_` credential as a bearer (`ScreenDep`): `state` (also its heartbeat), the
-  programme over WHEP or HLS, `unpair`. The relay path always comes from the screen's mosque, never from the
+  programme over WHEP or HLS, or straight from the mosque's Studio (`screen/direct`), `unpair`. The relay path always comes from the screen's mosque, never from the
   request. Nothing else of the back office accepts this credential, and these routes accept nothing else;
 * a signed-in person who manages the live (administrator or manager with the `live` right): `screen/devices…`,
   always on the session's mosque; and a paired Sada Studio (`sdev_`), which sees and approves the screens asking
@@ -30,17 +30,20 @@ from .. import (
     captions_live,
     captions_remote,
     db,
+    live,
     live_watch,
     orm,
     recitation_live,
     screen_devices,
     studio_devices,
+    studio_direct,
     studio_incidents,
+    studio_publisher,
 )
 from ..context import ConnDep, Ctx, CtxDep
 from ..models import ScreenDevice, ScreenPairing
 from ..studio_auth import DeviceDep
-from ..throttle import SlidingWindow, client_ip
+from ..throttle import SlidingWindow, capped_body, client_ip, sdp_of
 
 router = APIRouter()
 
@@ -52,11 +55,14 @@ _HINT = re.compile(r"^[a-z0-9][a-z0-9_-]{0,79}$")
 _start_limit = SlidingWindow(10, 60.0)  # new pairings per minute and address
 _poll_limit = SlidingWindow(30, 60.0)
 _approve_limit = SlidingWindow(10, 60.0)  # guesses of a code per minute and account
+_direct_limit = SlidingWindow(20, 60.0)  # direct offers per minute and screen
 
 
 def reset() -> None:
     """For tests: forget the counters and the caches."""
-    global _start_limit, _poll_limit, _approve_limit
+    global _start_limit, _poll_limit, _approve_limit, _direct_limit
+    _direct_limit = SlidingWindow(20, 60.0)
+    studio_direct.reset()
     _start_limit, _poll_limit, _approve_limit = (
         SlidingWindow(10, 60.0),
         SlidingWindow(30, 60.0),
@@ -164,6 +170,9 @@ def state(s: ScreenBeatDep):
     on, since = screen_devices.programme(s.conn, s.mosque)
     if not on:
         screen_devices.forget_sessions(s.conn, s.screen)
+        studio_direct.close(s.mosque["id"], s.screen["id"])
+    elif studio_direct.alive(s.mosque["id"], s.screen["id"]):
+        screen_devices.watched(s.conn, s.screen)  # a direct picture sends nothing else through the back office
     return JSONResponse(screen_devices.state(s.screen, s.mosque, on, since), headers=NO_STORE)
 
 
@@ -288,6 +297,53 @@ async def hls(name: str, s: ScreenDep, session: str | None = None):
     return Response(body, media_type=ctype, headers=NO_STORE)
 
 
+def _direct_studio(request: Request) -> tuple[dict, dict, int | None]:
+    """(screen, mosque, Studio device that can serve it now or None). Opens and closes its own connection."""
+    conn = db.connect(request.app.state.db_path)
+    try:
+        scr, mosque = screen_devices.authenticate(conn, request.headers.get("authorization"))
+        device = studio_direct.available(mosque["id"])
+        if (
+            device is None
+            or not screen_devices.programme(conn, mosque)[0]  # not live, or a rehearsal
+            or live.status_cached(mosque, ttl=2.0).get("compositing") != "studio"
+            or studio_publisher.device_publishing(conn, mosque, device) is False
+        ):
+            device = None
+        return scr, mosque, device
+    finally:
+        conn.close()
+
+
+@router.post("/screen/direct")
+async def direct_offer(request: Request):
+    """The picture straight from the mosque's Studio, on their network: only the SDP texts go through here.
+
+    No `ScreenDep`: it would keep a database connection while the Studio answers."""
+    scr, mosque, device = await run_in_threadpool(_direct_studio, request)
+    wait = _direct_limit.hit(f"s{scr['id']}")
+    if wait:
+        return _too_many(wait)
+    _body, sdp = sdp_of(await capped_body(request, 2 * studio_direct.MAX_SDP), studio_direct.MAX_SDP)
+    if sdp is None:
+        return _err(400, "bad_offer", _("bad offer"))
+    try:
+        if device is None:
+            raise studio_direct.Unavailable
+        session, answer = await studio_direct.ask(mosque["id"], device, scr["id"], sdp)
+    except studio_direct.Unavailable:
+        return _err(409, "unavailable", _("No Sada Studio can send its picture directly."))
+    except studio_direct.NoAnswer:
+        return _err(504, "timeout", _("Sada Studio did not answer."))
+    return JSONResponse({"session": session, "sdp": answer}, headers=NO_STORE)
+
+
+@router.delete("/screen/direct/{session}")
+def direct_close(session: str, s: ScreenDep):
+    studio_direct.close(s.mosque["id"], s.screen["id"], session)  # another screen's session is left alone
+    return Response(status_code=204)
+
+
 async def _close_sessions(path: str, sessions: list[str]) -> None:
     for session in sessions:
         try:
@@ -301,6 +357,7 @@ async def unpair(s: ScreenDep):
     """The screen forgets its mosque by itself: same effect as a removal from the console, journaled as such."""
     open_sessions = screen_devices.sessions(s.screen)
     screen_devices.revoke(s.conn, s.screen, None)
+    studio_direct.close(s.mosque["id"], s.screen["id"])
     await _close_sessions(s.path, open_sessions)
     s.audit("ecran.desappaire")
     return JSONResponse({"unpaired": True}, headers=NO_STORE)
@@ -427,6 +484,7 @@ async def device_revoke(sid: int, ctx: CtxDep):
         return _not_found()
     open_sessions = screen_devices.sessions(scr)
     screen_devices.revoke(ctx.conn, scr, ctx.user["id"])
+    studio_direct.close(ctx.mosque["id"], sid)
     await _close_sessions(live_watch.path_of(ctx.conn, ctx.mosque, "program") or "", open_sessions)
     db.audit(
         ctx.conn,

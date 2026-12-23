@@ -35,6 +35,7 @@ from .. import (
     stream_quality,
     studio_assets,
     studio_devices,
+    studio_direct,
     studio_incidents,
     studio_plan,
     studio_preview,
@@ -44,8 +45,8 @@ from .. import (
 )
 from ..context import ConnDep, Ctx, CtxDep, Forbidden, Invalid, NotFound
 from ..models import Device, StudioClaim, StudioRun, User
-from ..studio_auth import DeviceDep
-from ..throttle import SlidingWindow, client_ip
+from ..studio_auth import Actor, DeviceDep, get_device_actor
+from ..throttle import SlidingWindow, capped_body, client_ip, sdp_of
 
 router = APIRouter()
 
@@ -55,22 +56,27 @@ _start_limit = SlidingWindow(10, 60.0)  # new pairings per minute and address
 _poll_limit = SlidingWindow(30, 60.0)
 _approve_limit = SlidingWindow(10, 60.0)  # guesses of a code per minute and account
 _recitation_limit = SlidingWindow(4, 1.0)
-_face_limit = SlidingWindow(4, 1.0)
 _captions_limit = SlidingWindow(5, 1.0)
+_events_limit = SlidingWindow(240, 60.0)  # a poll that answers at once must not become a storm
+_answers_limit = SlidingWindow(120, 60.0)
+_face_limit = SlidingWindow(4, 1.0)
 
 
 def reset() -> None:
     """For tests: forget the counters."""
-    global _start_limit, _poll_limit, _approve_limit, _recitation_limit, _face_limit, _captions_limit
+    global _start_limit, _poll_limit, _approve_limit, _recitation_limit, _captions_limit, _face_limit
+    global _events_limit, _answers_limit
+    _events_limit, _answers_limit = SlidingWindow(240, 60.0), SlidingWindow(120, 60.0)
+    studio_direct.reset()
     _start_limit, _poll_limit, _approve_limit = (
         SlidingWindow(10, 60.0),
         SlidingWindow(30, 60.0),
         SlidingWindow(10, 60.0),
     )
     _recitation_limit = SlidingWindow(4, 1.0)
+    _captions_limit = SlidingWindow(5, 1.0)
     _face_limit = SlidingWindow(4, 1.0)
     face_live.reset()
-    _captions_limit = SlidingWindow(5, 1.0)
     recitation_live.reset()
     captions_studio.reset()
 
@@ -406,6 +412,73 @@ async def live_recitation(request: Request, a: DeviceDep):
     return Response(status_code=204)
 
 
+@router.post("/studio/live/captions")
+async def live_captions(request: Request, a: DeviceDep):
+    """What the publishing Studio heard of the khutba, and the French of what it was given to translate. Text only:
+    kept in memory, then in the draft of the transcript beside the recording."""
+    wait = _captions_limit.hit(f"d{a.device['id']}")
+    if wait:
+        return _too_many(wait)
+    size = request.headers.get("content-length") or "0"
+    if not size.isdecimal() or int(size) > captions_studio.MAX_BODY:
+        return JSONResponse({"error": _("invalid captions"), "code": "bad_captions"}, status_code=422)
+    body = captions_studio.parse(await request.body())
+    if body is None:
+        return JSONResponse({"error": _("invalid captions"), "code": "bad_captions"}, status_code=422)
+    holder = await run_in_threadpool(studio_publisher.current, a.conn, a.mosque)
+    if not (holder and holder.get("source") == "device" and holder.get("device_id") == a.device["id"]):
+        return JSONResponse({"error": _("device is not publishing"), "code": "not_publishing"}, status_code=409)
+    # the live only: never a rehearsal; and a mosque that chose the remote engine has it on the server
+    if not captions_settings.on_studio(a.mosque) or setup_session.current(a.conn, a.mosque["id"]) is not None:
+        return JSONResponse({"error": _("live captions are off"), "code": "off"}, status_code=409)
+    machine = captions_settings.automatic(a.mosque)
+    return await run_in_threadpool(captions_studio.report, a.mosque["id"], a.device["id"], body, machine=machine)
+
+
+# ------------------------------------------------------------------ what the publishing device must know at once
+
+
+def _publishing_device(request: Request) -> tuple[Actor, bool]:
+    """(device, it feeds the live now). Opens and closes its own connection: the poll waits without one."""
+    conn = db.connect(request.app.state.db_path)
+    try:
+        a = get_device_actor(request, conn)
+        publishing = studio_publisher.device_publishing(conn, a.mosque, a.device["id"])
+        if publishing is None:  # the relay is silent: whoever was publishing a moment ago still is
+            publishing = studio_direct.last_device(a.mosque["id"]) == a.device["id"]
+        return a, publishing
+    finally:
+        conn.close()
+
+
+@router.get("/studio/live/events")
+async def live_events(request: Request, rev: int | None = None, direct: int = 0, wait: float = 20.0):
+    """Long poll: a new revision of the live state, the screens that ask for a direct picture, those that left."""
+    a, publishing = await run_in_threadpool(_publishing_device, request)
+    if not publishing:
+        studio_direct.end(a.mosque["id"], a.device["id"])
+        return JSONResponse({"error": _("device is not publishing"), "code": "not_publishing"}, status_code=409)
+    hold = _events_limit.hit(f"d{a.device['id']}")
+    if hold:
+        return _too_many(hold)
+    out = await studio_direct.events(a.mosque, a.device["id"], rev, direct == 1, wait, request.receive)
+    return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/studio/live/direct/{session}")
+async def live_direct_answer(session: str, request: Request, a: DeviceDep):
+    """The Studio's answer to a screen's offer: its SDP, or a refusal (it already serves enough screens)."""
+    hold = _answers_limit.hit(f"d{a.device['id']}")
+    if hold:
+        return _too_many(hold)
+    body, sdp = sdp_of(await capped_body(request, 2 * studio_direct.MAX_SDP), studio_direct.MAX_SDP)
+    if sdp is None and not body.get("refused"):
+        return JSONResponse({"error": _("invalid body"), "code": "bad_answer"}, status_code=400)
+    if not studio_direct.answer(a.mosque["id"], a.device["id"], session, None if body.get("refused") else sdp):
+        return JSONResponse({"error": _("not found"), "code": "not_found"}, status_code=404)
+    return Response(status_code=204)
+
+
 def _face_durations(body: dict) -> tuple[float | None, float] | None:
     """The two durations of the studio's report, strictly validated; None when the body is anything else."""
     if set(body) != {"absence_s", "settled_s"}:
@@ -435,29 +508,6 @@ async def live_face(request: Request, a: DeviceDep):
         return JSONResponse({"error": _("device is not publishing"), "code": "not_publishing"}, status_code=409)
     face_live.publish(a.mosque["id"], a.device["id"], *seen)
     return Response(status_code=204)
-
-
-@router.post("/studio/live/captions")
-async def live_captions(request: Request, a: DeviceDep):
-    """What the publishing Studio heard of the khutba, and the French of what it was given to translate. Text only:
-    kept in memory, then in the draft of the transcript beside the recording."""
-    wait = _captions_limit.hit(f"d{a.device['id']}")
-    if wait:
-        return _too_many(wait)
-    size = request.headers.get("content-length") or "0"
-    if not size.isdecimal() or int(size) > captions_studio.MAX_BODY:
-        return JSONResponse({"error": _("invalid captions"), "code": "bad_captions"}, status_code=422)
-    body = captions_studio.parse(await request.body())
-    if body is None:
-        return JSONResponse({"error": _("invalid captions"), "code": "bad_captions"}, status_code=422)
-    holder = await run_in_threadpool(studio_publisher.current, a.conn, a.mosque)
-    if not (holder and holder.get("source") == "device" and holder.get("device_id") == a.device["id"]):
-        return JSONResponse({"error": _("device is not publishing"), "code": "not_publishing"}, status_code=409)
-    # the live only: never a rehearsal; and a mosque that chose the remote engine has it on the server
-    if not captions_settings.on_studio(a.mosque) or setup_session.current(a.conn, a.mosque["id"]) is not None:
-        return JSONResponse({"error": _("live captions are off"), "code": "off"}, status_code=409)
-    machine = captions_settings.automatic(a.mosque)
-    return await run_in_threadpool(captions_studio.report, a.mosque["id"], a.device["id"], body, machine=machine)
 
 
 # ------------------------------------------------------------------ setup mode (device)

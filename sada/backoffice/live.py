@@ -10,6 +10,7 @@ import base64
 import threading
 import time
 import urllib.parse
+from collections.abc import Callable
 
 import httpx
 
@@ -106,9 +107,29 @@ def _rev_int(st: dict | None) -> int | None:
     return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
+#: Told of every snapshot kept that has a revision: (orchestrator, rev). Called under the lock: must return at once.
+on_snapshot: list[Callable[[str, int], None]] = []
+
+
 def _store(cle: str, resultat: dict) -> None:
     _caches[cle] = (time.monotonic(), resultat)
     _gen[cle] = _gen.get(cle, 0) + 1
+    rev = _rev_int(resultat)
+    if rev is not None:
+        for told in on_snapshot:
+            told(cle, rev)
+
+
+def snapshot_key(mosque: dict) -> str:
+    """Which orchestrator a snapshot belongs to (see `on_snapshot`)."""
+    return _cle(mosque)
+
+
+def snapshot_rev(mosque: dict) -> int | None:
+    """Revision of the snapshot kept, without any request."""
+    with _verrou:
+        entree = _caches.get(_cle(mosque))
+        return _rev_int(entree[1]) if entree else None
 
 
 def status_cached(mosque: dict, ttl: float = STATUS_TTL, forcer: bool = False) -> dict:
