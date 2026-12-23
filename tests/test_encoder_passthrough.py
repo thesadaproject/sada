@@ -5,9 +5,13 @@ A mosque template screen (`show_image`) is the shared background of the graph. W
 restart, a change that overlaps the passthrough, or a graph that lost the state sent to it over ZeroMQ.
 """
 
+import shutil
+import subprocess
 import threading
 import time
+from types import SimpleNamespace
 
+import pytest
 import zmq
 from PIL import Image
 
@@ -188,3 +192,39 @@ def test_the_graph_survives_a_source_that_changes_size(tmp_path):
     cmd = _enc(tmp_path).ffmpeg_cmd(None, None)
     i = cmd.index("-reinit_filter:v")
     assert cmd[i + 1] == "0" and i < cmd.index("-i")  # an option of the source, not of the layers
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg missing")
+def test_the_picture_goes_on_through_the_sizes_webrtc_chooses(tmp_path):
+    """Sizes seen on a real live: 962x540, then 720x404. Fitted in 1280x720 they differ by a line or two."""
+    source = tmp_path / "sizes.h264"
+    with open(source, "wb") as out:
+        for size in ("962x540", "720x404", "1282x720", "962x540"):
+            made = subprocess.run(
+                ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"testsrc=size={size}:rate=30", "-t", "0.5",
+                 "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-f", "h264", "-"],
+                capture_output=True, check=True,
+            )  # fmt: skip
+            out.write(made.stdout)
+    enc = _enc(tmp_path)
+    enc.cfg.width, enc.cfg.height, enc.cfg.fps = 1280, 720, 30
+    cmd = enc.ffmpeg_cmd(None, None)
+    camera = cmd[cmd.index("-filter_complex") + 1].split("[cam]")[0]
+    r = subprocess.run(
+        ["ffmpeg", "-v", "error", "-reinit_filter:v", "0", "-framerate", "30", "-i", source, "-filter_complex",
+         camera + "[out]", "-map", "[out]", "-f", "framemd5", "-"],
+        capture_output=True, text=True,
+    )  # fmt: skip
+    frames = [line for line in r.stdout.splitlines() if line and not line.startswith("#")]
+    assert r.returncode == 0, r.stderr
+    assert len(frames) == 60 and all(int(line.split(",")[4]) == 1280 * 720 * 3 // 2 for line in frames)
+
+
+@pytest.mark.parametrize(("size", "again"), [("w: 720 h: 404", False), ("w: 640 h: 480", True)])
+def test_other_proportions_start_the_encoder_again(tmp_path, size, again):
+    enc = _enc(tmp_path)
+    line = f"[graph 0] filter context - w: 962 h: 540 fmt: 0 csp: bt709, incoming frame - {size} fmt: 0\n"
+    enc.proc = SimpleNamespace(stderr=[line])
+    with open(tmp_path / "encoder.log", "wb") as log:
+        enc._read_errors(enc.proc, log)
+    assert enc._dropped is again

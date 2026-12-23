@@ -94,6 +94,9 @@ def write_png_atomic(img: Image.Image, path: str) -> None:
 
 # tee muxer message when one output (destination or recording) was dropped for good
 SLAVE_FAILED = re.compile(r"Slave muxer #(\d+) failed")
+#: What ffmpeg says when the input picture changes size: the size the graph was built for, then the new one.
+RESIZED = re.compile(r"filter context - w: (\d+) h: (\d+).*incoming frame - w: (\d+) h: (\d+)")
+RESHAPED = 0.03  # a larger change of proportions is another picture (16:9 to 4:3), not a rounding
 
 # an ffmpeg younger than this may simply not have bound its zmq ports yet: never judged stuck
 STUCK_GRACE_S = 20.0
@@ -199,7 +202,8 @@ class Encoder:
         self.recordings: list[tuple[str, str | None]] = []
         self._log_file = None
         self._spawned_at = 0.0  # monotonic time of the last ffmpeg launch
-        self._dropped = False  # the tee muxer dropped an output of the current ffmpeg
+        self._dropped = False  # the current ffmpeg must be started again: the tee muxer dropped an output, or `_why`
+        self._why = "destination dropped"
         self._opened = False  # the current ffmpeg opened its source (it produced output)
         self.failures = 0  # consecutive launches that never opened the source
         self._next_spawn = 0.0  # monotonic time before which no relaunch happens
@@ -255,7 +259,10 @@ class Encoder:
             else f"[1:v]format=rgba,loop=loop=-1:size=1,colorchannelmixer@fond=aa={L['fond']}[fond];"
         )
         fg = (
-            f"[0:v]scale={c.width}:{c.height}:force_original_aspect_ratio=decrease,"
+            # fitted once, at the start: the result keeps its size when the input changes its own (see -reinit_filter).
+            # Fitted again it could be 718 lines high instead of 720, and `pad` then stops ffmpeg.
+            f"[0:v]scale=w='if(gte(a,{c.width}/{c.height}),{c.width},trunc({c.height}*a/2)*2)'"
+            f":h='if(gte(a,{c.width}/{c.height}),trunc({c.width}/a/2)*2,{c.height})',"
             f"pad={c.width}:{c.height}:(ow-iw)/2:(oh-ih)/2,fps={c.fps},setsar=1,format=yuv420p"
             + ("[cam];" if not clean or copy else ",split=2[cam][camclean];")
             + "[cam]"
@@ -321,7 +328,7 @@ class Encoder:
             "pipe:1",
             # A Studio's picture changes size a few seconds after it starts (WebRTC adapts to the network). By default
             # ffmpeg then rebuilds the whole graph with its start-up values: microphone cut, layers of the first
-            # scene, whatever was sent since. `scale` copes with a new size by itself.
+            # scene, whatever was sent since. `scale` copes with a new size by itself; other proportions start ffmpeg again (`_read_errors`).
             "-reinit_filter:v",
             "0",
             *(rehearsal_input(c) if self.rehearsal else [*source.input_options(c.camera_url), "-i", c.camera_url]),
@@ -505,6 +512,14 @@ class Encoder:
                 log_file.flush()
             except (OSError, ValueError):
                 pass  # log file closed by a relaunch: keep draining
+            size = RESIZED.search(line) if proc is self.proc else None
+            if size:
+                w0, h0, w1, h1 = map(int, size.groups())
+                if abs(w1 * h0 / (h1 * w0) - 1) > RESHAPED:
+                    self._dropped, self._why = (
+                        True,
+                        "picture proportions changed",
+                    )  # started again, to fit the new proportions
             failed = SLAVE_FAILED.search(line) if proc is self.proc else None
             if failed and self._rec_slave is not None and int(failed.group(1)) == self._rec_slave:
                 # the recording output failed (disk full, folder gone): the live goes on, the destinations stay up
@@ -512,7 +527,7 @@ class Encoder:
                     self.recording_failed = True
                     self.log(_("ENCODER: the recording stopped (disk?), the live stream goes on without it"))
             elif failed:
-                self._dropped = True
+                self._dropped, self._why = True, "destination dropped"
 
     def _read_progress(self, proc):
         assert proc.stdout is not None
@@ -723,7 +738,7 @@ class Encoder:
         """A destination was dropped by the tee muxer: kill ffmpeg so `_tick` relaunches it on every destination.
         A destination that breaks right at start-up (wrong key) is not retried in a loop: the grace applies."""
         if time.monotonic() - self._spawned_at >= STUCK_GRACE_S:
-            self.log(_("ENCODER: ffmpeg alive but stuck ({why}), forced restart", why="destination dropped"))
+            self.log(_("ENCODER: ffmpeg alive but stuck ({why}), forced restart", why=self._why))
             self._dropped = False
             self.proc.kill()
 
