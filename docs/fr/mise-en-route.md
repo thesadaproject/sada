@@ -133,6 +133,9 @@ prochain démarrage du direct.
 
 ## 5. Brancher OBS (poussée depuis un ordinateur)
 
+> **Avec OBS, Sadā relaie votre image et votre son tels quels.** Il n'ajoute ni écran ni bandeau et ne coupe pas la
+> prière : préparez ces scènes dans OBS et changez-les vous-même. Sada Studio, lui, s'occupe de tout.
+
 Choisissez **Poussée depuis un ordinateur** si l'image est fabriquée dans OBS. L'écran affiche une
 adresse à recopier, avec un bouton **Copier** ; elle ressemble à
 `rtmp://<adresse-du-serveur>:1935/live/<nom-de-la-mosquee>`. Ne la modifiez pas à la main.
@@ -210,11 +213,8 @@ Au premier direct :
 
 1. L'orchestrateur démarre et demande ses réglages au back-office : entrée vidéo, destinations,
    textes des écrans, gabarit d'écrans, compartiment.
-1 bis. Si la mosquée a importé un gabarit, les écrans affichés sont **ce fichier**, rendu par le
-   navigateur fourni avec l'application. Une commande l'installe sur la machine du direct :
-   `python -m sada.backoffice fetch-engine` (environ 280 Mo, aucun droit administrateur). Sans
-   lui, le moteur dessine ses propres écrans : rien ne s'arrête, le rendu est simplement moins
-   fidèle au fichier.
+1 bis. Si la mosquée a importé un gabarit, les écrans affichés sont **ce fichier**, rendu par Sada
+   Studio.
 2. Si le back-office est fermé, il continue avec sa propre configuration et les notifications restent
    à blanc. Un back-office fermé ne casse jamais un direct.
 3. Les écrans pleins s'affichent avant la khutba, puis l'image part vers toutes les destinations

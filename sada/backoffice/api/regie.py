@@ -106,7 +106,7 @@ def live_flat(mosque: dict, forcer: bool = False, setup: bool = False) -> dict:
 
 
 # What the setup block of the status overrides in the flat state while a rehearsal runs.
-_SETUP_KEYS = ("state", "scene", "override", "transition", "overlays", "mic_muted", "rev", "compositing")
+_SETUP_KEYS = ("state", "scene", "override", "transition", "overlays", "mic_muted", "rev")
 
 
 def flat(st: dict, setup: bool = False) -> dict:
@@ -116,9 +116,8 @@ def flat(st: dict, setup: bool = False) -> dict:
     scene is its own), then, off air, the scene picked from the control room (`preview_scene`), then the machine's
     scene. In a live nothing changes: the scene on air is the machine's, `preview_scene` is then null.
 
-    The studio only composes what it is told to compose: it reads `scene`, which is null off air, and draws it
-    only when `compositing` is "studio". A scene picked off air is a picture only the studio can show, so it is
-    reported as the scene, with its kind, and the picture is the studio's to compose."""
+    The studio reads `scene`, which is null off air, and draws it: a scene picked off air is therefore reported as
+    the scene, with its kind. `compositing` is always "studio" (kept for the Studio applications that read it)."""
     block = st.get("setup")
     rehearsal = setup and isinstance(block, dict) and block.get("active") and not block.get("live")
     if rehearsal:
@@ -128,9 +127,8 @@ def flat(st: dict, setup: bool = False) -> dict:
     if st.get("stream_on"):
         preview = None  # a live is on air: the machine's scene is the picture
     scene = st.get("scene")
-    composing = "studio" if st.get("compositing") == "studio" else "server"
     if preview and not rehearsal:
-        scene, composing = preview, "studio"
+        scene = preview
     return {
         "ok": ok,
         "reachable": ok,
@@ -146,7 +144,7 @@ def flat(st: dict, setup: bool = False) -> dict:
         "audio_level_db": st.get("audio_level_db"),
         "message": st.get("error") or st.get("last_reason") or "",
         "rev": st.get("rev") if isinstance(st.get("rev"), int) else None,
-        "compositing": composing,
+        "compositing": "studio",
     }
 
 

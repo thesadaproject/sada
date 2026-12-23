@@ -153,7 +153,6 @@ class Machine(MachineCommands, MachineTicks):
         self._adhoc_over = False  # the off-programme session just ended: its end screen hands back to the plan
         self.overlays: dict[str, dict] = default_overlays()
         # Sada Studio composes the picture (set by the orchestrator): only then is the verse overlay drawn on air.
-        self.studio_composes = False
         self._verse_on_air = False
         self.transition: str = DEFAULT_TRANSITION
         self.custom_scene: str | None = None

@@ -1,16 +1,16 @@
 """Setup mode of a studio device: wake the mosque's orchestrator, without ever broadcasting.
 
 Hosted, the orchestrator does not run all the time: the platform arms it for the planned slots. An operator
-setting up the screens in the Studio application needs it *now*, to see the programme as it would be composed
-(the mosque's templates, texts, logo, QR code, banner). This module is the server's side of that:
+setting up the screens in the Studio application needs it *now*, for the state the Studio composes from
+(scene, texts, logo, QR code, banner). This module is the server's side of that:
 
 * a **lease** per mosque (`setup_leases`), taken and renewed by the paired device every few seconds. It is the
   one thing a platform scaler has to read to know the orchestrator is wanted (`GET /internal/setup-leases`), and
   the orchestrator may go back to sleep as soon as it lapses: application closed, network lost, or `leave`;
 * an optional **wake webhook** (`SADA_SETUP_WAKE_URL`), POSTed `{"mosque": slug, "action": "wake" | "sleep"}` with
   the internal token, for platforms that prefer to be told rather than to poll;
-* the **orchestrator's own lease** (`live.set_setup`): in setup it composes a rehearsal programme into the
-  monitoring copy only, never to the destinations (see `sada/setup_mode.py`). A lease the application stops
+* the **orchestrator's own lease** (`live.set_setup`): in setup it keeps a rehearsal state and sends a neutral
+  picture to the monitoring copy only, never to the destinations (see `sada/setup_mode.py`). A lease the application stops
   renewing lapses there too, so the rehearsal ends by itself even if the sleep order never arrives.
 
 The answer is protocol data only (states, numbers): the application writes its own sentences, in its language.
@@ -165,8 +165,7 @@ def enter(conn, mosque: dict, device: dict | None, now: float | None = None) -> 
     if _wake_due(mosque["slug"], now, fresh):
         notify_platform(mosque["slug"], "wake")
     try:
-        # a paired device is a Sada Studio: it composes the rehearsal picture itself, the orchestrator only relays
-        reply = live.set_setup(mosque, True, TTL_S, compositing="studio" if device is not None else "server")
+        reply = live.set_setup(mosque, True, TTL_S)
     except live.OrchestratorError:
         reply = None
     path = live_watch.path_of(conn, mosque, "program")

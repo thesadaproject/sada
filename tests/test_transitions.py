@@ -1,7 +1,6 @@
 """Scene transitions: curves, scene rendering, layer graph and encoder outputs."""
 
 import datetime as dt
-from pathlib import Path
 
 from PIL import ImageChops
 
@@ -72,37 +71,20 @@ def test_encoder_urls_lues_dans_l_environnement(tmp_path, monkeypatch):
     assert Config.load(None, rtmp_urls=["rtmps://c/3"]).rtmp_urls == ["rtmps://c/3"]  # flag wins
 
 
-def test_encoder_layer_graph(tmp_path):
-    cfg = Config.load(None, record_dir=str(tmp_path), state_dir=str(tmp_path))
-    enc = Encoder(cfg, tmp_path, log=lambda m: None)
-    r = SceneRenderer(cfg)
-    enc.prepare(r.background())
-    assert all(Path(p).exists() for p in enc.layer_png.values())
-    cmd = " ".join(enc.ffmpeg_cmd(*enc.new_recording()))
-    for f in ("zmq=bind_address", "colorchannelmixer@fond", "overlay@ca", "overlay@cb", "volume@mic=volume=0"):
-        assert f in cmd
-    # off air: the scene is set without animation, and the restarted graph starts from this state
-    enc.show("khutba", SCENES["khutba"].full, r.content("khutba", Moment(dt.datetime(2026, 11, 6, 12, 40))))
-    enc.mic(True)
-    assert enc.shown == ("khutba", "a") and enc.levels["fond"] == 0 and enc.vol == 1
-    cmd = " ".join(enc.ffmpeg_cmd(*enc.new_recording()))
-    assert "colorchannelmixer@fond=aa=0[" in cmd and "volume@mic=volume=1" in cmd
-
-
 def test_encoder_clean_output(tmp_path):
     cfg = Config.load(None, record_dir=str(tmp_path), state_dir=str(tmp_path))
     enc = Encoder(cfg, tmp_path, log=lambda m: None)
     rec, clean = enc.new_recording()
     assert clean == rec[:-4] + "_clean.mkv"
     cmd = " ".join(enc.ffmpeg_cmd(rec, clean))
-    assert "asplit=2[a][aclean]" in cmd and "-map 0:v:0 -c:v:0 copy" in cmd
+    assert "-map 0:v:0 -map 0:a:0 -c:v copy" in cmd
     enc2 = Encoder(
         Config.load(None, record_dir=str(tmp_path), state_dir=str(tmp_path), clean_copy=False),
         tmp_path,
         log=lambda m: None,
     )
     cmd2 = " ".join(enc2.ffmpeg_cmd(*enc2.new_recording()))
-    assert "split=2[cam][camclean]" in cmd2 and "-crf 18" in cmd2
+    assert "-c:v copy" not in cmd2 and "-crf 18" in cmd2
     e3 = Encoder(
         Config.load(None, record_dir=str(tmp_path), state_dir=str(tmp_path), record_clean=False),
         tmp_path,
@@ -110,4 +92,4 @@ def test_encoder_clean_output(tmp_path):
     )
     rec3, clean3 = e3.new_recording()
     cmd3 = " ".join(e3.ffmpeg_cmd(rec3, clean3))
-    assert clean3 is None and "_clean.mkv" not in cmd3 and "asplit" not in cmd3
+    assert clean3 is None and "_clean.mkv" not in cmd3 and cmd3.count("-map 0:v:0") == 1

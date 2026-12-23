@@ -48,19 +48,6 @@ TYPES = ("khutba", "dars", "conference")
 PUBLISHERS = ("device", "obs", "regie", "unknown")
 
 
-def _position(value) -> dict | None:
-    """A numeric recitation position, or None: never a text or anything the caller would have to trust."""
-    if not isinstance(value, dict):
-        return None
-    try:
-        surah, ayah, word = int(value["surah"]), int(value["ayah"]), int(value["word"])
-    except (KeyError, TypeError, ValueError):
-        return None
-    if not (1 <= surah <= 114 and 1 <= ayah and 1 <= word):
-        return None
-    return {"surah": surah, "ayah": ayah, "word": word}
-
-
 def _face(value) -> tuple[float | None, float] | None:
     """What the publishing Studio sees at the minbar, (seconds without a face, seconds the same face has been there);
     None when it says nothing (older Studio, detection off, or news too old). Numbers only."""
@@ -87,18 +74,7 @@ class Announcement:
     # "obs", "regie", "unknown", or None when nobody publishes (or the back office is too old to say)
     publisher: str | None = None
     publisher_known: bool = False  # False: the back office (or its relay) did not say; keep what was believed
-    # the verse being recited right now, as the publishing Studio reports it: {surah, ayah, word} or None.
-    # The engine draws the verse from it (see `verset.py`): the Studio no longer composes the picture.
-    recitation: dict | None = None
     face: tuple[float | None, float] | None = None  # see `_face`
-
-    @property
-    def compositing(self) -> str | None:
-        """`studio` when the stream on the relay is a Sada Studio device's (it is composed already), `server`
-        otherwise, None when unknown (the caller keeps its current mode)."""
-        if not self.publisher_known:
-            return None
-        return "studio" if self.publisher == "device" else "server"
 
     @classmethod
     def parse(cls, data: dict) -> Announcement:
@@ -111,7 +87,6 @@ class Announcement:
             slot_id=data.get("slot_id"),
             publisher=data.get("publisher") if data.get("publisher") in PUBLISHERS else None,
             publisher_known="publisher" in data,
-            recitation=_position(data.get("recitation")),
             face=_face(data.get("face")),
         )
 

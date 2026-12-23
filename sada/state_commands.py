@@ -324,16 +324,12 @@ class MachineCommands:
 
     def _note_verse(self) -> None:
         """Remember, in the open session, when the verse subtitle starts or stops being drawn on air."""
-        on = bool(self.overlays.get("verse", {}).get("visible"))  # the engine draws it in both modes
+        on = bool(self.overlays.get("verse", {}).get("visible"))
         if on == self._verse_on_air:
             return
         self._verse_on_air = on
         if self.live is not None:
             self.live.verse_marks.append({**self._mark_here(self.live), "on": on})
-
-    def set_studio_composes(self, on: bool) -> None:
-        self.studio_composes = bool(on)
-        self._note_verse()
 
     def _janaza(self, sig, arg):
         """arg = "name" or "name|note": the record entered in the dashboard (optional fields).

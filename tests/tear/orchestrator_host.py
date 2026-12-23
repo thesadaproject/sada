@@ -446,8 +446,7 @@ class OrchestratorModel:
             res["preview_scene"] = st["preview_scene"]
         elif op == "editor":
             self.t += 25.0
-            ann = SimpleNamespace(compositing=action["comp"], publisher=action["pub"])
-            o._follow_editor(ann, now=self.t)
+            o._follow_publisher(SimpleNamespace(publisher=action["pub"]))
             o._sync()
         if o.machine.stream_on:
             self.stream_was_on_since_offair = True
@@ -499,7 +498,7 @@ class OrchestratorModel:
             "stream_on": self.o.machine.stream_on,
             "offair_scene": self.o.offair_scene,
             "encoder_wanted": self.o.encoder.wanted,
-            "compositing": self.o.live_stage.compositing,
+            "compositing": self.o.status()["compositing"],
             "rev": self.o.machine.rev,
         }
 
