@@ -47,7 +47,7 @@ class Picture:
     STUDIO_GONE_S = 20.0
     _studio_gone_since: float | None = None
     #: the verse being recited, as the publishing Studio reported it (`studio_link.Announcement.recitation`).
-    #: The engine draws it: the Studio only captures and pushes, it no longer composes the picture.
+    #: Leftover: the Studio draws the verse, as the rest of the picture. Do not extend (docs/decisions/0001-the-studio-composes.md).
     _recitation: dict | None = None
     _signal_lost = False  # the encoder is on the reconnection screen (see _follow_signal)
 
