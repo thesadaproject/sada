@@ -700,12 +700,10 @@ class SceneRenderer:
             self._text(d, (tx, y0 + h / 2 + px(2)), title, f_t, IVORY, anchor="lm")
         return img
 
-    def render_overlays(self, overlays: dict[str, dict] | None, verse: dict | None = None) -> Image.Image:
+    def render_overlays(self, overlays: dict[str, dict] | None) -> Image.Image:
         """Composite all visible independent overlays onto one transparent 1280x720 RGBA layer.
 
-        `verse` is the numeric recitation position `{surah, ayah, word}` the Studio reported, when the
-        mosque's `verse` overlay is visible: the engine draws the recited verse from it (see `verset.py`).
-        Any unknown overlay key is ignored.
+        For the previews of the back office. Any unknown overlay key is ignored.
         """
         px = self.px
         img = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
@@ -736,15 +734,6 @@ class SceneRenderer:
             qx = margin if qr_corner in ("tl", "bl") else self.W - margin - qr_card.width
             qy = margin if qr_corner in ("tl", "tr") else self.H - margin - qr_card.height
             img.alpha_composite(qr_card, (qx, qy))
-
-        if verse is not None and (overlays.get("verse") or {}).get("visible"):
-            from .verset import render as render_verse
-
-            panel = render_verse(
-                verse, self.W, self.H, translation=bool((overlays["verse"] or {}).get("translation", True))
-            )
-            if panel is not None:
-                img.alpha_composite(panel)
 
         return img
 

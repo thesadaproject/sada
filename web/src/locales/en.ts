@@ -212,6 +212,7 @@ export const en: typeof fr = {
     manualLiveHintAuto: "Live started by hand: only “Stop” ends it. A planned session coming up carries on in the same stream.",
     autoHint: "The schedule picks the scene.", manualHint: "Scene picked by hand: the schedule leaves it until “Resume auto”.",
     studio: "Sada Studio", studioLive: "on air", studioOnline: "online, ready", studioOffline: "offline",
+    relayedAsIs: "Relayed as it is: screens, banner and muting during the prayer are set at the source, not here.",
     studioOfflineHint: "PC off or Sada Studio closed: it will apply the control room's state when it is back.",
     signalLost: "Reconnecting…", signalLostCountdown: "ends automatically in {{time}}",
     signalLostHint: "The Studio's stream is gone: a reconnection screen is being broadcast and the live stays open. It resumes if the Studio comes back in time.",

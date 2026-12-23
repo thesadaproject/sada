@@ -1,4 +1,4 @@
-"""An ffmpeg that is alive but whose graph no longer answers (source switched) is killed so `_watch` relaunches it."""
+"""A destination dropped by the tee muxer: ffmpeg is started again. (An output that stops: test_relay_only.py.)"""
 
 import time
 
@@ -23,25 +23,6 @@ def _enc(tmp_path, age):
     enc.proc, enc.wanted = FakeProc(), True
     enc._spawned_at = time.monotonic() - age
     return enc
-
-
-def test_stuck_ffmpeg_is_killed(tmp_path):
-    enc = _enc(tmp_path, STUCK_GRACE_S + 1)
-    assert enc.restart_if_stuck("audio") is True
-    assert enc.proc.killed and not enc.alive()
-
-
-def test_young_ffmpeg_is_left_alone(tmp_path):
-    enc = _enc(tmp_path, 1)
-    assert enc.restart_if_stuck("audio") is False
-    assert not enc.proc.killed
-
-
-def test_stopped_encoder_is_not_restarted(tmp_path):
-    enc = _enc(tmp_path, STUCK_GRACE_S + 1)
-    enc.wanted = False
-    assert enc.restart_if_stuck("audio") is False
-    assert not enc.proc.killed
 
 
 # --- a destination dropped by the tee muxer (source switch: the output starved, the platform cut the link)

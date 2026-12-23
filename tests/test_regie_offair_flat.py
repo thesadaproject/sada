@@ -1,11 +1,10 @@
 """A scene picked from the control room while nothing is on air reaches the Sada Studio.
 
-The studio reads the flat state (`regie.flat`) and composes `scene` only when `compositing` is "studio". Off air the
+The studio reads the flat state (`regie.flat`) and composes `scene`. Off air the
 machine has no scene, so the picked one (`preview_scene`) must be what the flat state says, with its kind, and the
 state must move (`rev`) so the studio reacts. In a rehearsal the rehearsal's own picture keeps the priority.
 """
 
-from PIL import Image
 from test_setup_mode import make, open_setup
 
 from sada.backoffice import live
@@ -23,7 +22,7 @@ def base(**kw) -> dict:
 def test_off_air_without_a_picked_scene_nothing_changes():
     f = regie.flat(base())
     assert f["scene"] is None and f["scene_kind"] is None and f["preview_scene"] is None
-    assert f["compositing"] == "server"
+    assert f["compositing"] == "studio"
 
 
 def test_off_air_the_picked_scene_is_the_scene_the_studio_composes():
@@ -37,13 +36,13 @@ def test_off_air_the_picked_scene_is_the_scene_the_studio_composes():
 def test_in_a_live_the_machine_scene_stays():
     f = regie.flat(base(stream_on=True, state="KHUTBA", scene="khutba", preview_scene="priere"))
     assert f["scene"] == "khutba" and f["scene_kind"] == "banner" and f["preview_scene"] is None
-    assert f["compositing"] == "server"
-    f = regie.flat(base(stream_on=True, scene="dars", compositing="studio"))
+    assert f["compositing"] == "studio"
+    f = regie.flat(base(stream_on=True, scene="dars"))
     assert f["scene"] == "dars" and f["compositing"] == "studio"
 
 
 def test_a_rehearsal_keeps_the_priority_for_a_caller_in_setup_mode():
-    block = {"active": True, "live": False, "scene": "avant", "compositing": "studio", "rev": 3}
+    block = {"active": True, "live": False, "scene": "avant", "rev": 3}
     st = base(preview_scene="priere", setup=block)
     f = regie.flat(st, setup=True)
     assert f["scene"] == "avant" and f["rev"] == 3  # the rehearsal's picture
@@ -58,7 +57,7 @@ def test_a_scene_command_off_air_answers_with_the_new_scene_and_a_new_rev(monkey
     after = regie.flat(summary(out["status"]))
     assert after["scene"] == "priere" and after["scene_kind"] == "full" and after["compositing"] == "studio"
     assert after["rev"] > before["rev"]  # the studio ignores a state that is not newer than its own
-    assert out["rev"] == after["rev"] and out["compositing"] == "server"  # orchestrator's own fields are untouched
+    assert out["rev"] == after["rev"] and out["compositing"] == "studio"
     # the immediate answer is the snapshot the next polls serve
     nxt = regie.flat(summary(o.status()))
     assert nxt["scene"] == "priere" and nxt["rev"] == after["rev"]
@@ -66,7 +65,7 @@ def test_a_scene_command_off_air_answers_with_the_new_scene_and_a_new_rev(monkey
 
 def test_a_custom_scene_command_off_air_answers_with_the_new_scene(monkeypatch):
     o = make(monkeypatch)
-    o._custom_scenes["custom:affiche"] = Image.new("RGBA", (4, 4))
+    o._custom_scenes.add("custom:affiche")
     out = o.set_custom_scene("custom:affiche", None)
     f = regie.flat(summary(out["status"]))
     assert f["scene"] == "custom:affiche" and f["scene_kind"] == "full" and f["compositing"] == "studio"

@@ -1,10 +1,9 @@
-"""Setup mode of the orchestrator: the programme the destinations *would* get, seen before any live.
+"""Setup mode of the orchestrator: a rehearsal state, for an operator setting up the screens before any live.
 
-An operator setting up the screens (scenes, QR code, banner, logo) wants to see the real composition, with the
-mosque's templates and texts, not an approximation drawn on the client. In setup the orchestrator therefore
-composes the programme as usual (same renderer, same templates, same overlays) but into a **rehearsal stage**:
-its own state machine and its own encoder, whose only output is the monitoring copy (`preview_url`). There is
-no destination, no recording, no camera: nothing a setup does can reach the public.
+The operator chooses scenes, QR code, banner and logo in Sada Studio, which composes the picture from this state. The
+rehearsal is a **stage** of its own: a state machine, and an encoder whose only output is a neutral picture on the
+monitoring copy (`preview_url`). There is no destination, no recording, no camera: nothing a setup does can reach the
+public.
 
 The mode is a **lease**: the caller renews it every few seconds; when it lapses (application closed, network
 lost) the rehearsal stops by itself, and the orchestrator is free to be put back to sleep by the platform. A
@@ -24,13 +23,6 @@ TTL_DEFAULT_S = 90.0
 TTL_MAX_S = 300.0
 #: Scene shown when a setup opens: what the audience sees first.
 FIRST_SCENE = "avant"
-#: Who composes the picture of a stage (see Stage.compositing).
-COMPOSITING = ("server", "studio")
-
-
-def compositing_of(value: Any) -> str:
-    """A compositing mode from untrusted input: anything but "studio" is the server's own composition."""
-    return "studio" if value == "studio" else "server"
 
 
 class SetupInactive(ValueError):
@@ -76,15 +68,10 @@ class SetupLease:
 
 @dataclass
 class Stage:
-    """What drives one output: a state machine and the encoder it is aligned on, with the keys of the last
-    picture and overlay written (so an unchanged one is not rewritten). The live stage and the rehearsal stage
-    are two of these; the orchestrator never mixes their fields."""
+    """What drives one output: a state machine and its encoder. The live stage and the rehearsal stage are two of these;
+    the orchestrator never mixes their fields. The state is for the Studio to draw, never for the encoder
+    (docs/decisions/0001-the-studio-composes.md)."""
 
     machine: Any
     encoder: Any
-    shown_key: Any = None
-    overlay_key: Any = None
     rehearsal: bool = field(default=False)
-    # Who draws the picture: "server" (this encoder lays scenes, overlays and the mute over the camera) or
-    # "studio" (the Sada Studio device composes everything itself: the encoder only relays its stream).
-    compositing: str = "server"

@@ -95,14 +95,18 @@ class Config(MachineParams):
     presence_fps: float = 2.0  # analysed frames per second (2 is enough, negligible cost)
     presence_width: int = 160
     presence_height: int = 90
-    # --- Face at the minbar (YuNet, CPU): end-of-khutba signal ----------------
+    # --- Face at the minbar (YuNet, CPU): start and end of the khutba ---------
+    # (how long a face must stay to start a session: `face_start_s`, a state-machine setting)
     face: str = "yunet"  # off | yunet
     face_threshold: float = 0.6  # minimum score for a frontal face
     face_hold_s: float = 4.0  # a face seen counts as "present" for this delay
+    face_min_size: float = (
+        0.06  # smallest face that starts a session, as a share of the zone's width (a crowd is small)
+    )
     face_roi: list[float] = field(default_factory=lambda: [0.0, 0.0, 1.0, 1.0])  # x0,y0,x1,y1 as fractions
-    face_fps: float = 5.0  # analysed frames per second
-    face_width: int = 320
-    face_height: int = 180
+    face_fps: float = 3.0  # analysed frames per second
+    face_width: int = 640
+    face_height: int = 360
     title: str = KHUTBA_TITLE
     # Free texts of the live screens (Settings → Écrans): {"avant": {"foot": "…"}}; empty = default
     screen_texts: dict = field(default_factory=dict)
@@ -115,12 +119,6 @@ class Config(MachineParams):
     api_host: str = "127.0.0.1"
     api_port: int = 8088
     api_token: str = ""  # if set: X-Token header required
-    # Base of the 5 local ports that drive the encoder (audio, then video): distinct per
-    # orchestrator when several share one machine without containers.
-    zmq_port: int = 5556
-    # Same, for the setup rehearsal encoder (SADA_ZMQ_PORT_SETUP). 0 = the block right after the live's; set it
-    # when another orchestrator of the machine already sits there.
-    zmq_port_setup: int = 0
     # --- Back-office (same machine) ------------------------------------------
     # Where to ask for the settings an administrator saved in the interface (notifications).
     backoffice_url: str = "http://127.0.0.1:8090"

@@ -1,7 +1,7 @@
 """The verse subtitle drawn on air is remembered per session, so the clips cut from that stream (which already
 carries it) do not burn a second verse card over it.
 
-The engine draws it now, whoever composes the picture: the mark follows the overlay's visibility alone."""
+The Studio draws it: the mark follows the overlay's visibility alone."""
 
 import datetime as dt
 from pathlib import Path
@@ -47,15 +47,6 @@ def test_a_verse_never_shown_leaves_no_mark():
     m.command("tarawih", Signals(now=DAY.replace(hour=20, minute=10), t=10.0, voice_run=60.0, silence_run=0.0))
     assert m.live.verse_marks == []
     m.set_overlay("verse", {"visible": True})
-    assert m.live.verse_marks == [{"at": 0.0, "on": True}]
-
-
-def test_who_composes_the_picture_no_longer_decides_whether_the_verse_is_on_air():
-    m = _tarawih({"v": (0, 100.0)})
-    m.command("tarawih", Signals(now=DAY.replace(hour=20, minute=10), t=10.0, voice_run=60.0, silence_run=0.0))
-    m.set_studio_composes(True)
-    m.set_overlay("verse", {"visible": True})
-    m.set_studio_composes(False)  # the engine composes: the verse is still drawn, the mark stays
     assert m.live.verse_marks == [{"at": 0.0, "on": True}]
 
 
