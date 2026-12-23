@@ -122,6 +122,9 @@ def gladia(monkeypatch, tmp_path):
     g.conn = db.connect(tmp_path / "remote.db")
     db.create_mosque(g.conn, "exemple", "Mosquée Exemple")
     yield g
+    for thread in threading.enumerate():  # a late deletion must not reach the provider of the next test
+        if thread.name == "captions-delete":
+            thread.join(10)
     g.close()
     g.conn.close()
     captions_remote.reset()
