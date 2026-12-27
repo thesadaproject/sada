@@ -1,6 +1,6 @@
 # Tests (`tests/`)
 
-Suite pytest (Python 3.14). Règles générales : `../AGENTS.md`.
+Suite pytest (Python 3.14). Règles générales : `../AGENTS.md`. Détails ORM/Postgres et vérifications HTTP/visuelles : `../docs/agents/tests-orm-postgres.md`, `../docs/agents/dev-et-tests.md`.
 
 ```bash
 npm ci && npm run build            # prérequis : web/dist
