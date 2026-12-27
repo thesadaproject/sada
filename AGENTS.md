@@ -1,6 +1,6 @@
 # Sadā : guide pour agents et contributeurs
 
-Sadā (صدى) diffuse et traite la khutba du vendredi (AGPL-3.0, `thesadaproject/sada`, branche `main`). Guides dédiés : `sada/backoffice/AGENTS.md`, `web/AGENTS.md`, `apps/clips/AGENTS.md`, `deploy/AGENTS.md`, `tests/AGENTS.md`.
+Sadā (صدى) diffuse et traite la khutba du vendredi (AGPL-3.0, `thesadaproject/sada`, branche `main`). Guides dédiés : `sada/backoffice/AGENTS.md`, `web/AGENTS.md`, `apps/clips/AGENTS.md`, `deploy/AGENTS.md`, `tests/AGENTS.md`. Références détaillées : `docs/agents/` (`dev-et-tests.md`, `architecture-et-ui.md`, `direct-et-stockage.md`, `ecrans-et-docs.md`, `pipeline-et-medias.md`, `tests-orm-postgres.md`, `windows-et-installation.md`).
 
 Sada Studio vit dans `sada-studio` (seul son côté serveur est ici). L'infrastructure hébergée n'est pas documentée dans ce dépôt public.
 
@@ -25,7 +25,7 @@ npm -w @sada/ui run typecheck && npm -w @sada/ui run test      # si packages/ui 
 
 ## Conventions et pièges
 
-- Titre de PR et commits en Conventional Commits anglais (`release-please` génère version et `CHANGELOG.md` — ne pas éditer `CHANGELOG.md` ni `version.txt` à la main). Corps de PR en anglais, court.
+- Titre de PR et commits en Conventional Commits anglais (`release-please` génère version et `CHANGELOG.md` — ne pas éditer `CHANGELOG.md` ni `version.txt` à la main). Jamais de fusion sans CI verte (PR `release-please` comprise ; « no checks reported » ≠ vert). Corps de PR court.
 - Code, identifiants et commentaires en anglais. Textes visibles via i18n (`sada/locales/` : fr, ar ; `web/src/locales/` : fr, en).
 - Ne jamais nommer une variable `_` : masque la fonction de traduction `_()`.
 - Requêtes base : SQLAlchemy Core sur les `Table` de `models.py`, jamais de SQL texte. Tout changement de `models.py` exige sa migration Alembic (vérifié par `test_migrations.py`).

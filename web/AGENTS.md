@@ -1,6 +1,6 @@
 # Front (`web/`, `packages/ui/`, `packages/public/`)
 
-Monorepo npm (lancer à la racine ou avec `npm -w`). Règles générales : `../AGENTS.md`.
+Monorepo npm (lancer à la racine ou avec `npm -w`). Règles générales : `../AGENTS.md`. Détails UI, états, captures et mobile : `../docs/agents/architecture-et-ui.md`, `../docs/agents/dev-et-tests.md`.
 
 ## Commandes
 

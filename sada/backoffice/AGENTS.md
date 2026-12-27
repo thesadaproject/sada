@@ -1,6 +1,6 @@
 # Back-office (`sada/backoffice/`) et pipeline (`sada/pipeline/`)
 
-Règles générales : `../../AGENTS.md`.
+Règles générales : `../../AGENTS.md`. Références détaillées : `../../docs/agents/architecture-et-ui.md`, `direct-et-stockage.md`, `ecrans-et-docs.md`, `pipeline-et-medias.md`.
 
 ## Base de données et migrations
 
