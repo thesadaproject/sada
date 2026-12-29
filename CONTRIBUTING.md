@@ -10,6 +10,10 @@ make test    # every test must pass
 ```
 
 - One pull request, one topic. Describe the problem and the fix in a few lines.
+- The `PR gate` check refuses a pull request whose title is not a Conventional Commit
+  (`type(scope): summary`) or whose description does not say how it was verified: the command you ran, a
+  test count, an HTTP status, or a `## Verification` section for a scenario played by hand. It also
+  refuses paths of your own machine and agent signatures.
 - Add tests for any change in behaviour.
 - For a large change, open an issue first so we can discuss it.
 - A change to the database models (`sada/backoffice/models.py`) ships with its migration, generated from

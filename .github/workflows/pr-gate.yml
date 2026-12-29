@@ -1,0 +1,41 @@
+name: PR gate
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-gate:
+    name: Pull request gate (title + body)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check title and body
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_REF: ${{ github.base_ref }}
+          # A secret, so GitHub masks its value; it is empty on fork pull requests.
+          PR_GATE_DENYLIST: ${{ secrets.PR_GATE_DENYLIST }}
+        run: |
+          # The gate that judges is the one on the base branch: a pull request
+          # cannot rewrite the rule that applies to it. Bootstrapping only: when
+          # the base does not carry the file yet, the one in the pull request runs.
+          git fetch --depth=1 origin "$BASE_REF"
+          if git cat-file -e "FETCH_HEAD:tools/pr_gate.py"; then
+            git show "FETCH_HEAD:tools/pr_gate.py" > "$RUNNER_TEMP/pr_gate.py"
+          else
+            cp tools/pr_gate.py "$RUNNER_TEMP/pr_gate.py"
+          fi
+          python3 "$RUNNER_TEMP/pr_gate.py" --title="$PR_TITLE" --body="$PR_BODY" --author="$PR_AUTHOR"
