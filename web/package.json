@@ -14,7 +14,7 @@
   "dependencies": {
     "@fontsource-variable/source-sans-3": "^5.3.2",
     "@fontsource/amiri-quran": "^5.3.1",
-    "@fontsource/eb-garamond": "^5.3.1",
+    "@fontsource/eb-garamond": "^6.0.1",
     "@reduxjs/toolkit": "^2.16.0",
     "@sada/ui": "*",
     "hls.js": "^1.7.5",
