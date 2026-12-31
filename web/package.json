@@ -12,7 +12,7 @@
     "test:tear": "tear test src/store/live.tear.ts"
   },
   "dependencies": {
-    "@fontsource-variable/source-sans-3": "^5.3.2",
+    "@fontsource-variable/source-sans-3": "^6.0.1",
     "@fontsource/amiri-quran": "^5.3.1",
     "@fontsource/eb-garamond": "^5.3.1",
     "@reduxjs/toolkit": "^2.16.0",
