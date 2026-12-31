@@ -10,8 +10,8 @@ dependencies = [
   "opencv-python-headless",
   "numpy",
   "praytimes>=2.3.2",  # PrayTimes.org algorithm (LGPL-3.0, compatible with the AGPL): calculated prayer times
-  "reportlab>=4",  # BSD: the printable PDF calendar of the prayer times
-  "hijridate>=2.6",  # MIT: Hijri date (Umm al-Qura) of the PDF calendar and of Ramadan
+  "reportlab>=5.2.0",  # BSD: the printable PDF calendar of the prayer times
+  "hijridate>=2.7.0",  # MIT: Hijri date (Umm al-Qura) of the PDF calendar and of Ramadan
   "pillow",
   "rapidfuzz",
   "faster-whisper",
