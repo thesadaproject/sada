@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@fontsource-variable/source-sans-3": "^5.3.2",
-    "@fontsource/amiri": "^5.3.1",
+    "@fontsource/amiri": "^6.0.0",
     "@fontsource/eb-garamond": "^5.3.1",
     "@sada/ui": "*",
     "react": "^19.3.1",
